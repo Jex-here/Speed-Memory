@@ -1011,13 +1011,28 @@ kbd {
   font-weight: 700;
   color: #ffffff;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  align-items: flex-start;
   gap: 0.55em;
   line-height: 1.2;
   letter-spacing: 0.04em;
   max-width: 100%;
+}
+
+.sequence-display.bin-stacked-mode {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.65em;
+}
+
+.seq-row {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.65em;
 }
 
 .sequence-display.free-mode {
@@ -1671,13 +1686,19 @@ kbd {
   font-weight: 700;
   color: #ffffff;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 0.55em;
   line-height: 1.2;
   letter-spacing: 0.04em;
   max-width: 100%;
+}
+
+.idle-preview-content.bin-stacked-mode {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.65em;
 }
 
 .idle-preview-free {
@@ -1886,6 +1907,15 @@ body.zen-active #view-idle .shortcuts-help {
   position: relative;
 }
 
+/* PANEL FLOTANTE DE ATAJOS Y VISOR DE AGRUPACIONES PERMITIDAS */
+.config-panel {
+  position: relative;
+}
+
+.hotkeys-group {
+  position: relative;
+}
+
 .hotkeys-popover {
   position: absolute;
   left: 0;
@@ -1898,4 +1928,152 @@ body.zen-active #view-idle .shortcuts-help {
   box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.75);
   max-height: 75vh;
   overflow-y: auto;
+}
+
+.pool-settings-btn {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 6px;
+  padding: 2px 8px !important;
+  color: var(--text) !important;
+  text-decoration: none !important;
+  transition: 0.15s;
+}
+
+.pool-settings-btn:hover,
+.pool-settings-btn.active {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+  background: rgba(56, 189, 248, 0.14) !important;
+}
+
+.dec-groups-popover {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 46;
+  margin-top: 0;
+  background: #141c2b;
+  border: 1px solid var(--accent);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100% - 24px);
+}
+
+.groups-pop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.groups-pop-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text);
+  margin-right: 6px;
+}
+
+.groups-pop-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.groups-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  font-family: var(--mono);
+}
+
+.dec-groups-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  overflow-y: auto;
+  max-height: 340px;
+  padding-right: 3px;
+}
+
+.dec-group-chip {
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 2px;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: 0.1s;
+}
+
+.dec-group-chip:hover {
+  border-color: var(--accent);
+}
+
+.dec-group-chip.active {
+  background: rgba(56, 189, 248, 0.18);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+/* MENÚ CONTEXTUAL DEL EDITOR (CLIC DERECHO) */
+.editor-context-menu {
+  position: fixed;
+  min-width: 185px;
+  background: #141c2b;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.75);
+  z-index: 120;
+}
+
+.ctx-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  background: transparent;
+  color: var(--text);
+  border: none;
+  border-radius: 7px;
+  padding: 8px 11px;
+  font-family: var(--sans);
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.ctx-menu-item:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--accent);
+}
+
+.ctx-menu-item:disabled {
+  color: var(--muted);
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.ctx-menu-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 6px;
 }

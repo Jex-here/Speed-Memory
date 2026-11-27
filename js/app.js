@@ -1,9 +1,12 @@
 (() => {
   const DEFAULT_FONT_SIZE = 64;
   const MAX_UNDO_HISTORY = 60;
+  const GROUPS_RENDER_BATCH = 300;
+  const VALID_GROUP_SIZES = [1, 2, 3];
 
   const DEFAULT_HOTKEYS = {
     start: 'space',
+    submit: 'enter',
     zen: 'z',
     casillero: 'c',
     history: 'h',
@@ -14,6 +17,7 @@
 
   const HOTKEY_META = [
     { id: 'start', label: 'Iniciar intento' },
+    { id: 'submit', label: 'Comprobar' },
     { id: 'zen', label: 'Modo Zen' },
     { id: 'casillero', label: 'Casillero' },
     { id: 'history', label: 'Historial' },
@@ -57,6 +61,15 @@
     return list;
   }
 
+  function generateAllDecimalGroups(size) {
+    const total = Math.pow(10, size);
+    const list = [];
+    for (let i = 0; i < total; i++) {
+      list.push(String(i).padStart(size, '0'));
+    }
+    return list;
+  }
+
   function roundCoord(n) {
     return Math.round(n * 10) / 10;
   }
@@ -69,16 +82,21 @@
     discipline: 'decimals',
     mode: 'slow',
     duration: 1,
-    countdown: 1, // Espera previa silenciosa en segundos (0 a 3)
+    countdown: 1,
     fontSize: DEFAULT_FONT_SIZE,
-    startTrigger: 'keydown', // 'keydown' (al pulsar) | 'keyup' (al soltar)
+    startTrigger: 'keydown',
     hotkeys: { ...DEFAULT_HOTKEYS },
 
     // Decimales
     decimalLength: 10,
-    decimalGrouping: '2', // '2' | '3' | '4' | 'free'
-    decimalFreeBlockSize: 2,
+    decimalGrouping: '2', // '2' | '3' | 'free'
+    decimalFreeBlockSize: 2, // 1, 2 o 3
     allowedDecimals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    allowedDecimalGroupsBySize: {
+      1: null,
+      2: null,
+      3: null
+    },
     activeDecimalPanelId: null,
 
     // Binarios
@@ -104,14 +122,18 @@
   const runtime = {
     phase: 'IDLE', // IDLE | EDITOR | HISTORY | PREWAIT | MEMORIZE | RECALL | RESULT
     zenPinned: false,
+    zenMarkHidden: false,
     currentItems: [],
     fullSequence: '',
-    lastAttempt: null, // Solo se guarda y consulta en Modo Rápido
+    lastAttempt: null,
     draftSlots: null,
     selectedSlots: new Set(),
     editorZoom: 1,
     editorUndoStack: [],
     editorRedoStack: [],
+    editorClipboard: null,
+    pasteRepeatCount: 0,
+    decGroupsRenderLimit: GROUPS_RENDER_BATCH,
     capturingHotkey: null,
     startKeyArmed: false,
     exitHintTimer: null,
@@ -131,7 +153,6 @@
     btnImportDb: document.getElementById('btn-import-db'),
     inputImportDb: document.getElementById('input-import-db'),
 
-    // Etiquetas dinámicas de atajos (<kbd>)
     kbdZen: document.getElementById('kbd-zen'),
     kbdCasillero: document.getElementById('kbd-casillero'),
     kbdHistory: document.getElementById('kbd-history'),
@@ -140,6 +161,7 @@
     kbdHistoryClose: document.getElementById('kbd-history-close'),
     kbdHistoryNext: document.getElementById('kbd-history-next'),
     kbdCancelSlow: document.getElementById('kbd-cancel-slow'),
+    kbdSubmitSlow: document.getElementById('kbd-submit-slow'),
     kbdNextRound: document.getElementById('kbd-next-round'),
     shortcutsHelp: document.getElementById('shortcuts-help'),
 
@@ -169,7 +191,19 @@
     btnOpenDecEditor: document.getElementById('btn-open-dec-editor'),
     btnDecPoolAll: document.getElementById('btn-dec-pool-all'),
     btnDecPoolNone: document.getElementById('btn-dec-pool-none'),
+    btnDecGroupsSettings: document.getElementById('btn-dec-groups-settings'),
     decPoolContainer: document.getElementById('dec-pool-container'),
+
+    // Visor de agrupaciones permitidas
+    decGroupsPopover: document.getElementById('dec-groups-popover'),
+    decGroupsTitle: document.getElementById('dec-groups-title'),
+    decGroupsCount: document.getElementById('dec-groups-count'),
+    btnCloseDecGroups: document.getElementById('btn-close-dec-groups'),
+    inputDecGroupsSearch: document.getElementById('input-dec-groups-search'),
+    btnDecGroupsAll: document.getElementById('btn-dec-groups-all'),
+    btnDecGroupsNone: document.getElementById('btn-dec-groups-none'),
+    decGroupsGrid: document.getElementById('dec-groups-grid'),
+    btnDecGroupsMore: document.getElementById('btn-dec-groups-more'),
 
     // Binarios
     sectionBinaries: document.getElementById('section-binaries'),
@@ -211,6 +245,7 @@
     editorAutoActions: document.getElementById('editor-auto-actions'),
     layoutViewport: document.getElementById('layout-viewport'),
     layoutCanvas: document.getElementById('layout-canvas'),
+    editorContextMenu: document.getElementById('editor-context-menu'),
     btnZoomOut: document.getElementById('btn-zoom-out'),
     btnZoomIn: document.getElementById('btn-zoom-in'),
     zoomLevelLabel: document.getElementById('zoom-level-label'),
@@ -250,9 +285,28 @@
   function mergeConfig(saved) {
     if (!saved) return structuredClone(DEFAULT_CONFIG);
     const merged = { ...structuredClone(DEFAULT_CONFIG), ...saved };
+
+    if (!['2', '3', 'free'].includes(merged.decimalGrouping)) {
+      merged.decimalGrouping = '2';
+    }
+    if (![1, 2, 3].includes(Number(merged.decimalFreeBlockSize))) {
+      merged.decimalFreeBlockSize = 2;
+    }
+
     merged.allowedBinariesByBits = {
       ...structuredClone(DEFAULT_CONFIG.allowedBinariesByBits),
       ...(saved.allowedBinariesByBits || {})
+    };
+    merged.allowedDecimalGroupsBySize = {
+      1: Array.isArray(saved.allowedDecimalGroupsBySize?.[1])
+        ? saved.allowedDecimalGroupsBySize[1]
+        : null,
+      2: Array.isArray(saved.allowedDecimalGroupsBySize?.[2])
+        ? saved.allowedDecimalGroupsBySize[2]
+        : null,
+      3: Array.isArray(saved.allowedDecimalGroupsBySize?.[3])
+        ? saved.allowedDecimalGroupsBySize[3]
+        : null
     };
     merged.hotkeys = {
       ...DEFAULT_HOTKEYS,
@@ -279,6 +333,102 @@
   function mergePanels(savedPanels) {
     if (!Array.isArray(savedPanels)) return [];
     return savedPanels.filter((p) => p && !p.isDefault);
+  }
+
+  // --- UTILIDADES DE AGRUPACIONES DECIMALES ---
+  function getCurrentDecimalGroupSize() {
+    return config.decimalGrouping === 'free'
+      ? Number(config.decimalFreeBlockSize) || 2
+      : Number(config.decimalGrouping) || 2;
+  }
+
+  function getCustomDecimalGroupPool(size = getCurrentDecimalGroupSize()) {
+    const val = config.allowedDecimalGroupsBySize?.[size];
+    return Array.isArray(val) ? val : null;
+  }
+
+  function updateDecimalGroupsButtonState() {
+    const isOpen = !els.decGroupsPopover.classList.contains('hidden');
+    els.btnDecGroupsSettings.textContent = 'Ajustes';
+    els.btnDecGroupsSettings.classList.toggle('active', isOpen);
+  }
+
+  function closeDecGroupsPopover() {
+    els.decGroupsPopover.classList.add('hidden');
+    updateDecimalGroupsButtonState();
+  }
+
+  function syncAllowedDigitsFromCurrentGroups() {
+    const size = getCurrentDecimalGroupSize();
+    const customPool = getCustomDecimalGroupPool(size);
+    if (customPool === null) {
+      config.allowedDecimals = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+      return;
+    }
+    const presentDigits = new Set();
+    customPool.forEach((grp) => {
+      for (let i = 0; i < grp.length; i++) {
+        presentDigits.add(Number(grp[i]));
+      }
+    });
+    config.allowedDecimals = Array.from(presentDigits).sort((a, b) => a - b);
+  }
+
+  function renderDecGroupsPopover() {
+    const size = getCurrentDecimalGroupSize();
+    const allGroups = generateAllDecimalGroups(size);
+    const customPool = getCustomDecimalGroupPool(size);
+    const activeSet = customPool === null ? null : new Set(customPool);
+    const activeCount = activeSet === null ? allGroups.length : activeSet.size;
+    const query = els.inputDecGroupsSearch.value.trim();
+
+    els.decGroupsTitle.textContent =
+      size === 1 ? 'Dígitos' : `Agrupaciones de ${size}`;
+    els.decGroupsCount.textContent = `(${activeCount} / ${allGroups.length} seleccionadas)`;
+
+    const filtered = query ? allGroups.filter((g) => g.includes(query)) : allGroups;
+    const visible = filtered.slice(0, runtime.decGroupsRenderLimit);
+
+    els.decGroupsGrid.innerHTML = '';
+    const frag = document.createDocumentFragment();
+
+    visible.forEach((grp) => {
+      const isActive = activeSet === null || activeSet.has(grp);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `dec-group-chip ${isActive ? 'active' : ''}`;
+      btn.textContent = grp;
+      btn.addEventListener('click', () => {
+        abortTrainingToIdle();
+        toggleDecimalGroupItem(grp, size, allGroups);
+      });
+      frag.appendChild(btn);
+    });
+
+    els.decGroupsGrid.appendChild(frag);
+    els.btnDecGroupsMore.classList.toggle('hidden', filtered.length <= visible.length);
+    updateDecimalGroupsButtonState();
+  }
+
+  function toggleDecimalGroupItem(grp, size, allGroups) {
+    const current = getCustomDecimalGroupPool(size);
+    const nextSet = new Set(current === null ? allGroups : current);
+
+    if (nextSet.has(grp)) nextSet.delete(grp);
+    else nextSet.add(grp);
+
+    if (nextSet.size === allGroups.length) {
+      config.allowedDecimalGroupsBySize[size] = null;
+    } else {
+      config.allowedDecimalGroupsBySize[size] = allGroups.filter((g) => nextSet.has(g));
+    }
+
+    syncAllowedDigitsFromCurrentGroups();
+    showWarning('');
+    persistConfig();
+    renderDecimalPool();
+    renderDecGroupsPopover();
+    renderIdlePreview();
   }
 
   // --- GESTIÓN DE ATAJOS PERSONALIZABLES ---
@@ -323,6 +473,7 @@
   function syncHotkeyLabels() {
     const hk = config.hotkeys;
     const startLbl = formatHotkeyLabel(hk.start);
+    const submitLbl = formatHotkeyLabel(hk.submit);
     const zenLbl = formatHotkeyLabel(hk.zen);
     const casLbl = formatHotkeyLabel(hk.casillero);
     const histLbl = formatHotkeyLabel(hk.history);
@@ -338,6 +489,7 @@
     els.kbdHistoryClose.textContent = histLbl;
     els.kbdHistoryNext.textContent = startLbl;
     els.kbdCancelSlow.textContent = cancelLbl;
+    els.kbdSubmitSlow.textContent = submitLbl;
     els.kbdNextRound.textContent = startLbl;
 
     els.shortcutsHelp.innerHTML = `
@@ -351,7 +503,7 @@
     `;
   }
 
-  // --- UTILIDADES DE PANELES ---
+  // --- MÉTRICA UNIFICADA DE REJILLA Y DISTRIBUCIÓN CONSISTENTE ---
   function isFreeModeActive() {
     return config.discipline === 'decimals'
       ? config.decimalGrouping === 'free'
@@ -380,36 +532,85 @@
     return config.binaryChainCount;
   }
 
-  function buildCompactRowSlots(count) {
+  function getCurrentCharsPerItem() {
+    if (config.discipline === 'decimals') {
+      return getCurrentDecimalGroupSize();
+    }
+    return config.binaryBitLength;
+  }
+
+  function getStageReferenceDimensions() {
+    const stageW = els.stage.clientWidth || Math.max(800, window.innerWidth - 390);
+    const stageH = els.stage.clientHeight || Math.max(540, window.innerHeight - 90);
+    return { refW: stageW, refH: stageH };
+  }
+
+  // Calcula exactamente cuántos bloques caben en 4/5 (80%) de pantalla con separación constante (0.65em)
+  function getUniformGridMetrics(charsPerSlot = getCurrentCharsPerItem()) {
+    const { refW, refH } = getStageReferenceDimensions();
+    const fontSize = config.fontSize;
+
+    // Ancho real de un carácter monoespaciado (~0.60em) + letter-spacing (0.04em)
+    const blockWidthPx = charsPerSlot * 0.64 * fontSize;
+    // Separación exacta igual al CSS gap: 0.65em
+    const gapXPx = 0.65 * fontSize;
+    const stepXPx = blockWidthPx + gapXPx;
+
+    // Criterio: máximo 4/5 (80%) del ancho del escenario por fila
+    const maxRowWidthPx = refW * 0.8;
+    const maxCols = Math.max(1, Math.floor((maxRowWidthPx + gapXPx) / stepXPx));
+
+    const stepXPct = (stepXPx / refW) * 100;
+    const stepYPx = (1.2 + 0.55) * fontSize; // line-height 1.2em + gap vertical 0.55em
+    const stepYPct = Math.max(6.5, Math.min(20, (stepYPx / refH) * 100));
+
+    return { maxCols, stepXPct, stepYPct };
+  }
+
+  function buildCompactRowSlots(count, charsPerSlot = getCurrentCharsPerItem()) {
     if (count <= 0) return [];
+    const { maxCols, stepXPct, stepYPct } = getUniformGridMetrics(charsPerSlot);
+
     if (count === 1) return [{ x: 50, y: 50 }];
 
-    const charsPerSlot =
-      config.discipline === 'decimals'
-        ? config.decimalFreeBlockSize
-        : config.binaryBitLength;
-
-    const charWidthPct = ((config.fontSize * 0.62) / 1920) * 100;
-    const desiredStep = Math.max(4.5, charsPerSlot * charWidthPct + 2.2);
-    const step = Math.min(desiredStep, 88 / (count - 1));
-    const totalSpan = step * (count - 1);
-    const startX = 50 - totalSpan / 2;
+    const rows = Math.ceil(count / maxCols);
+    const totalHeightPct = (rows - 1) * stepYPct;
+    const startY = Math.max(10, 50 - totalHeightPct / 2);
 
     const slots = [];
     for (let i = 0; i < count; i++) {
-      slots.push({ x: roundCoord(startX + i * step), y: 50 });
+      const r = Math.floor(i / maxCols);
+      const c = i % maxCols;
+      const colsInThisRow = r === rows - 1 ? count - r * maxCols : maxCols;
+      const rowSpanPct = (colsInThisRow - 1) * stepXPct;
+      const startX = 50 - rowSpanPct / 2;
+
+      const x = roundCoord(Math.max(4, Math.min(96, startX + c * stepXPct)));
+      const y = roundCoord(Math.max(8, Math.min(92, startY + r * stepYPct)));
+      slots.push({ x, y });
     }
     return slots;
   }
 
+  // Renderiza bloques lineales (agrupación 2, 3 o binarios en línea) usando exactamente las mismas filas que Personalizado
+  function renderLinearRowChunksHTML(items, charsPerSlot = getCurrentCharsPerItem()) {
+    const { maxCols } = getUniformGridMetrics(charsPerSlot);
+    let html = '';
+    for (let i = 0; i < items.length; i += maxCols) {
+      const rowItems = items.slice(i, i + maxCols);
+      html += `<div class="seq-row">${rowItems.map((chunk) => `<span class="chunk">${chunk}</span>`).join('')}</div>`;
+    }
+    return html;
+  }
+
   function ensureSlotsLength(slots, neededCount) {
+    const freshLayout = buildCompactRowSlots(neededCount);
     if (!Array.isArray(slots) || slots.length === 0) {
-      return buildCompactRowSlots(neededCount);
+      return freshLayout;
     }
     if (slots.length < neededCount) {
-      const generated = buildCompactRowSlots(neededCount);
       for (let i = slots.length; i < neededCount; i++) {
-        slots.push(generated[i]);
+        slots.push(freshLayout[i]);
       }
     }
     return slots;
@@ -454,15 +655,22 @@
 
   function generateRoundData() {
     if (config.discipline === 'decimals') {
-      const pool = config.allowedDecimals;
+      const chunkSize = getCurrentDecimalGroupSize();
+      const customGroups = getCustomDecimalGroupPool(chunkSize);
       let seq = '';
-      for (let i = 0; i < config.decimalLength; i++) {
-        seq += pool[cryptoRandomInt(pool.length)];
+
+      if (customGroups !== null) {
+        const neededGroups = Math.ceil(config.decimalLength / chunkSize);
+        for (let i = 0; i < neededGroups; i++) {
+          seq += customGroups[cryptoRandomInt(customGroups.length)];
+        }
+        seq = seq.slice(0, config.decimalLength);
+      } else {
+        const pool = config.allowedDecimals;
+        for (let i = 0; i < config.decimalLength; i++) {
+          seq += pool[cryptoRandomInt(pool.length)];
+        }
       }
-      const chunkSize =
-        config.decimalGrouping === 'free'
-          ? config.decimalFreeBlockSize
-          : Number(config.decimalGrouping);
 
       const items = [];
       for (let i = 0; i < seq.length; i += chunkSize) {
@@ -481,17 +689,24 @@
 
   function generatePreviewItems() {
     if (config.discipline === 'decimals') {
-      const pool = config.allowedDecimals;
-      if (pool.length === 0) return [];
-
+      const chunkSize = getCurrentDecimalGroupSize();
+      const customGroups = getCustomDecimalGroupPool(chunkSize);
       let seq = '';
-      for (let i = 0; i < config.decimalLength; i++) {
-        seq += pool[i % pool.length];
+
+      if (customGroups !== null) {
+        if (customGroups.length === 0) return [];
+        const neededGroups = Math.ceil(config.decimalLength / chunkSize);
+        for (let i = 0; i < neededGroups; i++) {
+          seq += customGroups[i % customGroups.length];
+        }
+        seq = seq.slice(0, config.decimalLength);
+      } else {
+        const pool = config.allowedDecimals;
+        if (pool.length === 0) return [];
+        for (let i = 0; i < config.decimalLength; i++) {
+          seq += pool[i % pool.length];
+        }
       }
-      const chunkSize =
-        config.decimalGrouping === 'free'
-          ? config.decimalFreeBlockSize
-          : Number(config.decimalGrouping);
 
       const items = [];
       for (let i = 0; i < seq.length; i += chunkSize) {
@@ -527,8 +742,8 @@
     }
 
     const boxWidth = box.clientWidth || 440;
-    const stageWidth = els.stage.clientWidth || window.innerWidth || 1400;
-    const scaledSize = Math.max(7, Math.round(config.fontSize * (boxWidth / stageWidth) * 10) / 10);
+    const { refW } = getStageReferenceDimensions();
+    const scaledSize = Math.max(7, Math.round(config.fontSize * (boxWidth / refW) * 10) / 10);
 
     if (isFreeModeActive()) {
       const panel = getActivePanel();
@@ -544,17 +759,20 @@
     }
 
     let innerHTML = '';
+    let extraClass = '';
     if (config.discipline === 'decimals') {
-      innerHTML = items.map((chunk) => `<span class="chunk">${chunk}</span>`).join('');
+      innerHTML = renderLinearRowChunksHTML(items);
     } else if (config.binaryLayout === 'stack2') {
       innerHTML = renderStackedHTML(items, 2);
+      extraClass = ' bin-stacked-mode';
     } else if (config.binaryLayout === 'stack3') {
       innerHTML = renderStackedHTML(items, 3);
+      extraClass = ' bin-stacked-mode';
     } else {
-      innerHTML = items.map((chain) => `<span class="chunk">${chain}</span>`).join('');
+      innerHTML = renderLinearRowChunksHTML(items);
     }
 
-    box.innerHTML = `<div class="idle-preview-content" style="font-size:${scaledSize}px;">${innerHTML}</div>`;
+    box.innerHTML = `<div class="idle-preview-content${extraClass}" style="font-size:${scaledSize}px;">${innerHTML}</div>`;
   }
 
   // --- CONTROL DE VISTAS Y MODO ZEN ---
@@ -577,6 +795,7 @@
 
     mark.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || runtime.phase !== 'IDLE') return;
+      e.stopPropagation();
       dragging = true;
       mark.classList.add('dragging');
       mark.setPointerCapture(e.pointerId);
@@ -597,9 +816,6 @@
       x = Math.max(3, Math.min(97, x));
       y = Math.max(4, Math.min(96, y));
 
-      if (Math.abs(x - 50) <= 0.8) x = 50;
-      if (Math.abs(y - 50) <= 0.8) y = 50;
-
       config.zenAnchor = { x: roundCoord(x), y: roundCoord(y) };
       applyZenAnchorPosition();
     });
@@ -614,10 +830,28 @@
     mark.addEventListener('pointerup', endDrag);
     mark.addEventListener('pointercancel', endDrag);
 
-    mark.addEventListener('dblclick', () => {
-      if (runtime.phase !== 'IDLE') return;
+    mark.addEventListener('dblclick', (e) => {
+      if (!runtime.zenPinned || runtime.phase !== 'IDLE') return;
+      e.stopPropagation();
       config.zenAnchor = { x: 50, y: 50 };
-      applyZenAnchorPosition();
+      runtime.zenMarkHidden = false;
+      updateZenState();
+      persistConfig();
+    });
+
+    els.stage.addEventListener('click', (e) => {
+      if (!runtime.zenPinned || runtime.phase !== 'IDLE') return;
+      if (e.target === mark || mark.contains(e.target)) return;
+      runtime.zenMarkHidden = !runtime.zenMarkHidden;
+      updateZenState();
+    });
+
+    els.stage.addEventListener('dblclick', (e) => {
+      if (!runtime.zenPinned || runtime.phase !== 'IDLE') return;
+      if (e.target === mark || mark.contains(e.target)) return;
+      config.zenAnchor = { x: 50, y: 50 };
+      runtime.zenMarkHidden = false;
+      updateZenState();
       persistConfig();
     });
   }
@@ -638,14 +872,14 @@
   }
 
   function updateZenState() {
-    // Modo Zen solo depende de la selección del usuario (nunca cambia automáticamente al entrenar)
     const zenActive = runtime.zenPinned && runtime.phase !== 'EDITOR';
     document.body.classList.toggle('zen-active', zenActive);
     els.btnToggleZen.classList.toggle('active', runtime.zenPinned);
 
-    // En Modo Zen la marca focal permanece visible en IDLE y PREWAIT para evitar desapariciones previas
     const showFocalMark =
-      runtime.zenPinned && (runtime.phase === 'IDLE' || runtime.phase === 'PREWAIT');
+      runtime.zenPinned &&
+      !runtime.zenMarkHidden &&
+      runtime.phase === 'IDLE';
     els.zenFocalMark.classList.toggle('hidden', !showFocalMark);
     if (showFocalMark) {
       applyZenAnchorPosition();
@@ -669,6 +903,13 @@
       return;
     }
     runtime.zenPinned = !runtime.zenPinned;
+    if (runtime.zenPinned) {
+      runtime.zenMarkHidden = false;
+    }
+    if (isTrainingPhase()) {
+      abortTrainingToIdle();
+      return;
+    }
     updateZenState();
     if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
       renderIdlePreview();
@@ -682,6 +923,22 @@
       cancelAnimationFrame(runtime.rafId);
       runtime.rafId = null;
     }
+  }
+
+  function isTrainingPhase() {
+    return (
+      runtime.phase === 'PREWAIT' ||
+      runtime.phase === 'MEMORIZE' ||
+      runtime.phase === 'RECALL'
+    );
+  }
+
+  function abortTrainingToIdle() {
+    if (!isTrainingPhase()) return;
+    if (runtime.currentItems.length > 0) {
+      saveLastAttemptSnapshot();
+    }
+    goToIdle();
   }
 
   function showWarning(msg) {
@@ -720,6 +977,10 @@
     els.sectionDecimals.classList.toggle('hidden', !isDec);
     els.sectionBinaries.classList.toggle('hidden', isDec);
 
+    if (!isDec && !els.decGroupsPopover.classList.contains('hidden')) {
+      closeDecGroupsPopover();
+    }
+
     // Decimales
     els.inputDecLength.value = config.decimalLength;
     els.decGroupBtns.forEach((btn) =>
@@ -730,6 +991,10 @@
     );
     els.decFreeOptions.classList.toggle('hidden', config.decimalGrouping !== 'free');
     renderDecimalPool();
+    updateDecimalGroupsButtonState();
+    if (!els.decGroupsPopover.classList.contains('hidden')) {
+      renderDecGroupsPopover();
+    }
 
     // Binarios
     els.binBitsBtns.forEach((btn) =>
@@ -743,7 +1008,6 @@
     els.binFreeOptions.classList.toggle('hidden', config.binaryLayout !== 'free');
     renderBinaryPool();
 
-    // Historial siempre visible en su posición fija; solo activo en Modo Rápido con intento previo
     const isFastMode = config.mode === 'fast';
     const hasHistory = isFastMode && runtime.lastAttempt !== null;
     els.btnLastAttempt.disabled = !hasHistory;
@@ -770,16 +1034,52 @@
       btn.className = `digit-toggle ${activeSet.has(d) ? 'active' : ''}`;
       btn.textContent = d;
       btn.addEventListener('click', () => {
-        const set = new Set(config.allowedDecimals);
-        if (set.has(d)) set.delete(d);
-        else set.add(d);
-        config.allowedDecimals = Array.from(set).sort((a, b) => a - b);
-        showWarning('');
-        persistConfig();
-        syncUI();
+        abortTrainingToIdle();
+        toggleDigitAndSyncGroups(d);
       });
       els.decPoolContainer.appendChild(btn);
     }
+  }
+
+  function toggleDigitAndSyncGroups(digit) {
+    const dStr = String(digit);
+    const digitSet = new Set(config.allowedDecimals);
+    const willEnable = !digitSet.has(digit);
+
+    if (willEnable) {
+      digitSet.add(digit);
+    } else {
+      digitSet.delete(digit);
+    }
+    config.allowedDecimals = Array.from(digitSet).sort((a, b) => a - b);
+
+    VALID_GROUP_SIZES.forEach((size) => {
+      const allGroups = generateAllDecimalGroups(size);
+      const current = getCustomDecimalGroupPool(size);
+      const nextSet = new Set(current === null ? allGroups : current);
+
+      if (!willEnable) {
+        allGroups.forEach((grp) => {
+          if (grp.includes(dStr)) nextSet.delete(grp);
+        });
+      } else {
+        allGroups.forEach((grp) => {
+          if (!grp.includes(dStr)) return;
+          const allDigitsAllowed = grp.split('').every((ch) => digitSet.has(Number(ch)));
+          if (allDigitsAllowed) nextSet.add(grp);
+        });
+      }
+
+      if (nextSet.size === allGroups.length) {
+        config.allowedDecimalGroupsBySize[size] = null;
+      } else {
+        config.allowedDecimalGroupsBySize[size] = allGroups.filter((g) => nextSet.has(g));
+      }
+    });
+
+    showWarning('');
+    persistConfig();
+    syncUI();
   }
 
   function renderBinaryPool() {
@@ -796,6 +1096,7 @@
       btn.className = `binary-chip ${activeSet.has(chain) ? 'active' : ''}`;
       btn.innerHTML = `<span class="bin-str">${chain}</span><span class="bin-dec">${decValue}</span>`;
       btn.addEventListener('click', () => {
+        abortTrainingToIdle();
         const set = new Set(getActiveBinaryPool());
         if (set.has(chain)) set.delete(chain);
         else set.add(chain);
@@ -824,7 +1125,7 @@
   function renderMemorizeSequence(items) {
     const el = els.sequenceDisplay;
     el.style.fontSize = `${config.fontSize}px`;
-    el.classList.remove('free-mode');
+    el.classList.remove('free-mode', 'bin-stacked-mode');
 
     if (isFreeModeActive()) {
       const panel = getActivePanel();
@@ -841,16 +1142,18 @@
     }
 
     if (config.discipline === 'decimals') {
-      el.innerHTML = items.map((chunk) => `<span class="chunk">${chunk}</span>`).join('');
+      el.innerHTML = renderLinearRowChunksHTML(items);
       return;
     }
 
     if (config.binaryLayout === 'stack2') {
+      el.classList.add('bin-stacked-mode');
       el.innerHTML = renderStackedHTML(items, 2);
     } else if (config.binaryLayout === 'stack3') {
+      el.classList.add('bin-stacked-mode');
       el.innerHTML = renderStackedHTML(items, 3);
     } else {
-      el.innerHTML = items.map((chain) => `<span class="chunk">${chain}</span>`).join('');
+      el.innerHTML = renderLinearRowChunksHTML(items);
     }
   }
 
@@ -862,9 +1165,16 @@
       );
       return false;
     }
-    if (config.discipline === 'decimals' && config.allowedDecimals.length === 0) {
-      showWarning('Selecciona al menos un dígito permitido antes de empezar.');
-      return false;
+    if (config.discipline === 'decimals') {
+      const customGroups = getCustomDecimalGroupPool();
+      if (customGroups !== null && customGroups.length === 0) {
+        showWarning('Selecciona al menos una agrupación permitida antes de empezar.');
+        return false;
+      }
+      if (customGroups === null && config.allowedDecimals.length === 0) {
+        showWarning('Selecciona al menos un dígito permitido antes de empezar.');
+        return false;
+      }
     }
     if (config.discipline === 'binaries' && getActiveBinaryPool().length === 0) {
       showWarning('Selecciona al menos una cadena binaria permitida antes de empezar.');
@@ -922,7 +1232,7 @@
     function frame(now) {
       if (now - startTime >= durationMs) {
         els.sequenceDisplay.innerHTML = '';
-        els.sequenceDisplay.classList.remove('free-mode');
+        els.sequenceDisplay.classList.remove('free-mode', 'bin-stacked-mode');
         finishMemorizePhase();
         return;
       }
@@ -1097,7 +1407,7 @@
 
     if (att.isFree && att.slots) {
       const availableW = Math.min(820, Math.max(320, els.historyDisplay.clientWidth || 780));
-      const refW = els.stage.clientWidth || window.innerWidth || 1400;
+      const { refW } = getStageReferenceDimensions();
       const previewSize = Math.max(10, Math.round(att.fontSize * (availableW / refW) * 10) / 10);
       html = `<div class="history-spatial-preview" style="font-size:${previewSize}px;">`;
       att.items.forEach((text, idx) => {
@@ -1119,13 +1429,33 @@
   }
 
   // --- HISTORIAL UNDO / REDO DEL EDITOR ---
+  function captureEditorSnapshot() {
+    return {
+      slots: cloneSlots(getEditorTargetSlots()),
+      decimalLength: config.decimalLength,
+      binaryChainCount: config.binaryChainCount
+    };
+  }
+
+  function applyEditorSnapshot(snap) {
+    config.decimalLength = snap.decimalLength;
+    config.binaryChainCount = snap.binaryChainCount;
+    els.inputDecLength.value = config.decimalLength;
+    els.inputBinChains.value = config.binaryChainCount;
+    els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+    persistConfig();
+    setEditorTargetSlots(cloneSlots(snap.slots));
+    runtime.selectedSlots.clear();
+    renderEditorCanvas();
+  }
+
   function clearEditorHistory() {
     runtime.editorUndoStack = [];
     runtime.editorRedoStack = [];
   }
 
-  function pushEditorUndoSnapshot(slotsBeforeChange) {
-    runtime.editorUndoStack.push(cloneSlots(slotsBeforeChange));
+  function pushEditorUndoSnapshot(snapshotBeforeChange) {
+    runtime.editorUndoStack.push(snapshotBeforeChange);
     if (runtime.editorUndoStack.length > MAX_UNDO_HISTORY) {
       runtime.editorUndoStack.shift();
     }
@@ -1134,23 +1464,295 @@
 
   function undoEditor() {
     if (runtime.phase !== 'EDITOR' || runtime.editorUndoStack.length === 0) return;
-    const currentSlots = getEditorTargetSlots();
-    runtime.editorRedoStack.push(cloneSlots(currentSlots));
-    setEditorTargetSlots(runtime.editorUndoStack.pop());
-    renderEditorCanvas();
+    hideEditorContextMenu();
+    runtime.editorRedoStack.push(captureEditorSnapshot());
+    applyEditorSnapshot(runtime.editorUndoStack.pop());
   }
 
   function redoEditor() {
     if (runtime.phase !== 'EDITOR' || runtime.editorRedoStack.length === 0) return;
-    const currentSlots = getEditorTargetSlots();
-    runtime.editorUndoStack.push(cloneSlots(currentSlots));
-    setEditorTargetSlots(runtime.editorRedoStack.pop());
+    hideEditorContextMenu();
+    runtime.editorUndoStack.push(captureEditorSnapshot());
+    applyEditorSnapshot(runtime.editorRedoStack.pop());
+  }
+
+  // --- COPIAR / PEGAR / ELIMINAR Y MENÚ CONTEXTUAL EN EL EDITOR ---
+  function hideEditorContextMenu() {
+    els.editorContextMenu.classList.add('hidden');
+    els.editorContextMenu.innerHTML = '';
+  }
+
+  function copySlotsFromIndices(indices) {
+    if (!indices || indices.length === 0) return;
+    const targetSlots = getEditorTargetSlots();
+    const sorted = [...indices].sort((a, b) => a - b);
+    const copied = sorted
+      .map((idx) => targetSlots[idx])
+      .filter(Boolean)
+      .map((s) => ({ x: s.x, y: s.y }));
+
+    if (copied.length === 0) return;
+    runtime.editorClipboard = copied;
+    runtime.pasteRepeatCount = 0;
+  }
+
+  function copySelectedSlots() {
+    copySlotsFromIndices(Array.from(runtime.selectedSlots));
+  }
+
+  function copyAllSlots() {
+    const count = getSlotCountForCurrentConfig();
+    copySlotsFromIndices(Array.from({ length: count }, (_, i) => i));
+  }
+
+  function pasteClipboardSlots(targetCenterPct = null) {
+    if (!runtime.editorClipboard || runtime.editorClipboard.length === 0) return;
+
+    const count = getSlotCountForCurrentConfig();
+    const maxSlots =
+      config.discipline === 'decimals'
+        ? Math.floor(200 / config.decimalFreeBlockSize)
+        : 80;
+
+    const room = maxSlots - count;
+    if (room <= 0) return;
+
+    const toPaste = runtime.editorClipboard.slice(0, room);
+    const snapBefore = captureEditorSnapshot();
+    const targetSlots = getEditorTargetSlots().slice(0, count);
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    toPaste.forEach((p) => {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    });
+
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    let dx = 0;
+    let dy = 0;
+
+    if (targetCenterPct) {
+      dx = targetCenterPct.x - centerX;
+      dy = targetCenterPct.y - centerY;
+    } else {
+      runtime.pasteRepeatCount++;
+      dx = 3 * runtime.pasteRepeatCount;
+      dy = 5 * runtime.pasteRepeatCount;
+    }
+
+    dx = Math.max(3 - minX, Math.min(97 - maxX, dx));
+    dy = Math.max(5 - minY, Math.min(95 - maxY, dy));
+
+    const newIndices = new Set();
+    toPaste.forEach((orig) => {
+      let nx = orig.x + dx;
+      let ny = orig.y + dy;
+      if (config.snapToGrid) {
+        const step = Number(config.gridSnapStep) || 1;
+        nx = Math.round(nx / step) * step;
+        ny = Math.round(ny / step) * step;
+      }
+      nx = roundCoord(Math.max(3, Math.min(97, nx)));
+      ny = roundCoord(Math.max(5, Math.min(95, ny)));
+
+      const newIdx = targetSlots.length;
+      targetSlots.push({ x: nx, y: ny });
+      newIndices.add(newIdx);
+    });
+
+    const newCount = targetSlots.length;
+    if (config.discipline === 'decimals') {
+      config.decimalLength = Math.min(200, newCount * config.decimalFreeBlockSize);
+      els.inputDecLength.value = config.decimalLength;
+    } else {
+      config.binaryChainCount = Math.min(80, newCount);
+      els.inputBinChains.value = config.binaryChainCount;
+      els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+    }
+
+    pushEditorUndoSnapshot(snapBefore);
+    persistConfig();
+    setEditorTargetSlots(targetSlots);
+    runtime.selectedSlots = newIndices;
     renderEditorCanvas();
+  }
+
+  function deleteSelectedSlots() {
+    if (runtime.selectedSlots.size === 0) return;
+
+    const count = getSlotCountForCurrentConfig();
+    if (count <= 1) return;
+
+    const toDelete = new Set(
+      Array.from(runtime.selectedSlots).filter((idx) => idx >= 0 && idx < count)
+    );
+    if (toDelete.size === 0) return;
+
+    if (toDelete.size >= count) {
+      const firstIdx = Math.min(...toDelete);
+      toDelete.delete(firstIdx);
+    }
+    if (toDelete.size === 0) return;
+
+    const snapBefore = captureEditorSnapshot();
+    const targetSlots = getEditorTargetSlots().slice(0, count);
+    const remainingSlots = targetSlots.filter((_, idx) => !toDelete.has(idx));
+    const newCount = remainingSlots.length;
+
+    if (config.discipline === 'decimals') {
+      config.decimalLength = Math.max(1, newCount * config.decimalFreeBlockSize);
+      els.inputDecLength.value = config.decimalLength;
+    } else {
+      config.binaryChainCount = Math.max(1, newCount);
+      els.inputBinChains.value = config.binaryChainCount;
+      els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+    }
+
+    pushEditorUndoSnapshot(snapBefore);
+    persistConfig();
+    setEditorTargetSlots(remainingSlots);
+    runtime.selectedSlots.clear();
+    renderEditorCanvas();
+  }
+
+  function showEditorContextMenu(clientX, clientY, items) {
+    const menu = els.editorContextMenu;
+    menu.innerHTML = '';
+
+    items.forEach((item) => {
+      if (item.separator) {
+        const sep = document.createElement('div');
+        sep.className = 'ctx-menu-sep';
+        menu.appendChild(sep);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ctx-menu-item';
+      btn.disabled = Boolean(item.disabled);
+      btn.innerHTML = `<span>${item.label}</span>${item.shortcut ? `<kbd>${item.shortcut}</kbd>` : ''}`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        hideEditorContextMenu();
+        item.action();
+      });
+      menu.appendChild(btn);
+    });
+
+    menu.classList.remove('hidden');
+
+    const rect = menu.getBoundingClientRect();
+    const left = Math.min(clientX, window.innerWidth - rect.width - 8);
+    const top = Math.min(clientY, window.innerHeight - rect.height - 8);
+    menu.style.left = `${Math.max(8, left)}px`;
+    menu.style.top = `${Math.max(8, top)}px`;
+  }
+
+  function openSlotContextMenu(e, slotIdx) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const isSelected = runtime.selectedSlots.has(slotIdx);
+
+    showEditorContextMenu(e.clientX, e.clientY, [
+      {
+        label: 'Seleccionar',
+        disabled: isSelected,
+        action: () => {
+          runtime.selectedSlots.add(slotIdx);
+          updateSelectionVisuals();
+        }
+      },
+      {
+        label: 'Deseleccionar',
+        disabled: !isSelected,
+        action: () => {
+          runtime.selectedSlots.delete(slotIdx);
+          updateSelectionVisuals();
+        }
+      },
+      { separator: true },
+      {
+        label: 'Copiar',
+        shortcut: 'Ctrl+C',
+        action: () => {
+          if (!runtime.selectedSlots.has(slotIdx)) {
+            runtime.selectedSlots.clear();
+            runtime.selectedSlots.add(slotIdx);
+            updateSelectionVisuals();
+          }
+          copySelectedSlots();
+        }
+      }
+    ]);
+  }
+
+  function openCanvasContextMenu(e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const rect = els.layoutCanvas.getBoundingClientRect();
+    const clickPct = {
+      x: ((e.clientX - rect.left) / rect.width) * 100,
+      y: ((e.clientY - rect.top) / rect.height) * 100
+    };
+
+    const count = getSlotCountForCurrentConfig();
+    const hasSelection = runtime.selectedSlots.size > 0;
+    const allSelected = runtime.selectedSlots.size >= count && count > 0;
+    const hasClipboard = Array.isArray(runtime.editorClipboard) && runtime.editorClipboard.length > 0;
+
+    showEditorContextMenu(e.clientX, e.clientY, [
+      {
+        label: 'Seleccionar todo',
+        shortcut: 'Ctrl+A',
+        disabled: allSelected,
+        action: () => {
+          runtime.selectedSlots = new Set(Array.from({ length: count }, (_, i) => i));
+          updateSelectionVisuals();
+        }
+      },
+      {
+        label: 'Deseleccionar todo',
+        shortcut: 'Esc',
+        disabled: !hasSelection,
+        action: () => {
+          runtime.selectedSlots.clear();
+          updateSelectionVisuals();
+        }
+      },
+      { separator: true },
+      {
+        label: 'Copiar todo',
+        disabled: count === 0,
+        action: () => {
+          copyAllSlots();
+        }
+      },
+      {
+        label: 'Pegar',
+        shortcut: 'Ctrl+V',
+        disabled: !hasClipboard,
+        action: () => {
+          pasteClipboardSlots(clickPct);
+        }
+      }
+    ]);
   }
 
   // --- EDITOR DE PANEL LIBRE ---
   function openEditor() {
+    abortTrainingToIdle();
     clearTimers();
+    hideEditorContextMenu();
     runtime.phase = 'EDITOR';
     runtime.zenPinned = false;
     runtime.selectedSlots.clear();
@@ -1245,11 +1847,11 @@
     btnResetRow.type = 'button';
     btnResetRow.className = 'auto-btn';
     btnResetRow.textContent = 'Restablecer';
-    btnResetRow.title = 'Coloca todos los bloques juntos en fila centrada';
+    btnResetRow.title = 'Coloca todos los bloques en filas de hasta 4/5 de pantalla';
     btnResetRow.addEventListener('click', () => {
       const count = getSlotCountForCurrentConfig();
-      const currentSlots = getEditorTargetSlots();
-      pushEditorUndoSnapshot(currentSlots);
+      const snapBefore = captureEditorSnapshot();
+      pushEditorUndoSnapshot(snapBefore);
       setEditorTargetSlots(buildCompactRowSlots(count));
       runtime.selectedSlots.clear();
       renderEditorCanvas();
@@ -1275,8 +1877,8 @@
 
   function getCanvasFontScale() {
     const canvasWidth = els.layoutCanvas.clientWidth || 720;
-    const viewportWidth = window.innerWidth || 1920;
-    return canvasWidth / viewportWidth;
+    const { refW } = getStageReferenceDimensions();
+    return canvasWidth / refW;
   }
 
   function updateEditorSlotFontSizes() {
@@ -1367,6 +1969,7 @@
       item.innerHTML = `<span class="slot-index">#${idx + 1}</span><span>${getSampleTextForSlot(idx)}</span>`;
 
       attachDragHandlers(item, idx);
+      item.addEventListener('contextmenu', (e) => openSlotContextMenu(e, idx));
       els.layoutCanvas.appendChild(item);
     });
 
@@ -1381,13 +1984,14 @@
     let startCursorY = 0;
     let activeIndices = [];
     let startPositions = new Map();
-    let slotsBeforeDrag = null;
+    let snapBeforeDrag = null;
     let groupBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
     let nodeMap = new Map();
 
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.stopPropagation();
+      hideEditorContextMenu();
 
       const isToggleKey = e.ctrlKey || e.shiftKey || e.metaKey;
       wasAlreadySelected = runtime.selectedSlots.has(slotIdx);
@@ -1409,7 +2013,7 @@
       const targetSlots = getEditorTargetSlots();
       dragging = true;
       moved = false;
-      slotsBeforeDrag = cloneSlots(targetSlots);
+      snapBeforeDrag = captureEditorSnapshot();
       el.setPointerCapture(e.pointerId);
 
       const rect = els.layoutCanvas.getBoundingClientRect();
@@ -1509,7 +2113,7 @@
       }
 
       if (moved) {
-        pushEditorUndoSnapshot(slotsBeforeDrag);
+        pushEditorUndoSnapshot(snapBeforeDrag);
         if (getActivePanel()) {
           persistPanels();
         }
@@ -1528,9 +2132,23 @@
     let startClientY = 0;
     let boxEl = null;
 
+    els.layoutCanvas.addEventListener('contextmenu', (e) => {
+      if (runtime.phase !== 'EDITOR') return;
+      if (e.target.closest('.draggable-slot')) return;
+      openCanvasContextMenu(e);
+    });
+
+    els.layoutViewport.addEventListener('contextmenu', (e) => {
+      if (runtime.phase !== 'EDITOR') return;
+      if (e.target === els.layoutViewport) {
+        openCanvasContextMenu(e);
+      }
+    });
+
     els.layoutCanvas.addEventListener('pointerdown', (e) => {
       if (runtime.phase !== 'EDITOR' || e.button !== 0) return;
       if (e.target !== els.layoutCanvas) return;
+      hideEditorContextMenu();
 
       selecting = true;
       additive = e.ctrlKey || e.shiftKey || e.metaKey;
@@ -1623,7 +2241,7 @@
     const clampedDy = Math.max(5 - minY, Math.min(95 - maxY, dy));
     if (clampedDx === 0 && clampedDy === 0) return;
 
-    pushEditorUndoSnapshot(targetSlots);
+    pushEditorUndoSnapshot(captureEditorSnapshot());
 
     indices.forEach((idx) => {
       const p = targetSlots[idx];
@@ -1676,8 +2294,9 @@
 
   function goToIdle() {
     clearTimers();
+    hideEditorContextMenu();
     els.sequenceDisplay.innerHTML = '';
-    els.sequenceDisplay.classList.remove('free-mode');
+    els.sequenceDisplay.classList.remove('free-mode', 'bin-stacked-mode');
     runtime.phase = 'IDLE';
     runtime.startKeyArmed = false;
     runtime.selectedSlots.clear();
@@ -1685,9 +2304,7 @@
     setView('IDLE');
     updateEditorToggleButtons();
     updateZenState();
-    if (!runtime.zenPinned) {
-      renderIdlePreview();
-    }
+    syncUI();
   }
 
   // --- EVENTOS DE CONTROLES ---
@@ -1708,14 +2325,25 @@
     }
   });
 
+  els.decGroupsPopover.addEventListener('click', (e) => {
+    e.stopPropagation();
+  });
+
   document.addEventListener('click', () => {
     if (!els.hotkeysConfigBody.classList.contains('hidden')) {
       closeHotkeysPopover();
+    }
+    if (!els.decGroupsPopover.classList.contains('hidden')) {
+      closeDecGroupsPopover();
+    }
+    if (!els.editorContextMenu.classList.contains('hidden')) {
+      hideEditorContextMenu();
     }
   });
 
   els.btnToggleHotkeys.addEventListener('click', (e) => {
     e.stopPropagation();
+    closeDecGroupsPopover();
     const willOpen = els.hotkeysConfigBody.classList.contains('hidden');
     if (willOpen) {
       els.hotkeysConfigBody.classList.remove('hidden');
@@ -1725,8 +2353,61 @@
     }
   });
 
+  els.btnDecGroupsSettings.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeHotkeysPopover();
+    const willOpen = els.decGroupsPopover.classList.contains('hidden');
+    if (willOpen) {
+      runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
+      els.inputDecGroupsSearch.value = '';
+      els.decGroupsPopover.classList.remove('hidden');
+      renderDecGroupsPopover();
+    } else {
+      closeDecGroupsPopover();
+    }
+  });
+
+  els.btnCloseDecGroups.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeDecGroupsPopover();
+  });
+
+  els.inputDecGroupsSearch.addEventListener('input', () => {
+    runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
+    renderDecGroupsPopover();
+  });
+
+  els.btnDecGroupsMore.addEventListener('click', () => {
+    runtime.decGroupsRenderLimit += GROUPS_RENDER_BATCH;
+    renderDecGroupsPopover();
+  });
+
+  els.btnDecGroupsAll.addEventListener('click', () => {
+    abortTrainingToIdle();
+    const size = getCurrentDecimalGroupSize();
+    config.allowedDecimalGroupsBySize[size] = null;
+    syncAllowedDigitsFromCurrentGroups();
+    showWarning('');
+    persistConfig();
+    renderDecimalPool();
+    renderDecGroupsPopover();
+    renderIdlePreview();
+  });
+
+  els.btnDecGroupsNone.addEventListener('click', () => {
+    abortTrainingToIdle();
+    const size = getCurrentDecimalGroupSize();
+    config.allowedDecimalGroupsBySize[size] = [];
+    syncAllowedDigitsFromCurrentGroups();
+    persistConfig();
+    renderDecimalPool();
+    renderDecGroupsPopover();
+    renderIdlePreview();
+  });
+
   els.triggerBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
+      abortTrainingToIdle();
       config.startTrigger = btn.dataset.trigger;
       runtime.startKeyArmed = false;
       persistConfig();
@@ -1735,6 +2416,7 @@
   });
 
   els.btnResetHotkeys.addEventListener('click', () => {
+    abortTrainingToIdle();
     config.hotkeys = { ...DEFAULT_HOTKEYS };
     config.startTrigger = 'keydown';
     runtime.capturingHotkey = null;
@@ -1745,8 +2427,10 @@
 
   els.tabs.forEach((btn) => {
     btn.addEventListener('click', () => {
+      abortTrainingToIdle();
       config.discipline = btn.dataset.discipline;
       runtime.draftSlots = null;
+      runtime.editorClipboard = null;
       showWarning('');
       persistConfig();
 
@@ -1766,16 +2450,18 @@
 
   els.btnToggleZen.addEventListener('click', toggleZenPinned);
 
-  els.btnOpenCasillero.addEventListener('click', () => {
+  function openCasilleroFromAnyPhase() {
     if (runtime.phase === 'EDITOR') {
       flashEditorExitHint();
       return;
     }
-    if (runtime.phase === 'PREWAIT' || runtime.phase === 'MEMORIZE') {
-      goToIdle();
+    if (isTrainingPhase()) {
+      abortTrainingToIdle();
     }
     window.CasilleroManager.open(config.discipline, config.binaryBitLength);
-  });
+  }
+
+  els.btnOpenCasillero.addEventListener('click', openCasilleroFromAnyPhase);
 
   els.btnLastAttempt.addEventListener('click', toggleHistoryView);
   els.btnCloseHistory.addEventListener('click', goToIdle);
@@ -1783,6 +2469,7 @@
 
   els.modeBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
+      abortTrainingToIdle();
       config.mode = btn.dataset.mode;
       if (config.mode !== 'fast' && runtime.phase === 'HISTORY') {
         goToIdle();
@@ -1794,13 +2481,19 @@
 
   els.presetTimeBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
+      abortTrainingToIdle();
       config.duration = Number(btn.dataset.time);
       persistConfig();
       syncUI();
     });
   });
 
+  els.inputTime.addEventListener('input', () => {
+    if (isTrainingPhase()) abortTrainingToIdle();
+  });
+
   els.inputTime.addEventListener('change', () => {
+    abortTrainingToIdle();
     const val = parseFloat(els.inputTime.value);
     config.duration = Number.isFinite(val) ? Math.min(60, Math.max(0.1, val)) : 1;
     persistConfig();
@@ -1810,13 +2503,32 @@
   // Espera previa (0 a 3 s)
   els.delayPresetBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
+      abortTrainingToIdle();
       config.countdown = Number(btn.dataset.delay);
       persistConfig();
       syncUI();
     });
   });
 
+  els.inputDelay.addEventListener('keydown', (e) => {
+    if (['e', 'E', '+', '-'].includes(e.key)) {
+      e.preventDefault();
+    }
+  });
+
+  els.inputDelay.addEventListener('paste', (e) => {
+    const pasted = (e.clipboardData || window.clipboardData).getData('text');
+    if (!/^\d*([.,]\d*)?$/.test(pasted.trim())) {
+      e.preventDefault();
+    }
+  });
+
+  els.inputDelay.addEventListener('input', () => {
+    if (isTrainingPhase()) abortTrainingToIdle();
+  });
+
   els.inputDelay.addEventListener('change', () => {
+    abortTrainingToIdle();
     const val = parseFloat(els.inputDelay.value);
     config.countdown = Number.isFinite(val)
       ? Math.round(Math.min(3, Math.max(0, val)) * 10) / 10
@@ -1827,23 +2539,39 @@
 
   // Decimales
   function changeDecimalLength(delta) {
+    abortTrainingToIdle();
     config.decimalLength = Math.min(200, Math.max(1, config.decimalLength + delta));
+    if (!getActivePanel('decimals')) {
+      runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
+    }
     persistConfig();
     syncUI();
   }
 
   els.btnDecLenDec.addEventListener('click', () => changeDecimalLength(-1));
   els.btnDecLenInc.addEventListener('click', () => changeDecimalLength(1));
+
+  els.inputDecLength.addEventListener('input', () => {
+    if (isTrainingPhase()) abortTrainingToIdle();
+  });
+
   els.inputDecLength.addEventListener('change', () => {
+    abortTrainingToIdle();
     const val = parseInt(els.inputDecLength.value, 10);
     config.decimalLength = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 10;
+    if (!getActivePanel('decimals')) {
+      runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
+    }
     persistConfig();
     syncUI();
   });
 
   els.decGroupBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
+      abortTrainingToIdle();
       config.decimalGrouping = btn.dataset.group;
+      runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
+      syncAllowedDigitsFromCurrentGroups();
       showWarning('');
       persistConfig();
       if (runtime.phase === 'EDITOR' && config.decimalGrouping !== 'free') {
@@ -1853,23 +2581,54 @@
     });
   });
 
+  // Al cambiar entre 1, 2 o 3 dígitos por bloque en Personalizado, recalcula la distribución para que nunca se superpongan ni descompensen
   els.decBlockBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      config.decimalFreeBlockSize = Number(btn.dataset.block);
+      abortTrainingToIdle();
+      const newBlockSize = Number(btn.dataset.block);
+      if (config.decimalFreeBlockSize === newBlockSize) return;
+
+      if (runtime.phase === 'EDITOR') {
+        pushEditorUndoSnapshot(captureEditorSnapshot());
+      }
+
+      config.decimalFreeBlockSize = newBlockSize;
+      runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
+      syncAllowedDigitsFromCurrentGroups();
+
+      const newCount = getSlotCountForCurrentConfig();
+      const freshSlots = buildCompactRowSlots(newCount, newBlockSize);
+      const activePanel = getActivePanel('decimals');
+      if (activePanel) {
+        activePanel.slots = freshSlots;
+        persistPanels();
+      } else {
+        runtime.draftSlots = freshSlots;
+      }
+
+      runtime.selectedSlots.clear();
       persistConfig();
       syncUI();
     });
   });
 
   els.btnDecPoolAll.addEventListener('click', () => {
+    abortTrainingToIdle();
     config.allowedDecimals = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    VALID_GROUP_SIZES.forEach((size) => {
+      config.allowedDecimalGroupsBySize[size] = null;
+    });
     showWarning('');
     persistConfig();
     syncUI();
   });
 
   els.btnDecPoolNone.addEventListener('click', () => {
+    abortTrainingToIdle();
     config.allowedDecimals = [];
+    VALID_GROUP_SIZES.forEach((size) => {
+      config.allowedDecimalGroupsBySize[size] = [];
+    });
     persistConfig();
     syncUI();
   });
@@ -1877,7 +2636,11 @@
   // Binarios
   els.binBitsBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
+      abortTrainingToIdle();
       config.binaryBitLength = Number(btn.dataset.bits);
+      if (!getActivePanel('binaries')) {
+        runtime.draftSlots = buildCompactRowSlots(config.binaryChainCount, config.binaryBitLength);
+      }
       showWarning('');
       persistConfig();
       syncUI();
@@ -1885,22 +2648,36 @@
   });
 
   function changeBinaryChains(delta) {
+    abortTrainingToIdle();
     config.binaryChainCount = Math.min(80, Math.max(1, config.binaryChainCount + delta));
+    if (!getActivePanel('binaries')) {
+      runtime.draftSlots = buildCompactRowSlots(config.binaryChainCount, config.binaryBitLength);
+    }
     persistConfig();
     syncUI();
   }
 
   els.btnBinLenDec.addEventListener('click', () => changeBinaryChains(-1));
   els.btnBinLenInc.addEventListener('click', () => changeBinaryChains(1));
+
+  els.inputBinChains.addEventListener('input', () => {
+    if (isTrainingPhase()) abortTrainingToIdle();
+  });
+
   els.inputBinChains.addEventListener('change', () => {
+    abortTrainingToIdle();
     const val = parseInt(els.inputBinChains.value, 10);
     config.binaryChainCount = Number.isFinite(val) ? Math.min(80, Math.max(1, val)) : 6;
+    if (!getActivePanel('binaries')) {
+      runtime.draftSlots = buildCompactRowSlots(config.binaryChainCount, config.binaryBitLength);
+    }
     persistConfig();
     syncUI();
   });
 
   els.binLayoutBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
+      abortTrainingToIdle();
       config.binaryLayout = btn.dataset.layout;
       showWarning('');
       persistConfig();
@@ -1912,6 +2689,7 @@
   });
 
   els.btnBinPoolAll.addEventListener('click', () => {
+    abortTrainingToIdle();
     const bits = config.binaryBitLength;
     config.allowedBinariesByBits[bits] = generateAllBinaryStrings(bits);
     showWarning('');
@@ -1920,6 +2698,7 @@
   });
 
   els.btnBinPoolNone.addEventListener('click', () => {
+    abortTrainingToIdle();
     config.allowedBinariesByBits[config.binaryBitLength] = [];
     persistConfig();
     syncUI();
@@ -1927,29 +2706,43 @@
 
   // Tamaño de dígitos
   els.inputFontSize.addEventListener('input', () => {
+    abortTrainingToIdle();
     config.fontSize = Number(els.inputFontSize.value);
     els.fontSizeVal.textContent = `${config.fontSize} px`;
+    if (!getActivePanel()) {
+      runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
+    }
     persistConfig();
-    if (runtime.phase === 'EDITOR') updateEditorSlotFontSizes();
-    else if (runtime.phase === 'IDLE' && !runtime.zenPinned) renderIdlePreview();
+    if (runtime.phase === 'EDITOR') {
+      if (!getActivePanel()) renderEditorCanvas();
+      else updateEditorSlotFontSizes();
+    } else if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
+      renderIdlePreview();
+    }
   });
 
   els.btnFontSizeDefault.addEventListener('click', () => {
+    abortTrainingToIdle();
     config.fontSize = DEFAULT_FONT_SIZE;
+    if (!getActivePanel()) {
+      runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
+    }
     persistConfig();
     syncUI();
   });
 
   // Entrada estricta en Modo Lento
   els.answerInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.code === 'Space' || e.key === ' ') {
+    const normKey = normalizeEventKey(e);
+
+    if (normKey === config.hotkeys.submit || e.code === 'Space' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
       submitSlowAnswer();
       return;
     }
 
-    if (normalizeEventKey(e) === config.hotkeys.cancel) {
+    if (normKey === config.hotkeys.cancel) {
       return;
     }
 
@@ -2078,7 +2871,7 @@
 
   // Ejecución
   els.btnStart.addEventListener('click', startRound);
-  els.btnCancelSlow.addEventListener('click', goToIdle);
+  els.btnCancelSlow.addEventListener('click', abortTrainingToIdle);
   els.btnSubmitSlow.addEventListener('click', submitSlowAnswer);
   els.btnNextRound.addEventListener('click', startRound);
   els.answerInput.addEventListener('input', sanitizeAnswerInput);
@@ -2096,6 +2889,7 @@
     if (runtime.capturingHotkey) {
       e.preventDefault();
       e.stopPropagation();
+      abortTrainingToIdle();
       config.hotkeys[runtime.capturingHotkey] = normKey;
       runtime.capturingHotkey = null;
       runtime.startKeyArmed = false;
@@ -2119,7 +2913,6 @@
       (activeTag === 'INPUT' || activeTag === 'SELECT') &&
       document.activeElement.id !== 'answer-input';
 
-    // Si estaba armada la tecla de inicio (modo "al soltar") y se pulsa otra tecla, desarmar
     if (runtime.startKeyArmed && normKey !== hk.start) {
       runtime.startKeyArmed = false;
     }
@@ -2127,15 +2920,30 @@
     // 3. Cancelar / Volver
     if (normKey === hk.cancel) {
       if (e.repeat) return;
+      if (!els.editorContextMenu.classList.contains('hidden')) {
+        e.preventDefault();
+        hideEditorContextMenu();
+        return;
+      }
       if (!els.hotkeysConfigBody.classList.contains('hidden')) {
         e.preventDefault();
         closeHotkeysPopover();
+        return;
+      }
+      if (!els.decGroupsPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        closeDecGroupsPopover();
         return;
       }
       if (runtime.phase === 'EDITOR' && runtime.selectedSlots.size > 0) {
         e.preventDefault();
         runtime.selectedSlots.clear();
         updateSelectionVisuals();
+        return;
+      }
+      if (isTrainingPhase()) {
+        e.preventDefault();
+        abortTrainingToIdle();
         return;
       }
       if (runtime.phase !== 'IDLE') {
@@ -2159,6 +2967,20 @@
       const keyLower = e.key.toLowerCase();
 
       if (e.ctrlKey || e.metaKey) {
+        if (keyLower === 'c') {
+          if (runtime.selectedSlots.size > 0) {
+            e.preventDefault();
+            copySelectedSlots();
+          }
+          return;
+        }
+        if (keyLower === 'v') {
+          if (runtime.editorClipboard && runtime.editorClipboard.length > 0) {
+            e.preventDefault();
+            pasteClipboardSlots(null);
+          }
+          return;
+        }
         if (keyLower === 'z') {
           e.preventDefault();
           if (e.shiftKey) redoEditor();
@@ -2181,6 +3003,14 @@
           e.preventDefault();
           applyEditorZoom(1);
           return;
+        }
+        return;
+      }
+
+      if (e.key === 'Delete') {
+        if (runtime.selectedSlots.size > 0) {
+          e.preventDefault();
+          deleteSelectedSlots();
         }
         return;
       }
@@ -2213,7 +3043,27 @@
 
     if (e.repeat) return;
 
-    // 5. Pantallas de espera / resultado / historial
+    // 5. Durante un intento en curso (PREWAIT, MEMORIZE, RECALL)
+    if (isTrainingPhase()) {
+      if (e.defaultPrevented) return;
+      if (normKey === hk.zen) {
+        e.preventDefault();
+        toggleZenPinned();
+        return;
+      }
+      if (normKey === hk.casillero) {
+        e.preventDefault();
+        openCasilleroFromAnyPhase();
+        return;
+      }
+      if (runtime.phase === 'RECALL' && (normKey === hk.submit || e.code === 'Space')) {
+        e.preventDefault();
+        submitSlowAnswer();
+      }
+      return;
+    }
+
+    // 6. Pantallas de espera / resultado / historial
     if (runtime.phase === 'IDLE' || runtime.phase === 'RESULT' || runtime.phase === 'HISTORY') {
       if (isTypingInOtherInput) return;
 
@@ -2239,7 +3089,7 @@
         toggleZenPinned();
       } else if (normKey === hk.casillero) {
         e.preventDefault();
-        window.CasilleroManager.open(config.discipline, config.binaryBitLength);
+        openCasilleroFromAnyPhase();
       } else if (normKey === hk.history) {
         if (config.mode === 'fast') {
           e.preventDefault();
@@ -2262,13 +3112,6 @@
         e.preventDefault();
         config.discipline === 'decimals' ? changeDecimalLength(-1) : changeBinaryChains(-1);
       }
-      return;
-    }
-
-    // 6. Respuesta Modo Lento
-    if (runtime.phase === 'RECALL' && (e.key === 'Enter' || e.code === 'Space')) {
-      e.preventDefault();
-      submitSlowAnswer();
     }
   });
 

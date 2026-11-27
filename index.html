@@ -77,8 +77,7 @@
           <div class="segmented">
             <button class="dec-group-btn active" data-group="2">2</button>
             <button class="dec-group-btn" data-group="3">3</button>
-            <button class="dec-group-btn" data-group="4">4</button>
-            <button class="dec-group-btn" data-group="free">Libre</button>
+            <button class="dec-group-btn" data-group="free">Personalizado</button>
           </div>
           <div id="dec-free-options" class="sub-panel hidden">
             <div class="label-row">
@@ -88,7 +87,6 @@
               <button class="dec-block-btn" data-block="1">1</button>
               <button class="dec-block-btn active" data-block="2">2</button>
               <button class="dec-block-btn" data-block="3">3</button>
-              <button class="dec-block-btn" data-block="4">4</button>
             </div>
             <button type="button" id="btn-open-dec-editor" class="outline-btn">
               Abrir editor de panel libre
@@ -102,9 +100,40 @@
             <div class="mini-actions">
               <button type="button" id="btn-dec-pool-all">Todos</button>
               <button type="button" id="btn-dec-pool-none">Ninguno</button>
+              <button type="button" id="btn-dec-groups-settings" class="pool-settings-btn" title="Elegir agrupaciones específicas permitidas">
+                Ajustes
+              </button>
             </div>
           </div>
           <div id="dec-pool-container" class="digit-pool"></div>
+
+          <!-- VISOR FLOTANTE DE AGRUPACIONES PERMITIDAS -->
+          <div id="dec-groups-popover" class="sub-panel dec-groups-popover hidden">
+            <div class="groups-pop-header">
+              <div>
+                <span id="dec-groups-title" class="groups-pop-title">Agrupaciones</span>
+                <span id="dec-groups-count" class="subtle"></span>
+              </div>
+              <button type="button" id="btn-close-dec-groups" class="zoom-mini-btn" title="Cerrar">✕</button>
+            </div>
+
+            <div class="groups-pop-toolbar">
+              <input
+                type="text"
+                id="input-dec-groups-search"
+                class="text-input groups-search-input"
+                placeholder="Buscar agrupación..."
+                autocomplete="off"
+              />
+              <div class="mini-actions">
+                <button type="button" id="btn-dec-groups-all">Todos</button>
+                <button type="button" id="btn-dec-groups-none">Ninguno</button>
+              </div>
+            </div>
+
+            <div id="dec-groups-grid" class="dec-groups-grid"></div>
+            <button type="button" id="btn-dec-groups-more" class="auto-btn hidden">Mostrar más...</button>
+          </div>
         </section>
       </div>
 
@@ -161,7 +190,7 @@
 
       <!-- CONTROLES COMUNES -->
       <section class="control-group">
-        <label class="group-label">Espera previa (0 – 3 s)</label>
+        <label class="group-label">Espera previa</label>
         <div class="time-controls">
           <button type="button" class="delay-preset-btn" data-delay="0">0 s</button>
           <button type="button" class="delay-preset-btn active" data-delay="1">1 s</button>
@@ -183,7 +212,7 @@
         <input type="range" id="input-fontsize" min="28" max="120" step="4" value="64" />
       </section>
 
-      <!-- AJUSTES DE ATAJOS DE TECLADO -->
+      <!-- AJUSTES DE ATAJOS DE TECLADO (ABRE FLOTANDO HACIA ARRIBA) -->
       <section class="control-group hotkeys-group">
         <div id="hotkeys-config-body" class="sub-panel hotkeys-popover hidden">
           <div class="hotkey-trigger-row">
@@ -212,9 +241,11 @@
     <!-- ESCENARIO CENTRAL -->
     <section id="stage" class="stage">
       <!-- MARCA DISCRETA ARRASTRABLE EN MODO ZEN -->
-      <div id="zen-focal-mark" class="zen-focal-mark hidden" title="Arrastra para mover · Doble clic para centrar"></div>
-
-      <!-- 1. ESPERA -->
+      <div
+        id="zen-focal-mark"
+        class="zen-focal-mark hidden"
+        title="Arrastra para mover · Doble clic para centrar&#10;Clic fuera para ocultar/mostrar"
+      ></div>
 
       <!-- 1. ESPERA -->
       <div id="view-idle" class="stage-view active">
@@ -325,7 +356,7 @@
         <p id="answer-counter" class="answer-counter"></p>
         <div class="action-row">
           <button id="btn-cancel-slow" class="secondary-btn">Cancelar <kbd id="kbd-cancel-slow">Esc</kbd></button>
-          <button id="btn-submit-slow" class="primary-btn">Comprobar <kbd>Enter</kbd> / <kbd>Espacio</kbd></button>
+          <button id="btn-submit-slow" class="primary-btn">Comprobar <kbd id="kbd-submit-slow">Enter</kbd></button>
         </div>
       </div>
 
@@ -420,6 +451,9 @@
       </div>
     </div>
   </div>
+
+  <!-- MENÚ CONTEXTUAL DEL EDITOR DE PANEL LIBRE -->
+  <div id="editor-context-menu" class="editor-context-menu hidden" role="menu"></div>
 
   <script src="js/db.js"></script>
   <script src="js/casillero.js"></script>
