@@ -108,7 +108,7 @@
     theme: 'dark',
     startTrigger: 'keydown',
     hotkeys: { ...DEFAULT_HOTKEYS },
-    showPreview: false,
+    showPreview: true,
 
     // Perfiles automáticos por tiempo (1s / 4s / personalizado) y disciplina
     activeTimeSlotByDiscipline: {
@@ -125,7 +125,7 @@
     },
 
     // Decimales
-    decimalLength: 10,
+    decimalLength: 8,
     decimalGrouping: '2', // '2' | '3' | 'free'
     decimalFreeBlockSize: 2, // 1, 2 o 3
     allowedDecimals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
@@ -174,6 +174,7 @@
     decGroupsRenderLimit: GROUPS_RENDER_BATCH,
     presetOverwriteMode: false,
     renamingPresetId: null,
+    recallPending: null,
     capturingHotkey: null,
     startKeyArmed: false,
     exitHintTimer: null,
@@ -209,7 +210,6 @@
     kbdCancelSlow: document.getElementById('kbd-cancel-slow'),
     kbdSubmitSlow: document.getElementById('kbd-submit-slow'),
     kbdNextRound: document.getElementById('kbd-next-round'),
-    shortcutsHelp: document.getElementById('shortcuts-help'),
 
     modeBtns: document.querySelectorAll('.seg-btn[data-mode]'),
     btnToggleHotkeys: document.getElementById('btn-toggle-hotkeys'),
@@ -236,7 +236,9 @@
     inputImportSinglePreset: document.getElementById('input-import-single-preset'),
 
     delayPresetBtns: document.querySelectorAll('.delay-preset-btn[data-delay]'),
+    customDelayWrap: document.getElementById('custom-delay-wrap'),
     inputDelay: document.getElementById('input-delay'),
+    fontSizeGroup: document.getElementById('fontsize-control-group'),
     inputFontSize: document.getElementById('input-fontsize'),
     fontSizeVal: document.getElementById('fontsize-val'),
     btnFontSizeDefault: document.getElementById('btn-fontsize-default'),
@@ -1373,8 +1375,6 @@
     const zenLbl = formatHotkeyLabel(hk.zen);
     const casLbl = formatHotkeyLabel(hk.casillero);
     const histLbl = formatHotkeyLabel(hk.history);
-    const t1Lbl = formatHotkeyLabel(hk.time1);
-    const t4Lbl = formatHotkeyLabel(hk.time4);
     const cancelLbl = formatHotkeyLabel(hk.cancel);
 
     els.kbdZen.textContent = zenLbl;
@@ -1387,16 +1387,6 @@
     els.kbdCancelSlow.textContent = cancelLbl;
     els.kbdSubmitSlow.textContent = submitLbl;
     els.kbdNextRound.textContent = startLbl;
-
-    els.shortcutsHelp.innerHTML = `
-      <span><kbd>${startLbl}</kbd> Iniciar</span>
-      <span><kbd>${zenLbl}</kbd> Modo Zen</span>
-      <span><kbd>${casLbl}</kbd> Casillero</span>
-      <span><kbd>${histLbl}</kbd> Historial</span>
-      <span><kbd>${t1Lbl}</kbd> / <kbd>${t4Lbl}</kbd> Tiempo</span>
-      <span><kbd>+</kbd> / <kbd>−</kbd> Cantidad</span>
-      <span><kbd>${cancelLbl}</kbd> Cancelar / Volver</span>
-    `;
   }
 
   // --- MÉTRICA UNIFICADA DE REJILLA Y DISTRIBUCIÓN CONSISTENTE ---
@@ -1923,6 +1913,12 @@
     els.delayPresetBtns.forEach((btn) =>
       btn.classList.toggle('active', Number(btn.dataset.delay) === config.countdown)
     );
+    if (els.customDelayWrap) {
+      els.customDelayWrap.classList.toggle(
+        'active',
+        config.countdown !== 0 && config.countdown !== 1
+      );
+    }
     els.inputDelay.value = config.countdown;
 
     els.inputFontSize.value = config.fontSize;
@@ -2231,6 +2227,7 @@
     }
 
     runtime.phase = 'RECALL';
+    runtime.recallPending = null;
     setView('RECALL');
     updateZenState();
     els.answerInput.value = '';
@@ -3635,6 +3632,28 @@
     });
   });
 
+  const delayWheelTarget =
+    els.customDelayWrap || els.inputDelay.closest('.custom-input-wrap');
+  if (delayWheelTarget) {
+    delayWheelTarget.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (e.deltaY === 0) return;
+        const step = e.shiftKey ? 1 : 0.1;
+        const delta = e.deltaY < 0 ? step : -step;
+        const nextVal =
+          Math.round(Math.min(3, Math.max(0, config.countdown + delta)) * 10) / 10;
+        if (nextVal === config.countdown) return;
+        abortTrainingToIdle();
+        config.countdown = nextVal;
+        persistConfig();
+        syncUI();
+      },
+      { passive: false }
+    );
+  }
+
   els.inputDelay.addEventListener('keydown', (e) => {
     if (['e', 'E', '+', '-'].includes(e.key)) {
       e.preventDefault();
@@ -3750,7 +3769,7 @@
   els.inputDecLength.addEventListener('change', () => {
     abortTrainingToIdle();
     const val = parseInt(els.inputDecLength.value, 10);
-    config.decimalLength = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 10;
+    config.decimalLength = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 8;
     if (!getActivePanel('decimals')) {
       runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
     }
@@ -3897,21 +3916,48 @@
   });
 
   // Tamaño de dígitos
-  els.inputFontSize.addEventListener('input', () => {
+  function applyFontSizeChange(nextSize) {
     abortTrainingToIdle();
-    config.fontSize = Number(els.inputFontSize.value);
+    const clamped = Math.min(120, Math.max(28, nextSize));
+    if (clamped === config.fontSize) return;
+    config.fontSize = clamped;
+    els.inputFontSize.value = config.fontSize;
     els.fontSizeVal.textContent = `${config.fontSize} px`;
     if (!getActivePanel()) {
       runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
     }
     persistConfig();
+    if (!els.presetsPopover.classList.contains('hidden') && !runtime.renamingPresetId) {
+      renderPresetsPopover();
+    }
     if (runtime.phase === 'EDITOR') {
       if (!getActivePanel()) renderEditorCanvas();
       else updateEditorSlotFontSizes();
     } else if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
       renderIdlePreview();
     }
+  }
+
+  els.inputFontSize.addEventListener('input', () => {
+    applyFontSizeChange(Number(els.inputFontSize.value));
   });
+
+  const fontSizeWheelTarget =
+    els.fontSizeGroup || els.inputFontSize.closest('.control-group');
+  if (fontSizeWheelTarget) {
+    fontSizeWheelTarget.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (e.deltaY === 0) return;
+        const baseStep = Number(els.inputFontSize.step) || 4;
+        const step = e.shiftKey ? baseStep * 3 : baseStep;
+        const delta = e.deltaY < 0 ? step : -step;
+        applyFontSizeChange(config.fontSize + delta);
+      },
+      { passive: false }
+    );
+  }
 
   els.btnFontSizeDefault.addEventListener('click', () => {
     abortTrainingToIdle();
@@ -3923,18 +3969,20 @@
     syncUI();
   });
 
-  // Entrada estricta en Modo Lento
+  // Entrada estricta en Modo Lento (con soporte sin retardo para dígrafos como "ch")
   els.answerInput.addEventListener('keydown', (e) => {
     const normKey = normalizeEventKey(e);
 
     if (normKey === config.hotkeys.submit || e.code === 'Space' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
+      runtime.recallPending = null;
       submitSlowAnswer();
       return;
     }
 
     if (normKey === config.hotkeys.cancel) {
+      runtime.recallPending = null;
       return;
     }
 
@@ -3950,36 +3998,93 @@
       'Tab',
       'Escape'
     ]);
-    if (allowedControlKeys.has(e.key)) return;
+    if (allowedControlKeys.has(e.key)) {
+      runtime.recallPending = null;
+      return;
+    }
     if (e.key.length !== 1) return;
 
+    const input = els.answerInput;
+    const keyLower = e.key.toLowerCase();
     const lookup = window.CasilleroManager.getHotkeyLookup(
       config.discipline,
       config.binaryBitLength
     );
-    const mapped = lookup[e.key.toLowerCase()];
+    const lookupKeys = Object.keys(lookup);
+    const isPrefixOfLonger = (seq) =>
+      lookupKeys.some((k) => k.length > seq.length && k.startsWith(seq));
+
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    const now = performance.now();
+
+    const replaceRange = (text, rStart, rEnd) => {
+      const remainingRoom = runtime.fullSequence.length - (input.value.length - (rEnd - rStart));
+      if (text.length > remainingRoom) return false;
+      input.value = input.value.slice(0, rStart) + text + input.value.slice(rEnd);
+      const nextPos = rStart + text.length;
+      input.setSelectionRange(nextPos, nextPos);
+      updateAnswerCounter();
+      return true;
+    };
+
+    // 1) Comprobar si completa un dígrafo abierto (ej: "c" -> "4", luego "h" -> reemplaza por "8")
+    if (runtime.recallPending) {
+      const pend = runtime.recallPending;
+      const cursorMatches = start === pend.end && end === pend.end;
+      const keyIsIndependent = Boolean(lookup[keyLower]);
+      const windowMs = keyIsIndependent ? 320 : 550;
+
+      if (cursorMatches && now - pend.time <= windowMs) {
+        const combined = pend.seq + keyLower;
+        const combinedMapped = lookup[combined];
+        const combinedCanExtend = isPrefixOfLonger(combined);
+
+        if (combinedMapped || combinedCanExtend) {
+          e.preventDefault();
+          if (combinedMapped) {
+            if (replaceRange(combinedMapped, pend.start, pend.end)) {
+              runtime.recallPending = combinedCanExtend
+                ? {
+                    seq: combined,
+                    start: pend.start,
+                    end: pend.start + combinedMapped.length,
+                    time: now
+                  }
+                : null;
+            }
+          } else {
+            runtime.recallPending = { ...pend, seq: combined, time: now };
+          }
+          return;
+        }
+      }
+      runtime.recallPending = null;
+    }
+
+    // 2) Procesar la tecla actual
+    const mapped = lookup[keyLower];
     const isDirectDigit =
       config.discipline === 'binaries' ? /^[01]$/.test(e.key) : /^[0-9]$/.test(e.key);
-
     const toInsert = mapped ?? (isDirectDigit ? e.key : null);
-    if (!toInsert) {
+    const canExtend = isPrefixOfLonger(keyLower);
+
+    if (!toInsert && !canExtend) {
       e.preventDefault();
       return;
     }
 
     e.preventDefault();
 
-    const input = els.answerInput;
-    const start = input.selectionStart ?? input.value.length;
-    const end = input.selectionEnd ?? input.value.length;
-    const remainingRoom = runtime.fullSequence.length - (input.value.length - (end - start));
-
-    if (toInsert.length > remainingRoom) return;
-
-    input.value = input.value.slice(0, start) + toInsert + input.value.slice(end);
-    const nextPos = start + toInsert.length;
-    input.setSelectionRange(nextPos, nextPos);
-    updateAnswerCounter();
+    if (toInsert) {
+      if (replaceRange(toInsert, start, end)) {
+        runtime.recallPending = canExtend
+          ? { seq: keyLower, start, end: start + toInsert.length, time: now }
+          : null;
+      }
+    } else if (canExtend) {
+      runtime.recallPending = { seq: keyLower, start, end, time: now };
+    }
   });
 
   // Editor
@@ -4029,6 +4134,26 @@
     persistConfig();
   });
 
+  // Validación defensiva de copias de seguridad completas
+  function isPlainJsonObj(val) {
+    return val !== null && typeof val === 'object' && !Array.isArray(val);
+  }
+
+  function hasUnsafeJsonKeys(obj, depth = 0) {
+    if (depth > 10 || obj === null || typeof obj !== 'object') return false;
+    if (Array.isArray(obj)) {
+      return obj.some((item) => hasUnsafeJsonKeys(item, depth + 1));
+    }
+    const keys = Object.keys(obj);
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i] === '__proto__' || keys[i] === 'prototype' || keys[i] === 'constructor') {
+        return true;
+      }
+      if (hasUnsafeJsonKeys(obj[keys[i]], depth + 1)) return true;
+    }
+    return false;
+  }
+
   // Exportar / Importar copia completa (config + perfiles de tiempo + miniperfiles + paneles + casillero)
   els.btnExportDb.addEventListener('click', async () => {
     saveCurrentIntoActiveTimeSlot(config.discipline);
@@ -4036,23 +4161,19 @@
     await persistPanels();
     await persistInternalPresets();
 
-    let exportObj = {};
-    try {
-      const raw = await window.SpeedMemoryDB.exportAll();
-      exportObj = JSON.parse(raw) || {};
-    } catch {
-      exportObj = {};
-    }
+    const casilleroData =
+      typeof window.CasilleroManager.getData === 'function'
+        ? window.CasilleroManager.getData()
+        : await window.SpeedMemoryDB.get('casillero', null);
 
-    const casilleroData = await window.SpeedMemoryDB.get('casillero', null);
     const fullBackup = {
-      ...exportObj,
+      type: 'speed-memory-backup',
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       config: structuredClone(config),
       panels: structuredClone(panels),
       configPresets: structuredClone(internalPresets),
-      ...(casilleroData !== null ? { casillero: casilleroData } : {})
+      casillero: casilleroData
     };
 
     const json = JSON.stringify(fullBackup, null, 2);
@@ -4070,35 +4191,48 @@
     const file = e.target.files[0];
     if (!file) return;
     try {
+      if (file.size > 5 * 1024 * 1024) {
+        throw new Error('Archivo demasiado grande (máximo 5 MB).');
+      }
+
       const text = await file.text();
       const parsed = JSON.parse(text);
-      if (!parsed || typeof parsed !== 'object') {
-        throw new Error('JSON inválido');
+
+      if (!isPlainJsonObj(parsed) || hasUnsafeJsonKeys(parsed)) {
+        throw new Error('Archivo incompatible o con estructura no válida.');
       }
 
-      let importedFromDb = {};
-      try {
-        importedFromDb = (await window.SpeedMemoryDB.importAll(text)) || {};
-      } catch {
-        importedFromDb = {};
+      if (parsed.schemaVersion !== 2 || !isPlainJsonObj(parsed.config)) {
+        throw new Error(
+          'Copia de seguridad antigua o incompatible. No se ha modificado ningún dato.'
+        );
       }
 
-      const rawConfig = parsed.config ?? importedFromDb.config ?? null;
-      const rawPanels = parsed.panels ?? importedFromDb.panels ?? null;
-      const hasPresetsInFile =
-        'configPresets' in parsed || 'configPresets' in importedFromDb;
-      const rawPresets = parsed.configPresets ?? importedFromDb.configPresets ?? null;
-
-      if (rawConfig) {
-        config = mergeConfig(rawConfig);
-      }
-      if (Array.isArray(rawPanels)) {
-        panels = mergePanels(rawPanels);
-      }
-      if (hasPresetsInFile) {
-        internalPresets = mergeInternalPresets(rawPresets);
+      if (!Array.isArray(parsed.panels) || !isPlainJsonObj(parsed.configPresets)) {
+        throw new Error('Estructura de copia incompleta o incompatible.');
       }
 
+      // Validar estrictamente el casillero antes de tocar nada
+      let validatedCasillero = null;
+      if (parsed.casillero !== undefined && parsed.casillero !== null) {
+        if (typeof window.CasilleroManager.validateFullCasillero === 'function') {
+          validatedCasillero = window.CasilleroManager.validateFullCasillero(parsed.casillero);
+          if (!validatedCasillero) {
+            throw new Error(
+              'El casillero de esta copia pertenece a una versión antigua o incompatible. Importación cancelada.'
+            );
+          }
+        }
+      }
+
+      const nextConfig = mergeConfig(parsed.config);
+      const nextPanels = mergePanels(parsed.panels);
+      const nextPresets = mergeInternalPresets(parsed.configPresets);
+
+      // Aplicar solo cuando todo ha pasado la validación
+      config = nextConfig;
+      panels = nextPanels;
+      internalPresets = nextPresets;
       reconcileSlotPresets();
       runtime.draftSlots = null;
       runtime.presetOverwriteMode = false;
@@ -4108,8 +4242,8 @@
       await window.SpeedMemoryDB.set('config', config);
       await window.SpeedMemoryDB.set('panels', panels);
       await window.SpeedMemoryDB.set('configPresets', internalPresets);
-      if ('casillero' in parsed && parsed.casillero !== undefined) {
-        await window.SpeedMemoryDB.set('casillero', parsed.casillero);
+      if (validatedCasillero) {
+        await window.SpeedMemoryDB.set('casillero', validatedCasillero);
       }
 
       await window.CasilleroManager.reload();
@@ -4118,8 +4252,10 @@
         renderPresetsPopover();
       }
       showWarning('');
-    } catch {
-      showWarning('No se pudo importar el archivo. Verifica que sea una copia válida.');
+    } catch (err) {
+      showWarning(
+        err?.message || 'No se pudo importar el archivo. Verifica que sea una copia compatible.'
+      );
     } finally {
       els.inputImportDb.value = '';
     }
@@ -4168,7 +4304,11 @@
     if (window.CasilleroManager.isOpen()) {
       if (normKey === hk.cancel || e.key === 'Escape') {
         e.preventDefault();
-        window.CasilleroManager.close();
+        if (typeof window.CasilleroManager.handleEscape === 'function') {
+          window.CasilleroManager.handleEscape();
+        } else {
+          window.CasilleroManager.close();
+        }
       }
       return;
     }

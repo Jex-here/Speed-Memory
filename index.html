@@ -155,7 +155,7 @@
           <label class="group-label">Cantidad de dígitos</label>
           <div class="stepper">
             <button id="btn-dec-len-dec" class="step-btn" type="button">−</button>
-            <input type="number" id="input-dec-length" min="1" max="200" step="1" value="10" />
+            <input type="number" id="input-dec-length" min="1" max="200" step="1" value="8" />
             <button id="btn-dec-len-inc" class="step-btn" type="button">+</button>
           </div>
         </section>
@@ -282,14 +282,22 @@
         <div class="time-controls">
           <button type="button" class="delay-preset-btn" data-delay="0">0 s</button>
           <button type="button" class="delay-preset-btn active" data-delay="1">1 s</button>
-          <div class="custom-input-wrap">
+          <div
+            id="custom-delay-wrap"
+            class="custom-input-wrap"
+            title="Rueda del ratón para ajustar ±0.1 s (Shift + rueda: ±1 s)"
+          >
             <input type="number" id="input-delay" min="0" max="3" step="0.1" value="1" />
             <span>s</span>
           </div>
         </div>
       </section>
 
-      <section class="control-group">
+      <section
+        id="fontsize-control-group"
+        class="control-group"
+        title="Rueda del ratón para ajustar ±4 px (Shift + rueda: ±12 px)"
+      >
         <div class="label-row">
           <label class="group-label" for="input-fontsize">Tamaño de dígitos</label>
           <div class="fontsize-meta">
@@ -337,7 +345,7 @@
 
       <!-- 1. ESPERA -->
       <div id="view-idle" class="stage-view active">
-        <div id="idle-preview-wrap" class="idle-preview-wrap preview-hidden">
+        <div id="idle-preview-wrap" class="idle-preview-wrap">
           <div id="idle-preview-box" class="idle-preview-box"></div>
         </div>
 
@@ -347,14 +355,12 @@
           <button
             type="button"
             id="btn-toggle-preview"
-            class="preview-eye-btn"
-            title="Mostrar vista previa"
-            aria-label="Mostrar vista previa"
+            class="preview-eye-btn active"
+            title="Ocultar vista previa"
+            aria-label="Ocultar vista previa"
           ></button>
           <button id="btn-start" class="primary-btn">Empezar intento <kbd id="kbd-start">Espacio</kbd></button>
         </div>
-
-        <div id="shortcuts-help" class="shortcuts-help"></div>
       </div>
 
       <!-- 2. EDITOR DE PANEL LIBRE -->
@@ -470,10 +476,7 @@
   <div id="casillero-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cas-modal-title">
     <div class="casillero-modal">
       <div class="modal-header">
-        <div>
-          <h2 id="cas-modal-title" class="modal-title">Casillero Mental y Atajos</h2>
-          <p class="subtle">Asocia consonantes/teclas a cada elemento base y consulta o edita tus palabras.</p>
-        </div>
+        <h2 id="cas-modal-title" class="modal-title">Casillero Mental</h2>
         <button id="btn-close-casillero" class="secondary-btn compact-btn" type="button">Cerrar <kbd>Esc</kbd></button>
       </div>
 
@@ -486,61 +489,74 @@
           <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
         </div>
 
-        <div id="cas-bin-bits-bar" class="segmented compact-seg hidden">
-          <button class="cas-bits-btn" data-bits="2">2 bits</button>
-          <button class="cas-bits-btn active" data-bits="3">3 bits</button>
-          <button class="cas-bits-btn" data-bits="4">4 bits</button>
-          <button class="cas-bits-btn" data-bits="5">5 bits</button>
+        <div class="cas-top-right">
+          <div id="cas-bin-bits-bar" class="segmented compact-seg hidden">
+            <button class="cas-bits-btn" data-bits="2">2 bits</button>
+            <button class="cas-bits-btn active" data-bits="3">3 bits</button>
+            <button class="cas-bits-btn" data-bits="4">4 bits</button>
+            <button class="cas-bits-btn" data-bits="5">5 bits</button>
+          </div>
+
+          <div class="discipline-tabs cas-mode-tabs" role="tablist" aria-label="Modo de casillero">
+            <button type="button" class="cas-mode-btn active" data-cas-mode="simple" role="tab">Simple</button>
+            <button type="button" class="cas-mode-btn" data-cas-mode="advanced" role="tab">Avanzado</button>
+          </div>
         </div>
       </div>
 
       <div class="cas-body">
-        <section class="cas-section">
-          <div class="cas-section-head">
-            <div>
-              <h3 class="cas-section-title">Mapa de consonantes y atajos</h3>
-              <p id="cas-map-subtitle" class="subtle"></p>
+        <!-- VISTA SIMPLE: ASOCIACIÓN LIBRE DE LETRAS POR NÚMERO -->
+        <section id="cas-view-simple" class="cas-view">
+          <div class="cas-simple-head">
+            <span id="cas-simple-subtitle" class="subtle">Asocia las letras que quieras a cada dígito como atajo de teclado.</span>
+            <div class="toolbar-group">
+              <button type="button" id="btn-cas-simple-default" class="auto-btn">Cargar estándar</button>
+              <button type="button" id="btn-cas-simple-clear" class="auto-btn">Vaciar</button>
             </div>
-            <div id="cas-map-actions" class="toolbar-group"></div>
           </div>
-          <div id="cas-dup-warning" class="idle-warning hidden"></div>
-          <div id="cas-map-container" class="cas-map-grid"></div>
+
+          <div id="cas-simple-warning" class="cas-conflict-banner hidden"></div>
+          <div id="cas-simple-grid" class="cas-simple-grid"></div>
         </section>
 
-        <section class="cas-section cas-list-section">
-          <div class="cas-list-toolbar">
+        <!-- VISTA AVANZADA: CUADRÍCULA COMPACTA DE PALABRAS CON DEDUCCIÓN AUTOMÁTICA -->
+        <section id="cas-view-advanced" class="cas-view hidden">
+          <div class="cas-adv-toolbar">
             <div id="cas-subview-tabs" class="segmented compact-seg"></div>
 
-            <input
-              type="text"
-              id="cas-search-input"
-              class="text-input cas-search"
-              placeholder="Buscar número, palabra o atajo..."
-              autocomplete="off"
-            />
+            <div class="cas-search-wrap">
+              <input
+                type="text"
+                id="cas-search-input"
+                class="text-input cas-search"
+                placeholder="Buscar número o palabra..."
+                autocomplete="off"
+              />
+              <button
+                type="button"
+                id="btn-cas-search-clear"
+                class="cas-search-clear-btn hidden"
+                title="Limpiar búsqueda (Esc)"
+                aria-label="Limpiar búsqueda"
+              >✕</button>
+            </div>
 
-            <div class="toolbar-group">
-              <div class="segmented compact-seg">
-                <button class="cas-filter-btn active" data-filter="all">Todos</button>
-                <button class="cas-filter-btn" data-filter="filled">Con palabra</button>
-                <button class="cas-filter-btn" data-filter="empty">Vacíos</button>
-              </div>
-              <div class="segmented compact-seg">
-                <button class="cas-view-btn active" data-view="list">Lista</button>
-                <button class="cas-view-btn" data-view="grid">Cuadrícula</button>
-              </div>
+            <div class="cas-io-group">
+              <button type="button" id="btn-cas-export" class="icon-btn cas-io-btn" title="Exportar casillero (.json)">↓</button>
+              <button type="button" id="btn-cas-import" class="icon-btn cas-io-btn" title="Importar casillero (.json)">↑</button>
+              <input type="file" id="input-cas-import" accept=".json" hidden />
+            </div>
+
+            <div class="segmented compact-seg">
+              <button type="button" class="cas-filter-btn active" data-filter="all">Todos</button>
+              <button type="button" class="cas-filter-btn" data-filter="filled">Con palabra</button>
+              <button type="button" class="cas-filter-btn" data-filter="empty">Vacíos</button>
             </div>
           </div>
 
-          <div id="cas-extra-actions" class="cas-extra-actions hidden"></div>
-
-          <div id="cas-list-header" class="cas-list-header">
-            <span>Código</span>
-            <span>Palabra asociada</span>
-            <span>Atajo</span>
-          </div>
-
-          <div id="cas-list-container" class="cas-list-container"></div>
+          <div id="cas-derived-bar" class="cas-derived-bar"></div>
+          <div id="cas-adv-warning" class="cas-conflict-banner hidden"></div>
+          <div id="cas-advanced-grid" class="cas-advanced-grid"></div>
         </section>
       </div>
     </div>
@@ -654,6 +670,11 @@
         document.querySelectorAll('.delay-preset-btn[data-delay]').forEach(function (b) {
           b.classList.toggle('active', Number(b.dataset.delay) === Number(cfg.countdown));
         });
+        var customDelayWrap = document.getElementById('custom-delay-wrap');
+        if (customDelayWrap && cfg.countdown != null) {
+          var cd = Number(cfg.countdown);
+          customDelayWrap.classList.toggle('active', cd !== 0 && cd !== 1);
+        }
         var inputDelay = document.getElementById('input-delay');
         if (inputDelay && cfg.countdown != null) inputDelay.value = cfg.countdown;
 
@@ -691,27 +712,12 @@
         var zLbl = fmt(hk.zen || 'z');
         var cLbl = fmt(hk.casillero || 'c');
         var hLbl = fmt(hk.history || 'h');
-        var t1Lbl = fmt(hk.time1 || '1');
-        var t4Lbl = fmt(hk.time4 || '4');
-        var escLbl = fmt(hk.cancel || 'escape');
 
         var setTxt = function (id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; };
         setTxt('kbd-zen', zLbl);
         setTxt('kbd-casillero', cLbl);
         setTxt('kbd-history', hLbl);
         setTxt('kbd-start', sLbl);
-
-        var sh = document.getElementById('shortcuts-help');
-        if (sh) {
-          sh.innerHTML =
-            '<span><kbd>' + sLbl + '</kbd> Iniciar</span>' +
-            '<span><kbd>' + zLbl + '</kbd> Modo Zen</span>' +
-            '<span><kbd>' + cLbl + '</kbd> Casillero</span>' +
-            '<span><kbd>' + hLbl + '</kbd> Historial</span>' +
-            '<span><kbd>' + t1Lbl + '</kbd> / <kbd>' + t4Lbl + '</kbd> Tiempo</span>' +
-            '<span><kbd>+</kbd> / <kbd>−</kbd> Cantidad</span>' +
-            '<span><kbd>' + escLbl + '</kbd> Cancelar / Volver</span>';
-        }
       } catch (e) {}
     })();
   </script>
