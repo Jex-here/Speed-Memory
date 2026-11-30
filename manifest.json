@@ -1,0 +1,25 @@
+{
+  "name": "Speed Memory Pro",
+  "short_name": "Speed Memory",
+  "description": "Entrenador profesional de memoria rápida",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "img/ruri.png",
+      "sizes": "640x640",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/ruri.png",
+      "sizes": "640x640",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -2,7 +2,12 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" id="meta-theme-color" content="#0b0f17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Speed Memory Pro" />
   <title>Speed Memory Pro</title>
   <!-- ICONO DE LA PESTAÑA DEL NAVEGADOR (FAVICON) -->
   <!-- <link
@@ -13,6 +18,8 @@
 
   <!-- Si usas una imagen PNG -->
   <link rel="icon" type="image/png" href="img/ruri.png" />
+  <link rel="apple-touch-icon" href="img/ruri.png" />
+  <link rel="manifest" href="manifest.json" />
 
   <!-- Si usas un archivo SVG -->
   <!-- <link rel="icon" type="image/svg+xml" href="img/icono.svg" /> -->
@@ -24,8 +31,13 @@
   <script>
     (function () {
       try {
-        if (localStorage.getItem('speed_memory_theme') === 'light') {
+        var isLight = localStorage.getItem('speed_memory_theme') === 'light';
+        if (isLight) {
           document.documentElement.setAttribute('data-theme', 'light');
+        }
+        var metaTheme = document.getElementById('meta-theme-color');
+        if (metaTheme) {
+          metaTheme.setAttribute('content', isLight ? '#eef2f6' : '#0b0f17');
         }
         document.documentElement.classList.add('app-hydrating');
         if (!localStorage.getItem('speed_memory_boot_cache_v1')) {
@@ -37,6 +49,28 @@
 </head>
 <body>
   <header class="topbar">
+    <button
+      type="button"
+      id="btn-mobile-config"
+      class="mobile-nav-btn"
+      title="Abrir ajustes"
+      aria-label="Abrir ajustes"
+      aria-controls="config-panel"
+      aria-expanded="false"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="21" x2="4" y2="14" />
+        <line x1="4" y1="10" x2="4" y2="3" />
+        <line x1="12" y1="21" x2="12" y2="12" />
+        <line x1="12" y1="8" x2="12" y2="3" />
+        <line x1="20" y1="21" x2="20" y2="16" />
+        <line x1="20" y1="12" x2="20" y2="3" />
+        <line x1="2" y1="14" x2="6" y2="14" />
+        <line x1="10" y1="8" x2="14" y2="8" />
+        <line x1="18" y1="16" x2="22" y2="16" />
+      </svg>
+    </button>
+
     <div class="brand">
       <button
         type="button"
@@ -71,11 +105,75 @@
       <button id="btn-import-db" class="icon-btn" title="Importar copia de seguridad (.json)">↑</button>
       <input type="file" id="input-import-db" accept=".json" hidden />
     </div>
+
+    <button
+      type="button"
+      id="btn-mobile-menu"
+      class="mobile-nav-btn mobile-menu-trigger"
+      title="Abrir menú"
+      aria-label="Abrir menú"
+      aria-controls="mobile-menu-drawer"
+      aria-expanded="false"
+    >☰</button>
   </header>
+
+  <!-- FONDO OSCURECIDO Y CAJÓN DERECHO (SOLO MÓVIL ≤ 960px) -->
+  <div id="mobile-drawer-backdrop" class="mobile-drawer-backdrop" aria-hidden="true"></div>
+
+  <aside id="mobile-menu-drawer" class="mobile-menu-drawer" aria-label="Menú principal" aria-hidden="true">
+    <div class="mobile-drawer-header">
+      <span class="mobile-drawer-title">Menú</span>
+      <button type="button" id="btn-close-menu-drawer" class="mobile-drawer-close" aria-label="Cerrar menú">✕</button>
+    </div>
+
+    <div class="mobile-drawer-section">
+      <span class="group-label">Disciplinas</span>
+      <div class="mobile-drawer-list">
+        <button type="button" class="tab-btn active" data-discipline="decimals">Decimales</button>
+        <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Binarios</button>
+        <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Figuras</button>
+        <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Matrices</button>
+        <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Cartas</button>
+      </div>
+    </div>
+
+    <div class="mobile-drawer-section">
+      <span class="group-label">Herramientas</span>
+      <div class="mobile-drawer-list">
+        <button type="button" id="btn-mobile-presets" class="mobile-menu-item">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+          </svg>
+          <span>Configuraciones guardadas</span>
+        </button>
+        <button type="button" id="btn-mobile-casillero" class="mobile-menu-item">
+          <span>Casillero</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-drawer-section mobile-drawer-backup">
+      <span class="group-label">Copia de seguridad</span>
+      <div class="mobile-backup-row">
+        <button type="button" id="btn-mobile-export-db" class="mobile-menu-item mobile-backup-btn" title="Exportar copia de seguridad (.json)">
+          <span class="mobile-backup-icon">↓</span>
+          <span>Exportar</span>
+        </button>
+        <button type="button" id="btn-mobile-import-db" class="mobile-menu-item mobile-backup-btn" title="Importar copia de seguridad (.json)">
+          <span class="mobile-backup-icon">↑</span>
+          <span>Importar</span>
+        </button>
+      </div>
+    </div>
+  </aside>
 
   <main class="workspace">
     <!-- PANEL DE CONFIGURACIÓN -->
     <aside id="config-panel" class="config-panel">
+      <div class="mobile-drawer-header">
+        <span class="mobile-drawer-title">Ajustes</span>
+        <button type="button" id="btn-close-config-drawer" class="mobile-drawer-close" aria-label="Cerrar ajustes">✕</button>
+      </div>
       <section class="control-group">
         <label class="group-label">Modo de entrenamiento</label>
         <div class="segmented">
@@ -94,7 +192,7 @@
             class="custom-input-wrap"
             title="Rueda del ratón para ajustar ±0.1 s (Shift + rueda: ±1 s)"
           >
-            <input type="number" id="input-time" min="0.1" max="60" step="0.1" value="1" />
+            <input type="number" id="input-time" inputmode="decimal" min="0.1" max="60" step="0.1" value="1" />
             <span>s</span>
           </div>
           <button
@@ -142,7 +240,8 @@
           <div id="presets-list" class="presets-list"></div>
 
           <div class="presets-footer">
-            <span class="presets-hint">Clic derecho para editar</span>
+            <span class="presets-hint presets-hint-desktop">Clic derecho para editar</span>
+            <span class="presets-hint presets-hint-touch">Pulsa ⋮ para opciones</span>
             <button type="button" id="btn-import-single-preset" class="mini-link-btn">Cargar .json…</button>
             <input type="file" id="input-import-single-preset" accept=".json" hidden />
           </div>
@@ -155,7 +254,7 @@
           <label class="group-label">Cantidad de dígitos</label>
           <div class="stepper">
             <button id="btn-dec-len-dec" class="step-btn" type="button">−</button>
-            <input type="number" id="input-dec-length" min="1" max="200" step="1" value="8" />
+            <input type="number" id="input-dec-length" inputmode="numeric" min="1" max="200" step="1" value="8" />
             <button id="btn-dec-len-inc" class="step-btn" type="button">+</button>
           </div>
         </section>
@@ -210,6 +309,7 @@
                 type="text"
                 id="input-dec-groups-search"
                 class="text-input groups-search-input"
+                inputmode="numeric"
                 placeholder="Buscar agrupación..."
                 autocomplete="off"
               />
@@ -244,7 +344,7 @@
           </div>
           <div class="stepper">
             <button id="btn-bin-len-dec" class="step-btn" type="button">−</button>
-            <input type="number" id="input-bin-chains" min="1" max="80" step="1" value="6" />
+            <input type="number" id="input-bin-chains" inputmode="numeric" min="1" max="80" step="1" value="6" />
             <button id="btn-bin-len-inc" class="step-btn" type="button">+</button>
           </div>
         </section>
@@ -287,7 +387,7 @@
             class="custom-input-wrap"
             title="Rueda del ratón para ajustar ±0.1 s (Shift + rueda: ±1 s)"
           >
-            <input type="number" id="input-delay" min="0" max="3" step="0.1" value="1" />
+            <input type="number" id="input-delay" inputmode="decimal" min="0" max="3" step="0.1" value="1" />
             <span>s</span>
           </div>
         </div>
@@ -336,6 +436,19 @@
 
     <!-- ESCENARIO CENTRAL -->
     <section id="stage" class="stage">
+      <!-- ACCESO RÁPIDO AL HISTORIAL EN MÓVIL (SOLO MODO RÁPIDO) -->
+      <button
+        type="button"
+        id="btn-mobile-history"
+        class="mobile-history-fab hidden"
+        disabled
+        title="Historial del último intento"
+        aria-label="Historial del último intento"
+      >
+        <span id="mobile-last-attempt-dot" class="status-dot"></span>
+        <span>H</span>
+      </button>
+
       <!-- MARCA DISCRETA ARRASTRABLE EN MODO ZEN -->
       <div
         id="zen-focal-mark"
@@ -454,6 +567,23 @@
         />
         <p id="hotkey-hint-bar" class="hotkey-hint-bar"></p>
         <p id="answer-counter" class="answer-counter"></p>
+        <button type="button" id="btn-mobile-show-numpad" class="mobile-keyboard-switch-btn hidden">
+          Volver a botones numéricos
+        </button>
+        <div id="mobile-numpad" class="mobile-numpad" aria-label="Teclado numérico">
+          <button type="button" class="numpad-btn" data-digit="1">1</button>
+          <button type="button" class="numpad-btn" data-digit="2">2</button>
+          <button type="button" class="numpad-btn" data-digit="3">3</button>
+          <button type="button" class="numpad-btn" data-digit="4">4</button>
+          <button type="button" class="numpad-btn" data-digit="5">5</button>
+          <button type="button" class="numpad-btn" data-digit="6">6</button>
+          <button type="button" class="numpad-btn" data-digit="7">7</button>
+          <button type="button" class="numpad-btn" data-digit="8">8</button>
+          <button type="button" class="numpad-btn" data-digit="9">9</button>
+          <button type="button" id="btn-mobile-open-keyboard" class="numpad-btn numpad-btn-action" aria-label="Abrir teclado del sistema">Teclado</button>
+          <button type="button" class="numpad-btn" data-digit="0">0</button>
+          <button type="button" id="btn-mobile-backspace" class="numpad-btn numpad-btn-action numpad-btn-backspace" aria-label="Borrar último dígito">⌫</button>
+        </div>
         <div class="action-row">
           <button id="btn-cancel-slow" class="secondary-btn">Cancelar <kbd id="kbd-cancel-slow">Esc</kbd></button>
           <button id="btn-submit-slow" class="primary-btn">Comprobar <kbd id="kbd-submit-slow">Enter</kbd></button>
@@ -592,6 +722,8 @@
         document.querySelectorAll('.seg-btn[data-mode]').forEach(function (b) {
           b.classList.toggle('active', b.dataset.mode === cfg.mode);
         });
+        var btnMobHist = document.getElementById('btn-mobile-history');
+        if (btnMobHist) btnMobHist.classList.toggle('hidden', cfg.mode !== 'fast');
 
         var slot = cfg.activeTimeSlotByDiscipline && cfg.activeTimeSlotByDiscipline[disc];
         if (slot !== '1' && slot !== '4' && slot !== 'custom') {

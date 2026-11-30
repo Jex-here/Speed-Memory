@@ -1,5 +1,6 @@
 (() => {
   const DEFAULT_FONT_SIZE = 64;
+  const MOBILE_BREAKPOINT_PX = 960;
   const MAX_UNDO_HISTORY = 60;
   const GROUPS_RENDER_BATCH = 300;
   const VALID_GROUP_SIZES = [1, 2, 3];
@@ -175,6 +176,7 @@
     presetOverwriteMode: false,
     renamingPresetId: null,
     recallPending: null,
+    mobileUseSystemKeyboard: false,
     capturingHotkey: null,
     startKeyArmed: false,
     exitHintTimer: null,
@@ -188,7 +190,21 @@
 
   // --- REFERENCIAS AL DOM ---
   const els = {
+    metaThemeColor: document.getElementById('meta-theme-color'),
     btnToggleTheme: document.getElementById('btn-toggle-theme'),
+    configPanel: document.getElementById('config-panel'),
+    btnMobileConfig: document.getElementById('btn-mobile-config'),
+    btnMobileMenu: document.getElementById('btn-mobile-menu'),
+    btnCloseConfigDrawer: document.getElementById('btn-close-config-drawer'),
+    btnCloseMenuDrawer: document.getElementById('btn-close-menu-drawer'),
+    mobileDrawerBackdrop: document.getElementById('mobile-drawer-backdrop'),
+    mobileMenuDrawer: document.getElementById('mobile-menu-drawer'),
+    btnMobilePresets: document.getElementById('btn-mobile-presets'),
+    btnMobileCasillero: document.getElementById('btn-mobile-casillero'),
+    btnMobileHistory: document.getElementById('btn-mobile-history'),
+    mobileLastAttemptDot: document.getElementById('mobile-last-attempt-dot'),
+    btnMobileExportDb: document.getElementById('btn-mobile-export-db'),
+    btnMobileImportDb: document.getElementById('btn-mobile-import-db'),
     stage: document.getElementById('stage'),
     tabs: document.querySelectorAll('.tab-btn:not(.disabled)'),
     btnToggleZen: document.getElementById('btn-toggle-zen'),
@@ -328,6 +344,11 @@
     hotkeyHintBar: document.getElementById('hotkey-hint-bar'),
     answerInput: document.getElementById('answer-input'),
     answerCounter: document.getElementById('answer-counter'),
+    mobileNumpad: document.getElementById('mobile-numpad'),
+    mobileNumpadDigitBtns: document.querySelectorAll('#mobile-numpad .numpad-btn[data-digit]'),
+    btnMobileOpenKeyboard: document.getElementById('btn-mobile-open-keyboard'),
+    btnMobileBackspace: document.getElementById('btn-mobile-backspace'),
+    btnMobileShowNumpad: document.getElementById('btn-mobile-show-numpad'),
     btnCancelSlow: document.getElementById('btn-cancel-slow'),
     btnSubmitSlow: document.getElementById('btn-submit-slow'),
 
@@ -337,6 +358,56 @@
     resultDiff: document.getElementById('result-diff'),
     btnNextRound: document.getElementById('btn-next-round')
   };
+
+  // --- UTILIDADES MÓVILES Y CAJONES LATERALES (≤ 960px) ---
+  function isMobileViewport() {
+    return window.innerWidth <= MOBILE_BREAKPOINT_PX;
+  }
+
+  function hasOpenMobileDrawer() {
+    return (
+      document.body.classList.contains('drawer-left-open') ||
+      document.body.classList.contains('drawer-right-open')
+    );
+  }
+
+  function closeMobileDrawers() {
+    document.body.classList.remove('drawer-left-open', 'drawer-right-open');
+    if (els.btnMobileConfig) els.btnMobileConfig.setAttribute('aria-expanded', 'false');
+    if (els.btnMobileMenu) els.btnMobileMenu.setAttribute('aria-expanded', 'false');
+    if (els.mobileMenuDrawer) els.mobileMenuDrawer.setAttribute('aria-hidden', 'true');
+    if (els.mobileDrawerBackdrop) els.mobileDrawerBackdrop.setAttribute('aria-hidden', 'true');
+    hideEditorContextMenu();
+  }
+
+  function openLeftDrawer() {
+    if (!isMobileViewport()) return;
+    document.body.classList.remove('drawer-right-open');
+    document.body.classList.add('drawer-left-open');
+    if (els.btnMobileConfig) els.btnMobileConfig.setAttribute('aria-expanded', 'true');
+    if (els.btnMobileMenu) els.btnMobileMenu.setAttribute('aria-expanded', 'false');
+    if (els.mobileMenuDrawer) els.mobileMenuDrawer.setAttribute('aria-hidden', 'true');
+    if (els.mobileDrawerBackdrop) els.mobileDrawerBackdrop.setAttribute('aria-hidden', 'false');
+  }
+
+  function openRightDrawer() {
+    if (!isMobileViewport()) return;
+    document.body.classList.remove('drawer-left-open');
+    document.body.classList.add('drawer-right-open');
+    if (els.btnMobileConfig) els.btnMobileConfig.setAttribute('aria-expanded', 'false');
+    if (els.btnMobileMenu) els.btnMobileMenu.setAttribute('aria-expanded', 'true');
+    if (els.mobileMenuDrawer) els.mobileMenuDrawer.setAttribute('aria-hidden', 'false');
+    if (els.mobileDrawerBackdrop) els.mobileDrawerBackdrop.setAttribute('aria-hidden', 'false');
+  }
+
+  function getEffectiveFontSize(baseFontSize = config.fontSize, isFree = false) {
+    if (!isMobileViewport()) return baseFontSize;
+    const stageW = els.stage?.clientWidth || Math.max(280, window.innerWidth - 24);
+    const refDesktopW = isFree ? 960 : 760;
+    const minScale = isFree ? 0.32 : 0.42;
+    const scale = Math.max(minScale, Math.min(1, stageW / refDesktopW));
+    return Math.max(14, Math.round(baseFontSize * scale * 10) / 10);
+  }
 
   // --- PERFILES AUTOMÁTICOS POR TIEMPO Y DETECCIÓN DE COINCIDENCIA ---
   function getActiveTimeSlot(disc = config.discipline) {
@@ -1022,11 +1093,14 @@
     renderPresetsPopover();
   }
 
-  function openPresetContextMenu(e, item) {
+  function openPresetContextMenu(e, item, anchorPos = null) {
     e.preventDefault();
     e.stopPropagation();
 
-    showEditorContextMenu(e.clientX, e.clientY, [
+    const posX = anchorPos ? anchorPos.x : e.clientX;
+    const posY = anchorPos ? anchorPos.y : e.clientY;
+
+    showEditorContextMenu(posX, posY, [
       {
         label: 'Renombrar',
         action: () => {
@@ -1168,6 +1242,17 @@
 
       loadBtn.addEventListener('contextmenu', (e) => openPresetContextMenu(e, item));
 
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'preset-more-btn';
+      moreBtn.title = 'Opciones de configuración';
+      moreBtn.setAttribute('aria-label', `Opciones para ${item.name}`);
+      moreBtn.textContent = '⋮';
+      moreBtn.addEventListener('click', (e) => {
+        const rect = moreBtn.getBoundingClientRect();
+        openPresetContextMenu(e, item, { x: rect.right, y: rect.bottom + 4 });
+      });
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'preset-del-btn';
@@ -1178,7 +1263,7 @@
         deletePresetById(item.id);
       });
 
-      row.append(loadBtn, delBtn);
+      row.append(loadBtn, moreBtn, delBtn);
       els.presetsList.appendChild(row);
     });
   }
@@ -1426,20 +1511,26 @@
   }
 
   function getStageReferenceDimensions() {
-    const stageW = els.stage.clientWidth || Math.max(800, window.innerWidth - 390);
-    const stageH = els.stage.clientHeight || Math.max(540, window.innerHeight - 90);
+    const fallbackW = isMobileViewport()
+      ? Math.max(280, window.innerWidth - 24)
+      : Math.max(800, window.innerWidth - 390);
+    const fallbackH = isMobileViewport()
+      ? Math.max(400, window.innerHeight - 84)
+      : Math.max(540, window.innerHeight - 90);
+    const stageW = els.stage.clientWidth || fallbackW;
+    const stageH = els.stage.clientHeight || fallbackH;
     return { refW: stageW, refH: stageH };
   }
 
   function getUniformGridMetrics(charsPerSlot = getCurrentCharsPerItem()) {
     const { refW, refH } = getStageReferenceDimensions();
-    const fontSize = config.fontSize;
+    const fontSize = getEffectiveFontSize(config.fontSize, false);
 
     const blockWidthPx = charsPerSlot * 0.64 * fontSize;
     const gapXPx = 0.65 * fontSize;
     const stepXPx = blockWidthPx + gapXPx;
 
-    const maxRowWidthPx = refW * 0.8;
+    const maxRowWidthPx = refW * (isMobileViewport() ? 0.88 : 0.8);
     const maxCols = Math.max(1, Math.floor((maxRowWidthPx + gapXPx) / stepXPx));
 
     const stepXPct = (stepXPx / refW) * 100;
@@ -1689,10 +1780,24 @@
   }
 
   // --- CONTROL DE VISTAS Y MODO ZEN ---
+  function updateMobileHistoryFab() {
+    if (!els.btnMobileHistory) return;
+    const isFastMode = config.mode === 'fast';
+    const hasHistory = isFastMode && runtime.lastAttempt !== null;
+    const showCornerBtn = isFastMode && (runtime.phase === 'IDLE' || runtime.phase === 'HISTORY');
+    els.btnMobileHistory.classList.toggle('hidden', !showCornerBtn);
+    els.btnMobileHistory.disabled = !hasHistory;
+    els.btnMobileHistory.classList.toggle('active', runtime.phase === 'HISTORY');
+    if (els.mobileLastAttemptDot) {
+      els.mobileLastAttemptDot.classList.toggle('ready', hasHistory);
+    }
+  }
+
   function setView(viewKey) {
     Object.values(els.views).forEach((v) => v.classList.remove('active'));
     els.views[viewKey].classList.add('active');
     els.btnLastAttempt.classList.toggle('active', viewKey === 'HISTORY');
+    updateMobileHistoryFab();
   }
 
   function applyZenAnchorPosition() {
@@ -1786,12 +1891,15 @@
   }
 
   function updateZenState() {
-    const zenActive = runtime.zenPinned && runtime.phase !== 'EDITOR';
+    const zenActive = !isMobileViewport() && runtime.zenPinned && runtime.phase !== 'EDITOR';
     document.body.classList.toggle('zen-active', zenActive);
     els.btnToggleZen.classList.toggle('active', runtime.zenPinned);
 
     const showFocalMark =
-      runtime.zenPinned && !runtime.zenMarkHidden && runtime.phase === 'IDLE';
+      !isMobileViewport() &&
+      runtime.zenPinned &&
+      !runtime.zenMarkHidden &&
+      runtime.phase === 'IDLE';
     els.zenFocalMark.classList.toggle('hidden', !showFocalMark);
     applyZenAnchorPosition();
   }
@@ -1871,6 +1979,10 @@
       document.documentElement.setAttribute('data-theme', 'light');
     } else {
       document.documentElement.removeAttribute('data-theme');
+    }
+
+    if (els.metaThemeColor) {
+      els.metaThemeColor.setAttribute('content', isLight ? '#eef2f6' : '#0b0f17');
     }
 
     try {
@@ -1965,6 +2077,7 @@
     const hasHistory = isFastMode && runtime.lastAttempt !== null;
     els.btnLastAttempt.disabled = !hasHistory;
     els.lastAttemptDot.classList.toggle('ready', hasHistory);
+    updateMobileHistoryFab();
 
     renderHotkeySettings();
     syncHotkeyLabels();
@@ -2077,7 +2190,7 @@
 
   function renderMemorizeSequence(items) {
     const el = els.sequenceDisplay;
-    el.style.fontSize = `${config.fontSize}px`;
+    el.style.fontSize = `${getEffectiveFontSize(config.fontSize, isFreeModeActive())}px`;
     el.classList.remove('free-mode', 'bin-stacked-mode');
 
     if (isFreeModeActive()) {
@@ -2139,6 +2252,7 @@
 
   function startRound() {
     if (!validateBeforeStart()) return;
+    closeMobileDrawers();
     if (document.activeElement) document.activeElement.blur();
     clearTimers();
     runtime.startKeyArmed = false;
@@ -2218,6 +2332,66 @@
     };
   }
 
+  function applyMobileRecallInputMode({ focusSystemKeyboard = false } = {}) {
+    const input = els.answerInput;
+    if (!input) return;
+
+    const mobile = isMobileViewport();
+    const useNumpad = mobile && !runtime.mobileUseSystemKeyboard;
+
+    if (useNumpad) {
+      input.readOnly = true;
+      input.setAttribute('inputmode', 'none');
+      if (document.activeElement === input) input.blur();
+      els.hotkeyHintBar.textContent = '';
+      if (els.mobileNumpad) els.mobileNumpad.classList.remove('hidden');
+      if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
+
+      const isBin = config.discipline === 'binaries';
+      els.mobileNumpadDigitBtns.forEach((btn) => {
+        const d = btn.dataset.digit;
+        btn.disabled = isBin && d !== '0' && d !== '1';
+      });
+    } else if (mobile) {
+      input.readOnly = false;
+      input.removeAttribute('inputmode');
+      els.hotkeyHintBar.textContent = '';
+      if (els.mobileNumpad) els.mobileNumpad.classList.add('hidden');
+      if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.remove('hidden');
+      if (focusSystemKeyboard) {
+        input.focus();
+        const len = input.value.length;
+        try {
+          input.setSelectionRange(len, len);
+        } catch {}
+      }
+    } else {
+      input.readOnly = false;
+      input.removeAttribute('inputmode');
+      els.hotkeyHintBar.textContent = window.CasilleroManager.getHotkeySummaryText(
+        config.discipline,
+        config.binaryBitLength
+      );
+      if (els.mobileNumpad) els.mobileNumpad.classList.add('hidden');
+      if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
+    }
+  }
+
+  function appendRecallDigit(digit) {
+    if (runtime.phase !== 'RECALL') return;
+    if (config.discipline === 'binaries' && digit !== '0' && digit !== '1') return;
+    if (els.answerInput.value.length >= runtime.fullSequence.length) return;
+    els.answerInput.value += digit;
+    updateAnswerCounter();
+  }
+
+  function backspaceRecallDigit() {
+    if (runtime.phase !== 'RECALL') return;
+    if (els.answerInput.value.length === 0) return;
+    els.answerInput.value = els.answerInput.value.slice(0, -1);
+    updateAnswerCounter();
+  }
+
   function finishMemorizePhase() {
     if (config.mode === 'fast') {
       saveLastAttemptSnapshot();
@@ -2228,17 +2402,17 @@
 
     runtime.phase = 'RECALL';
     runtime.recallPending = null;
+    runtime.mobileUseSystemKeyboard = false;
     setView('RECALL');
     updateZenState();
     els.answerInput.value = '';
     els.answerInput.placeholder = '';
     els.answerInput.maxLength = runtime.fullSequence.length;
-    els.hotkeyHintBar.textContent = window.CasilleroManager.getHotkeySummaryText(
-      config.discipline,
-      config.binaryBitLength
-    );
     updateAnswerCounter();
-    els.answerInput.focus();
+    applyMobileRecallInputMode();
+    if (!isMobileViewport()) {
+      els.answerInput.focus();
+    }
   }
 
   function sanitizeAnswerInput() {
@@ -2274,6 +2448,8 @@
 
     runtime.phase = 'RESULT';
     runtime.startKeyArmed = false;
+    runtime.mobileUseSystemKeyboard = false;
+    els.answerInput.blur();
     setView('RESULT');
     syncUI();
 
@@ -2340,6 +2516,7 @@
     if (runtime.phase !== 'IDLE') return;
 
     runtime.phase = 'HISTORY';
+    closeMobileDrawers();
     setView('HISTORY');
     updateZenState();
     renderLastAttemptView();
@@ -2362,7 +2539,8 @@
     if (att.isFree && att.slots) {
       const availableW = Math.min(820, Math.max(320, els.historyDisplay.clientWidth || 780));
       const { refW } = getStageReferenceDimensions();
-      const previewSize = Math.max(10, Math.round(att.fontSize * (availableW / refW) * 10) / 10);
+      const baseSize = getEffectiveFontSize(att.fontSize, true);
+      const previewSize = Math.max(10, Math.round(baseSize * (availableW / refW) * 10) / 10);
       html = `<div class="history-spatial-preview" style="font-size:${previewSize}px;">`;
       att.items.forEach((text, idx) => {
         const pos = att.slots[idx];
@@ -2704,6 +2882,7 @@
 
   // --- EDITOR DE PANEL LIBRE ---
   function openEditor() {
+    closeMobileDrawers();
     abortTrainingToIdle();
     clearTimers();
     hideEditorContextMenu();
@@ -2836,7 +3015,8 @@
   }
 
   function updateEditorSlotFontSizes() {
-    const previewFontSize = Math.max(6, Math.round(config.fontSize * getCanvasFontScale() * 10) / 10);
+    const baseSize = getEffectiveFontSize(config.fontSize, true);
+    const previewFontSize = Math.max(6, Math.round(baseSize * getCanvasFontScale() * 10) / 10);
     els.layoutCanvas.querySelectorAll('.draggable-slot').forEach((node) => {
       node.style.fontSize = `${previewFontSize}px`;
     });
@@ -2905,7 +3085,8 @@
     const count = getSlotCountForCurrentConfig();
     const targetSlots = getEditorTargetSlots();
     const visibleSlots = targetSlots.slice(0, count);
-    const previewFontSize = Math.max(6, Math.round(config.fontSize * getCanvasFontScale() * 10) / 10);
+    const baseSize = getEffectiveFontSize(config.fontSize, true);
+    const previewFontSize = Math.max(6, Math.round(baseSize * getCanvasFontScale() * 10) / 10);
 
     Array.from(runtime.selectedSlots).forEach((idx) => {
       if (idx >= count) runtime.selectedSlots.delete(idx);
@@ -3237,12 +3418,20 @@
   }
 
   window.addEventListener('resize', () => {
+    if (!isMobileViewport()) {
+      closeMobileDrawers();
+    }
+    updateZenState();
     if (runtime.phase === 'EDITOR') {
       updateEditorSlotFontSizes();
     } else if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
       renderIdlePreview();
     } else if (runtime.phase === 'HISTORY') {
       renderLastAttemptView();
+    } else if (runtime.phase === 'RECALL') {
+      applyMobileRecallInputMode();
+    } else if (runtime.phase === 'MEMORIZE') {
+      els.sequenceDisplay.style.fontSize = `${getEffectiveFontSize(config.fontSize, isFreeModeActive())}px`;
     }
   });
 
@@ -3253,6 +3442,8 @@
     els.sequenceDisplay.classList.remove('free-mode', 'bin-stacked-mode');
     runtime.phase = 'IDLE';
     runtime.startKeyArmed = false;
+    runtime.mobileUseSystemKeyboard = false;
+    els.answerInput.blur();
     runtime.selectedSlots.clear();
     clearEditorHistory();
     setView('IDLE');
@@ -3327,25 +3518,37 @@
       runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
       els.inputDecGroupsSearch.value = '';
       els.decGroupsPopover.classList.remove('hidden');
+      if (isMobileViewport() && els.configPanel) {
+        els.configPanel.scrollTop = 0;
+      }
       renderDecGroupsPopover();
     } else {
       closeDecGroupsPopover();
     }
   });
 
-  els.btnTogglePresets.addEventListener('click', (e) => {
-    e.stopPropagation();
+  function openPresetsPopoverPanel({ focusInput = !isMobileViewport() } = {}) {
     closeHotkeysPopover();
     closeDecGroupsPopover();
+    els.inputPresetName.value = '';
+    runtime.presetOverwriteMode = false;
+    runtime.renamingPresetId = null;
+    els.presetsPopover.classList.remove('hidden');
+    els.btnTogglePresets.classList.add('active');
+    if (isMobileViewport() && els.configPanel) {
+      els.configPanel.scrollTop = 0;
+    }
+    renderPresetsPopover();
+    if (focusInput) {
+      requestAnimationFrame(() => els.inputPresetName.focus());
+    }
+  }
+
+  els.btnTogglePresets.addEventListener('click', (e) => {
+    e.stopPropagation();
     const willOpen = els.presetsPopover.classList.contains('hidden');
     if (willOpen) {
-      els.inputPresetName.value = '';
-      runtime.presetOverwriteMode = false;
-      runtime.renamingPresetId = null;
-      els.presetsPopover.classList.remove('hidden');
-      els.btnTogglePresets.classList.add('active');
-      renderPresetsPopover();
-      requestAnimationFrame(() => els.inputPresetName.focus());
+      openPresetsPopoverPanel();
     } else {
       closePresetsPopover();
     }
@@ -3481,6 +3684,7 @@
 
   els.tabs.forEach((btn) => {
     btn.addEventListener('click', () => {
+      closeMobileDrawers();
       abortTrainingToIdle();
       const nextDisc = btn.dataset.discipline;
       if (nextDisc === config.discipline) return;
@@ -3532,6 +3736,7 @@
   els.btnToggleZen.addEventListener('click', toggleZenPinned);
 
   function openCasilleroFromAnyPhase() {
+    closeMobileDrawers();
     if (runtime.phase === 'EDITOR') {
       flashEditorExitHint();
       return;
@@ -3543,6 +3748,84 @@
   }
 
   els.btnOpenCasillero.addEventListener('click', openCasilleroFromAnyPhase);
+
+  // --- EVENTOS DE CAJONES LATERALES MÓVILES ---
+  if (els.btnMobileConfig) {
+    els.btnMobileConfig.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (document.body.classList.contains('drawer-left-open')) {
+        closeMobileDrawers();
+      } else {
+        openLeftDrawer();
+      }
+    });
+  }
+
+  if (els.btnMobileMenu) {
+    els.btnMobileMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (document.body.classList.contains('drawer-right-open')) {
+        closeMobileDrawers();
+      } else {
+        openRightDrawer();
+      }
+    });
+  }
+
+  if (els.btnCloseConfigDrawer) {
+    els.btnCloseConfigDrawer.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeMobileDrawers();
+    });
+  }
+
+  if (els.btnCloseMenuDrawer) {
+    els.btnCloseMenuDrawer.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeMobileDrawers();
+    });
+  }
+
+  if (els.mobileDrawerBackdrop) {
+    els.mobileDrawerBackdrop.addEventListener('click', () => {
+      closeMobileDrawers();
+    });
+  }
+
+  if (els.btnMobilePresets) {
+    els.btnMobilePresets.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openLeftDrawer();
+      openPresetsPopoverPanel({ focusInput: false });
+    });
+  }
+
+  if (els.btnMobileCasillero) {
+    els.btnMobileCasillero.addEventListener('click', () => {
+      openCasilleroFromAnyPhase();
+    });
+  }
+
+  if (els.btnMobileHistory) {
+    els.btnMobileHistory.addEventListener('click', () => {
+      closeMobileDrawers();
+      toggleHistoryView();
+    });
+  }
+
+  if (els.btnMobileExportDb) {
+    els.btnMobileExportDb.addEventListener('click', () => {
+      closeMobileDrawers();
+      els.btnExportDb.click();
+    });
+  }
+
+  if (els.btnMobileImportDb) {
+    els.btnMobileImportDb.addEventListener('click', () => {
+      closeMobileDrawers();
+      els.inputImportDb.click();
+    });
+  }
 
   els.btnLastAttempt.addEventListener('click', toggleHistoryView);
   els.btnCloseHistory.addEventListener('click', goToIdle);
@@ -4277,6 +4560,41 @@
   els.btnNextRound.addEventListener('click', startRound);
   els.answerInput.addEventListener('input', sanitizeAnswerInput);
 
+  // Teclado numérico integrado en móvil (Modo Lento)
+  els.mobileNumpadDigitBtns.forEach((btn) => {
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || btn.disabled) return;
+      e.preventDefault();
+      appendRecallDigit(btn.dataset.digit);
+    });
+    btn.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !btn.disabled) {
+        e.preventDefault();
+        appendRecallDigit(btn.dataset.digit);
+      }
+    });
+  });
+
+  if (els.btnMobileBackspace) {
+    bindHoldStepperButton(els.btnMobileBackspace, backspaceRecallDigit);
+  }
+
+  if (els.btnMobileOpenKeyboard) {
+    els.btnMobileOpenKeyboard.addEventListener('click', () => {
+      if (runtime.phase !== 'RECALL') return;
+      runtime.mobileUseSystemKeyboard = true;
+      applyMobileRecallInputMode({ focusSystemKeyboard: true });
+    });
+  }
+
+  if (els.btnMobileShowNumpad) {
+    els.btnMobileShowNumpad.addEventListener('click', () => {
+      if (runtime.phase !== 'RECALL') return;
+      runtime.mobileUseSystemKeyboard = false;
+      applyMobileRecallInputMode();
+    });
+  }
+
   // --- ATAJOS DE TECLADO GLOBALES (KEYDOWN + KEYUP) ---
   window.addEventListener('blur', () => {
     runtime.startKeyArmed = false;
@@ -4347,6 +4665,11 @@
         } else {
           closePresetsPopover();
         }
+        return;
+      }
+      if (hasOpenMobileDrawer()) {
+        e.preventDefault();
+        closeMobileDrawers();
         return;
       }
       if (runtime.phase === 'EDITOR' && runtime.selectedSlots.size > 0) {
@@ -4596,4 +4919,13 @@
   }
 
   init();
+
+  if (
+    'serviceWorker' in navigator &&
+    (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+  ) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 })();
