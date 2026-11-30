@@ -4,18 +4,53 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Speed Memory Pro</title>
+  <!-- ICONO DE LA PESTAÑA DEL NAVEGADOR (FAVICON) -->
+  <!-- <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f17'/%3E%3Crect x='4' y='4' width='56' height='56' rx='11' fill='none' stroke='%2338bdf8' stroke-width='4'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%2338bdf8' font-family='Segoe UI,Arial,sans-serif' font-size='28' font-weight='800'%3ESM%3C/text%3E%3C/svg%3E"
+  /> -->
+
+  <!-- Si usas una imagen PNG -->
+  <link rel="icon" type="image/png" href="img/ruri.png" />
+
+  <!-- Si usas un archivo SVG -->
+  <!-- <link rel="icon" type="image/svg+xml" href="img/icono.svg" /> -->
+
+  <!-- Si usas un archivo ICO -->
+  <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
+
   <link rel="stylesheet" href="css/styles.css" />
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('speed_memory_theme') === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+        document.documentElement.classList.add('app-hydrating');
+        if (!localStorage.getItem('speed_memory_boot_cache_v1')) {
+          document.documentElement.classList.add('app-first-load');
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-dot"></span>
+      <button
+        type="button"
+        id="btn-toggle-theme"
+        class="theme-toggle-btn"
+        title="Cambiar a modo día"
+        aria-label="Cambiar a modo día"
+      ></button>
       <h1>Speed Memory <span class="accent">Pro</span></h1>
     </div>
 
     <nav class="discipline-tabs" aria-label="Disciplinas">
       <button class="tab-btn active" data-discipline="decimals">Decimales</button>
-      <button class="tab-btn" data-discipline="binaries">Binarios</button>
+      <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Binarios</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Figuras</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Matrices</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Cartas</button>
@@ -50,13 +85,66 @@
       </section>
 
       <section class="control-group">
-        <label class="group-label">Tiempo de exposición (segundos)</label>
-        <div class="time-controls">
-          <button class="preset-btn active" data-time="1">1 s</button>
-          <button class="preset-btn" data-time="4">4 s</button>
-          <div class="custom-input-wrap">
+        <label class="group-label">Tiempo de exposición</label>
+        <div class="time-controls time-controls-with-presets">
+          <button type="button" class="preset-btn active" data-time="1" title="Cargar perfil de 1 s">1 s</button>
+          <button type="button" class="preset-btn" data-time="4" title="Cargar perfil de 4 s">4 s</button>
+          <div
+            id="custom-time-wrap"
+            class="custom-input-wrap"
+            title="Rueda del ratón para ajustar ±0.1 s (Shift + rueda: ±1 s)"
+          >
             <input type="number" id="input-time" min="0.1" max="60" step="0.1" value="1" />
             <span>s</span>
+          </div>
+          <button
+            type="button"
+            id="btn-toggle-presets"
+            class="presets-folder-btn"
+            title="Abrir configuraciones guardadas"
+            aria-label="Abrir configuraciones guardadas"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- DESPLEGABLE DE CONFIGURACIONES POR DISCIPLINA -->
+        <div id="presets-popover" class="sub-panel presets-popover hidden">
+          <div class="groups-pop-header">
+            <div>
+              <span id="presets-pop-title" class="groups-pop-title">Configuraciones</span>
+              <span id="presets-pop-subtitle" class="subtle"></span>
+            </div>
+            <button type="button" id="btn-close-presets" class="zoom-mini-btn" title="Cerrar">✕</button>
+          </div>
+
+          <div class="presets-save-row">
+            <input
+              type="text"
+              id="input-preset-name"
+              class="text-input presets-name-input"
+              placeholder="Buscar o guardar ajuste..."
+              maxlength="40"
+              autocomplete="off"
+            />
+            <button type="button" id="btn-save-preset" class="secondary-btn compact-btn">Guardar</button>
+          </div>
+
+          <div id="presets-overwrite-banner" class="presets-overwrite-banner hidden">
+            <span>Pulsa el ajuste que quieras sobrescribir</span>
+            <button type="button" id="btn-cancel-overwrite" class="mini-link-btn">Cancelar</button>
+          </div>
+
+          <p id="presets-folder-note" class="presets-folder-note hidden"></p>
+
+          <div id="presets-list" class="presets-list"></div>
+
+          <div class="presets-footer">
+            <span class="presets-hint">Clic derecho para editar</span>
+            <button type="button" id="btn-import-single-preset" class="mini-link-btn">Cargar .json…</button>
+            <input type="file" id="input-import-single-preset" accept=".json" hidden />
           </div>
         </div>
       </section>
@@ -249,14 +337,20 @@
 
       <!-- 1. ESPERA -->
       <div id="view-idle" class="stage-view active">
-        <div class="idle-preview-wrap">
-          <span class="idle-preview-label">Vista previa</span>
+        <div id="idle-preview-wrap" class="idle-preview-wrap preview-hidden">
           <div id="idle-preview-box" class="idle-preview-box"></div>
         </div>
 
         <p id="idle-warning" class="idle-warning hidden"></p>
 
         <div class="action-row">
+          <button
+            type="button"
+            id="btn-toggle-preview"
+            class="preview-eye-btn"
+            title="Mostrar vista previa"
+            aria-label="Mostrar vista previa"
+          ></button>
           <button id="btn-start" class="primary-btn">Empezar intento <kbd id="kbd-start">Espacio</kbd></button>
         </div>
 
@@ -386,7 +480,7 @@
       <div class="cas-top-bar">
         <div class="discipline-tabs">
           <button class="cas-disc-btn active" data-disc="decimals">Decimales</button>
-          <button class="cas-disc-btn" data-disc="binaries">Binarios</button>
+          <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Binarios</button>
           <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
           <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
           <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
@@ -454,6 +548,173 @@
 
   <!-- MENÚ CONTEXTUAL DEL EDITOR DE PANEL LIBRE -->
   <div id="editor-context-menu" class="editor-context-menu hidden" role="menu"></div>
+
+  <!-- PRE-HIDRATACIÓN SÍNCRONA ANTES DEL PRIMER PINTADO (EVITA SALTOS Y FLASHES) -->
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('speed_memory_boot_cache_v1');
+        if (!raw) return;
+        var cached = JSON.parse(raw);
+        var cfg = cached && cached.config;
+        if (!cfg || typeof cfg !== 'object') return;
+
+        var isLight = cfg.theme === 'light';
+        var btnTheme = document.getElementById('btn-toggle-theme');
+        if (btnTheme) {
+          btnTheme.innerHTML = isLight
+            ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>'
+            : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+        }
+
+        var disc = 'decimals';
+        var isDec = disc === 'decimals';
+
+        document.querySelectorAll('.tab-btn:not(.disabled)').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.discipline === disc);
+        });
+        document.querySelectorAll('.seg-btn[data-mode]').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.mode === cfg.mode);
+        });
+
+        var slot = cfg.activeTimeSlotByDiscipline && cfg.activeTimeSlotByDiscipline[disc];
+        if (slot !== '1' && slot !== '4' && slot !== 'custom') {
+          slot = cfg.duration === 1 ? '1' : cfg.duration === 4 ? '4' : 'custom';
+        }
+        document.querySelectorAll('.preset-btn[data-time]').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.time === slot);
+        });
+        var customWrap = document.getElementById('custom-time-wrap');
+        if (customWrap) customWrap.classList.toggle('active', slot === 'custom');
+        var inputTime = document.getElementById('input-time');
+        if (inputTime && cfg.duration != null) inputTime.value = cfg.duration;
+
+        var secDec = document.getElementById('section-decimals');
+        var secBin = document.getElementById('section-binaries');
+        if (secDec) secDec.classList.toggle('hidden', !isDec);
+        if (secBin) secBin.classList.toggle('hidden', isDec);
+
+        // Decimales
+        var inputDecLen = document.getElementById('input-dec-length');
+        if (inputDecLen && cfg.decimalLength != null) inputDecLen.value = cfg.decimalLength;
+        document.querySelectorAll('.dec-group-btn').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.group === cfg.decimalGrouping);
+        });
+        document.querySelectorAll('.dec-block-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.block) === Number(cfg.decimalFreeBlockSize));
+        });
+        var decFree = document.getElementById('dec-free-options');
+        if (decFree) decFree.classList.toggle('hidden', cfg.decimalGrouping !== 'free');
+
+        var decPoolEl = document.getElementById('dec-pool-container');
+        if (decPoolEl) {
+          var allowedDec = Array.isArray(cfg.allowedDecimals) ? cfg.allowedDecimals : [0,1,2,3,4,5,6,7,8,9];
+          var decHtml = '';
+          for (var d = 0; d <= 9; d++) {
+            decHtml += '<button type="button" class="digit-toggle' + (allowedDec.indexOf(d) !== -1 ? ' active' : '') + '">' + d + '</button>';
+          }
+          decPoolEl.innerHTML = decHtml;
+        }
+
+        // Binarios
+        var bits = Number(cfg.binaryBitLength) || 3;
+        var chains = Number(cfg.binaryChainCount) || 6;
+        document.querySelectorAll('.bin-bits-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.bits) === bits);
+        });
+        var inputBinChains = document.getElementById('input-bin-chains');
+        if (inputBinChains) inputBinChains.value = chains;
+        var binBitsLbl = document.getElementById('bin-total-bits-label');
+        if (binBitsLbl) binBitsLbl.textContent = (chains * bits) + ' bits';
+        document.querySelectorAll('.bin-layout-btn').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.layout === cfg.binaryLayout);
+        });
+        var binFree = document.getElementById('bin-free-options');
+        if (binFree) binFree.classList.toggle('hidden', cfg.binaryLayout !== 'free');
+
+        if (!isDec) {
+          var binPoolEl = document.getElementById('bin-pool-container');
+          var binCountEl = document.getElementById('bin-pool-count');
+          var totalBin = 1 << bits;
+          var activeBinList = (cfg.allowedBinariesByBits && cfg.allowedBinariesByBits[bits]) || [];
+          var activeBinSet = {};
+          for (var bi = 0; bi < activeBinList.length; bi++) activeBinSet[activeBinList[bi]] = true;
+          if (binCountEl) binCountEl.textContent = '(' + activeBinList.length + '/' + totalBin + ')';
+          if (binPoolEl) {
+            var binHtml = '';
+            for (var n = 0; n < totalBin; n++) {
+              var binStr = n.toString(2).padStart(bits, '0');
+              binHtml += '<button type="button" class="binary-chip' + (activeBinSet[binStr] ? ' active' : '') + '"><span class="bin-str">' + binStr + '</span><span class="bin-dec">' + n + '</span></button>';
+            }
+            binPoolEl.innerHTML = binHtml;
+          }
+        }
+
+        // Controles comunes
+        document.querySelectorAll('.delay-preset-btn[data-delay]').forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.delay) === Number(cfg.countdown));
+        });
+        var inputDelay = document.getElementById('input-delay');
+        if (inputDelay && cfg.countdown != null) inputDelay.value = cfg.countdown;
+
+        var fontSize = Number(cfg.fontSize) || 64;
+        var inputFs = document.getElementById('input-fontsize');
+        var fsVal = document.getElementById('fontsize-val');
+        if (inputFs) inputFs.value = fontSize;
+        if (fsVal) fsVal.textContent = fontSize + ' px';
+
+        // Vista previa y ojo
+        var showPrev = Boolean(cfg.showPreview);
+        var prevWrap = document.getElementById('idle-preview-wrap');
+        var prevBox = document.getElementById('idle-preview-box');
+        var btnPrev = document.getElementById('btn-toggle-preview');
+        if (prevWrap) prevWrap.classList.toggle('preview-hidden', !showPrev);
+        if (btnPrev) {
+          btnPrev.classList.toggle('active', showPrev);
+          btnPrev.innerHTML = showPrev
+            ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>'
+            : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10c2.5 4 5.5 5.5 9 5.5s6.5-1.5 9-5.5"/><line x1="12" y1="15.5" x2="12" y2="18.5"/><line x1="7.5" y1="14.2" x2="6" y2="17"/><line x1="16.5" y1="14.2" x2="18" y2="17"/></svg>';
+        }
+        if (showPrev && prevBox) {
+          var prevHtml = localStorage.getItem('speed_memory_preview_html');
+          if (prevHtml) prevBox.innerHTML = prevHtml;
+        }
+
+        // Atajos inferiores y etiquetas <kbd>
+        var hk = cfg.hotkeys || {};
+        var fmt = function (k) {
+          var map = { space: 'Espacio', control: 'Ctrl', shift: 'Shift', alt: 'Alt', altgraph: 'AltGr', meta: 'Win', escape: 'Esc', enter: 'Enter', tab: 'Tab', backspace: 'Retroceso', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→' };
+          if (map[k]) return map[k];
+          return k && k.length === 1 ? k.toUpperCase() : (k || '');
+        };
+        var sLbl = fmt(hk.start || 'space');
+        var zLbl = fmt(hk.zen || 'z');
+        var cLbl = fmt(hk.casillero || 'c');
+        var hLbl = fmt(hk.history || 'h');
+        var t1Lbl = fmt(hk.time1 || '1');
+        var t4Lbl = fmt(hk.time4 || '4');
+        var escLbl = fmt(hk.cancel || 'escape');
+
+        var setTxt = function (id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; };
+        setTxt('kbd-zen', zLbl);
+        setTxt('kbd-casillero', cLbl);
+        setTxt('kbd-history', hLbl);
+        setTxt('kbd-start', sLbl);
+
+        var sh = document.getElementById('shortcuts-help');
+        if (sh) {
+          sh.innerHTML =
+            '<span><kbd>' + sLbl + '</kbd> Iniciar</span>' +
+            '<span><kbd>' + zLbl + '</kbd> Modo Zen</span>' +
+            '<span><kbd>' + cLbl + '</kbd> Casillero</span>' +
+            '<span><kbd>' + hLbl + '</kbd> Historial</span>' +
+            '<span><kbd>' + t1Lbl + '</kbd> / <kbd>' + t4Lbl + '</kbd> Tiempo</span>' +
+            '<span><kbd>+</kbd> / <kbd>−</kbd> Cantidad</span>' +
+            '<span><kbd>' + escLbl + '</kbd> Cancelar / Volver</span>';
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <script src="js/db.js"></script>
   <script src="js/casillero.js"></script>

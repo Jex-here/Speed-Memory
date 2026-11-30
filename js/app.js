@@ -4,6 +4,11 @@
   const GROUPS_RENDER_BATCH = 300;
   const VALID_GROUP_SIZES = [1, 2, 3];
 
+  const DISCIPLINE_LABELS = {
+    decimals: 'Decimales',
+    binaries: 'Binarios'
+  };
+
   const DEFAULT_HOTKEYS = {
     start: 'space',
     submit: 'enter',
@@ -29,6 +34,14 @@
   function normalizeEventKey(e) {
     if (e.code === 'Space' || e.key === ' ') return 'space';
     return e.key.toLowerCase();
+  }
+
+  function normalizeSearchText(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
   }
 
   function formatHotkeyLabel(normKey) {
@@ -78,14 +91,38 @@
     return (slots || []).map((s) => ({ x: s.x, y: s.y }));
   }
 
+  function sanitizeFilename(name) {
+    return name
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, '_')
+      .replace(/\s+/g, ' ')
+      .slice(0, 48);
+  }
+
   const DEFAULT_CONFIG = {
     discipline: 'decimals',
     mode: 'slow',
     duration: 1,
     countdown: 1,
     fontSize: DEFAULT_FONT_SIZE,
+    theme: 'dark',
     startTrigger: 'keydown',
     hotkeys: { ...DEFAULT_HOTKEYS },
+    showPreview: false,
+
+    // Perfiles automáticos por tiempo (1s / 4s / personalizado) y disciplina
+    activeTimeSlotByDiscipline: {
+      decimals: '1',
+      binaries: '1'
+    },
+    activePresetIdByDiscipline: {
+      decimals: null,
+      binaries: null
+    },
+    timeProfiles: {
+      decimals: { '1': null, '4': null, custom: null },
+      binaries: { '1': null, '4': null, custom: null }
+    },
 
     // Decimales
     decimalLength: 10,
@@ -118,6 +155,7 @@
 
   let config = structuredClone(DEFAULT_CONFIG);
   let panels = [];
+  let internalPresets = { decimals: [], binaries: [] };
 
   const runtime = {
     phase: 'IDLE', // IDLE | EDITOR | HISTORY | PREWAIT | MEMORIZE | RECALL | RESULT
@@ -134,14 +172,22 @@
     editorClipboard: null,
     pasteRepeatCount: 0,
     decGroupsRenderLimit: GROUPS_RENDER_BATCH,
+    presetOverwriteMode: false,
+    renamingPresetId: null,
     capturingHotkey: null,
     startKeyArmed: false,
     exitHintTimer: null,
     rafId: null
   };
 
+  const SUN_ICON_SVG =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
+  const MOON_ICON_SVG =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+
   // --- REFERENCIAS AL DOM ---
   const els = {
+    btnToggleTheme: document.getElementById('btn-toggle-theme'),
     stage: document.getElementById('stage'),
     tabs: document.querySelectorAll('.tab-btn:not(.disabled)'),
     btnToggleZen: document.getElementById('btn-toggle-zen'),
@@ -173,7 +219,22 @@
     btnResetHotkeys: document.getElementById('btn-reset-hotkeys'),
 
     presetTimeBtns: document.querySelectorAll('.preset-btn[data-time]'),
+    customTimeWrap: document.getElementById('custom-time-wrap'),
     inputTime: document.getElementById('input-time'),
+    btnTogglePresets: document.getElementById('btn-toggle-presets'),
+    presetsPopover: document.getElementById('presets-popover'),
+    presetsPopTitle: document.getElementById('presets-pop-title'),
+    presetsPopSubtitle: document.getElementById('presets-pop-subtitle'),
+    btnClosePresets: document.getElementById('btn-close-presets'),
+    presetsOverwriteBanner: document.getElementById('presets-overwrite-banner'),
+    btnCancelOverwrite: document.getElementById('btn-cancel-overwrite'),
+    presetsFolderNote: document.getElementById('presets-folder-note'),
+    inputPresetName: document.getElementById('input-preset-name'),
+    btnSavePreset: document.getElementById('btn-save-preset'),
+    presetsList: document.getElementById('presets-list'),
+    btnImportSinglePreset: document.getElementById('btn-import-single-preset'),
+    inputImportSinglePreset: document.getElementById('input-import-single-preset'),
+
     delayPresetBtns: document.querySelectorAll('.delay-preset-btn[data-delay]'),
     inputDelay: document.getElementById('input-delay'),
     inputFontSize: document.getElementById('input-fontsize'),
@@ -231,7 +292,9 @@
       RESULT: document.getElementById('view-result')
     },
 
+    idlePreviewWrap: document.getElementById('idle-preview-wrap'),
     idlePreviewBox: document.getElementById('idle-preview-box'),
+    btnTogglePreview: document.getElementById('btn-toggle-preview'),
     idleWarning: document.getElementById('idle-warning'),
     btnStart: document.getElementById('btn-start'),
 
@@ -273,18 +336,443 @@
     btnNextRound: document.getElementById('btn-next-round')
   };
 
-  // --- PERSISTENCIA ---
+  // --- PERFILES AUTOMÁTICOS POR TIEMPO Y DETECCIÓN DE COINCIDENCIA ---
+  function getActiveTimeSlot(disc = config.discipline) {
+    const slot = config.activeTimeSlotByDiscipline?.[disc];
+    if (slot === '1' || slot === '4' || slot === 'custom') return slot;
+    if (config.duration === 1) return '1';
+    if (config.duration === 4) return '4';
+    return 'custom';
+  }
+
+  function normalizeZenAnchor(anchor) {
+    if (!anchor || typeof anchor.x !== 'number' || typeof anchor.y !== 'number') {
+      return { x: 50, y: 50 };
+    }
+    return {
+      x: roundCoord(Math.max(3, Math.min(97, anchor.x))),
+      y: roundCoord(Math.max(4, Math.min(96, anchor.y)))
+    };
+  }
+
+  function getEffectivePanelIdForCompare(disc, panelId) {
+    const list = getPanelsForDiscipline(disc);
+    if (list.length === 0) return null;
+    const found = list.find((p) => p.id === panelId) || list[0];
+    return found ? found.id : null;
+  }
+
+  // Clave canónica de una configuración (excluye Lento/Rápido e incluye ancla Zen)
+  function getComparableProfileKey(profile, disc) {
+    if (!profile || typeof profile !== 'object') return '';
+
+    const duration = roundCoord(
+      Number.isFinite(Number(profile.duration))
+        ? Math.min(60, Math.max(0.1, Number(profile.duration)))
+        : 1
+    );
+    const countdown = roundCoord(
+      Number.isFinite(Number(profile.countdown))
+        ? Math.min(3, Math.max(0, Number(profile.countdown)))
+        : 1
+    );
+    const fontSize = Number.isFinite(Number(profile.fontSize))
+      ? Math.min(120, Math.max(28, Number(profile.fontSize)))
+      : DEFAULT_FONT_SIZE;
+    const anchor = normalizeZenAnchor(profile.zenAnchor);
+
+    if (disc === 'decimals') {
+      const decimalLength = Number.isFinite(Number(profile.decimalLength))
+        ? Math.min(200, Math.max(1, parseInt(profile.decimalLength, 10)))
+        : DEFAULT_CONFIG.decimalLength;
+      const decimalGrouping = ['2', '3', 'free'].includes(profile.decimalGrouping)
+        ? profile.decimalGrouping
+        : '2';
+      const blockSize =
+        decimalGrouping === 'free'
+          ? [1, 2, 3].includes(Number(profile.decimalFreeBlockSize))
+            ? Number(profile.decimalFreeBlockSize)
+            : 2
+          : Number(decimalGrouping);
+
+      const rawCustomGroups = profile.allowedDecimalGroupsBySize?.[blockSize];
+      const totalForSize = Math.pow(10, blockSize);
+      let normalizedGroups = null;
+
+      if (Array.isArray(rawCustomGroups)) {
+        const uniq = Array.from(new Set(rawCustomGroups)).sort();
+        normalizedGroups = uniq.length === totalForSize ? null : uniq;
+      }
+
+      const allowedDecimals = Array.isArray(profile.allowedDecimals)
+        ? Array.from(
+            new Set(
+              profile.allowedDecimals
+                .map(Number)
+                .filter((d) => Number.isInteger(d) && d >= 0 && d <= 9)
+            )
+          ).sort((a, b) => a - b)
+        : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+      return JSON.stringify({
+        disc,
+        duration,
+        countdown,
+        fontSize,
+        zenX: anchor.x,
+        zenY: anchor.y,
+        decimalLength,
+        decimalGrouping,
+        blockSize: decimalGrouping === 'free' ? blockSize : null,
+        panelId:
+          decimalGrouping === 'free'
+            ? getEffectivePanelIdForCompare('decimals', profile.activeDecimalPanelId)
+            : null,
+        allowedDecimals,
+        normalizedGroups
+      });
+    }
+
+    const binaryBitLength = [2, 3, 4, 5].includes(Number(profile.binaryBitLength))
+      ? Number(profile.binaryBitLength)
+      : DEFAULT_CONFIG.binaryBitLength;
+    const binaryChainCount = Number.isFinite(Number(profile.binaryChainCount))
+      ? Math.min(80, Math.max(1, parseInt(profile.binaryChainCount, 10)))
+      : DEFAULT_CONFIG.binaryChainCount;
+    const binaryLayout = ['stack2', 'stack3', 'inline', 'free'].includes(profile.binaryLayout)
+      ? profile.binaryLayout
+      : 'stack2';
+    const rawBinPool = profile.allowedBinariesByBits?.[binaryBitLength];
+    const allowedBinaries = Array.isArray(rawBinPool)
+      ? Array.from(new Set(rawBinPool)).sort()
+      : generateAllBinaryStrings(binaryBitLength);
+
+    return JSON.stringify({
+      disc,
+      duration,
+      countdown,
+      fontSize,
+      zenX: anchor.x,
+      zenY: anchor.y,
+      binaryBitLength,
+      binaryChainCount,
+      binaryLayout,
+      panelId:
+        binaryLayout === 'free'
+          ? getEffectivePanelIdForCompare('binaries', profile.activeBinaryPanelId)
+          : null,
+      allowedBinaries
+    });
+  }
+
+  function findMatchingPresetId(disc, profile, preferredId = null) {
+    const list = internalPresets[disc] || [];
+    if (list.length === 0 || !profile) return null;
+
+    const targetKey = getComparableProfileKey(profile, disc);
+
+    if (preferredId) {
+      const preferred = list.find((p) => p.id === preferredId);
+      if (preferred && getComparableProfileKey(preferred.profile, disc) === targetKey) {
+        return preferred.id;
+      }
+    }
+
+    const match = list.find((p) => getComparableProfileKey(p.profile, disc) === targetKey);
+    return match ? match.id : null;
+  }
+
+  function syncActivePresetMatch(disc = config.discipline) {
+    if (!config.activePresetIdByDiscipline) {
+      config.activePresetIdByDiscipline = { decimals: null, binaries: null };
+    }
+    const currentProfile = extractDisciplineProfile(disc);
+    const preferredId = config.activePresetIdByDiscipline[disc] || null;
+    const matchedId = findMatchingPresetId(disc, currentProfile, preferredId);
+    config.activePresetIdByDiscipline[disc] = matchedId;
+    return matchedId;
+  }
+
+  function buildDefaultDisciplineProfile(disc, duration) {
+    const base = {
+      mode: DEFAULT_CONFIG.mode,
+      duration,
+      countdown: config.countdown,
+      fontSize: config.fontSize,
+      zenAnchor: { x: 50, y: 50 },
+      activePresetId: null
+    };
+
+    if (disc === 'decimals') {
+      return {
+        ...base,
+        decimalLength: DEFAULT_CONFIG.decimalLength,
+        decimalGrouping: DEFAULT_CONFIG.decimalGrouping,
+        decimalFreeBlockSize: DEFAULT_CONFIG.decimalFreeBlockSize,
+        allowedDecimals: [...DEFAULT_CONFIG.allowedDecimals],
+        allowedDecimalGroupsBySize: { 1: null, 2: null, 3: null },
+        activeDecimalPanelId: null
+      };
+    }
+
+    return {
+      ...base,
+      binaryBitLength: DEFAULT_CONFIG.binaryBitLength,
+      binaryChainCount: DEFAULT_CONFIG.binaryChainCount,
+      binaryLayout: DEFAULT_CONFIG.binaryLayout,
+      allowedBinariesByBits: structuredClone(DEFAULT_CONFIG.allowedBinariesByBits),
+      activeBinaryPanelId: null
+    };
+  }
+
+  function extractDisciplineProfile(disc = config.discipline) {
+    const base = {
+      mode: config.mode,
+      duration: config.duration,
+      countdown: config.countdown,
+      fontSize: config.fontSize,
+      zenAnchor: normalizeZenAnchor(config.zenAnchor),
+      activePresetId: config.activePresetIdByDiscipline?.[disc] || null
+    };
+
+    if (disc === 'decimals') {
+      return {
+        ...base,
+        decimalLength: config.decimalLength,
+        decimalGrouping: config.decimalGrouping,
+        decimalFreeBlockSize: config.decimalFreeBlockSize,
+        allowedDecimals: [...config.allowedDecimals],
+        allowedDecimalGroupsBySize: {
+          1: Array.isArray(config.allowedDecimalGroupsBySize[1])
+            ? [...config.allowedDecimalGroupsBySize[1]]
+            : null,
+          2: Array.isArray(config.allowedDecimalGroupsBySize[2])
+            ? [...config.allowedDecimalGroupsBySize[2]]
+            : null,
+          3: Array.isArray(config.allowedDecimalGroupsBySize[3])
+            ? [...config.allowedDecimalGroupsBySize[3]]
+            : null
+        },
+        activeDecimalPanelId: config.activeDecimalPanelId
+      };
+    }
+
+    return {
+      ...base,
+      binaryBitLength: config.binaryBitLength,
+      binaryChainCount: config.binaryChainCount,
+      binaryLayout: config.binaryLayout,
+      allowedBinariesByBits: structuredClone(config.allowedBinariesByBits),
+      activeBinaryPanelId: config.activeBinaryPanelId
+    };
+  }
+
+  function applyDisciplineProfile(profile, disc = config.discipline) {
+    if (!profile || typeof profile !== 'object') return;
+
+    if (profile.mode === 'slow' || profile.mode === 'fast') {
+      config.mode = profile.mode;
+    }
+    if (Number.isFinite(Number(profile.duration))) {
+      config.duration = Math.round(Math.min(60, Math.max(0.1, Number(profile.duration))) * 10) / 10;
+    }
+    if (Number.isFinite(Number(profile.countdown))) {
+      config.countdown = Math.round(Math.min(3, Math.max(0, Number(profile.countdown))) * 10) / 10;
+    }
+    if (Number.isFinite(Number(profile.fontSize))) {
+      config.fontSize = Math.min(120, Math.max(28, Number(profile.fontSize)));
+    }
+    config.zenAnchor = normalizeZenAnchor(profile.zenAnchor);
+
+    if ('activePresetId' in profile) {
+      if (!config.activePresetIdByDiscipline) {
+        config.activePresetIdByDiscipline = { decimals: null, binaries: null };
+      }
+      config.activePresetIdByDiscipline[disc] = profile.activePresetId || null;
+    }
+
+    if (disc === 'decimals') {
+      if (Number.isFinite(Number(profile.decimalLength))) {
+        config.decimalLength = Math.min(200, Math.max(1, parseInt(profile.decimalLength, 10)));
+      }
+      if (['2', '3', 'free'].includes(profile.decimalGrouping)) {
+        config.decimalGrouping = profile.decimalGrouping;
+      }
+      if ([1, 2, 3].includes(Number(profile.decimalFreeBlockSize))) {
+        config.decimalFreeBlockSize = Number(profile.decimalFreeBlockSize);
+      }
+      if (Array.isArray(profile.allowedDecimals)) {
+        config.allowedDecimals = profile.allowedDecimals
+          .map(Number)
+          .filter((d) => Number.isInteger(d) && d >= 0 && d <= 9);
+      }
+      if (
+        profile.allowedDecimalGroupsBySize &&
+        typeof profile.allowedDecimalGroupsBySize === 'object'
+      ) {
+        config.allowedDecimalGroupsBySize = {
+          1: Array.isArray(profile.allowedDecimalGroupsBySize[1])
+            ? [...profile.allowedDecimalGroupsBySize[1]]
+            : null,
+          2: Array.isArray(profile.allowedDecimalGroupsBySize[2])
+            ? [...profile.allowedDecimalGroupsBySize[2]]
+            : null,
+          3: Array.isArray(profile.allowedDecimalGroupsBySize[3])
+            ? [...profile.allowedDecimalGroupsBySize[3]]
+            : null
+        };
+      }
+      if ('activeDecimalPanelId' in profile) {
+        config.activeDecimalPanelId = profile.activeDecimalPanelId || null;
+      }
+    } else {
+      if ([2, 3, 4, 5].includes(Number(profile.binaryBitLength))) {
+        config.binaryBitLength = Number(profile.binaryBitLength);
+      }
+      if (Number.isFinite(Number(profile.binaryChainCount))) {
+        config.binaryChainCount = Math.min(80, Math.max(1, parseInt(profile.binaryChainCount, 10)));
+      }
+      if (['stack2', 'stack3', 'inline', 'free'].includes(profile.binaryLayout)) {
+        config.binaryLayout = profile.binaryLayout;
+      }
+      if (profile.allowedBinariesByBits && typeof profile.allowedBinariesByBits === 'object') {
+        config.allowedBinariesByBits = {
+          ...structuredClone(DEFAULT_CONFIG.allowedBinariesByBits),
+          ...structuredClone(profile.allowedBinariesByBits)
+        };
+      }
+      if ('activeBinaryPanelId' in profile) {
+        config.activeBinaryPanelId = profile.activeBinaryPanelId || null;
+      }
+    }
+  }
+
+  function saveCurrentIntoActiveTimeSlot(disc = config.discipline) {
+    if (!config.timeProfiles[disc]) {
+      config.timeProfiles[disc] = { '1': null, '4': null, custom: null };
+    }
+    const slot = getActiveTimeSlot(disc);
+    config.timeProfiles[disc][slot] = extractDisciplineProfile(disc);
+  }
+
+  function reconcileSlotPresets() {
+    ['decimals', 'binaries'].forEach((disc) => {
+      const profiles = config.timeProfiles?.[disc];
+      if (!profiles) return;
+
+      ['1', '4', 'custom'].forEach((slot) => {
+        const prof = profiles[slot];
+        if (!prof) return;
+        prof.activePresetId = findMatchingPresetId(disc, prof, prof.activePresetId || null);
+      });
+    });
+
+    syncActivePresetMatch(config.discipline);
+  }
+
+  function switchTimeSlot(targetSlot, overrideDuration = null) {
+    abortTrainingToIdle();
+    const disc = config.discipline;
+    const prevSlot = getActiveTimeSlot(disc);
+
+    // Guardar siempre la ranura saliente antes de cambiar
+    saveCurrentIntoActiveTimeSlot(disc);
+
+    if (!config.activeTimeSlotByDiscipline) {
+      config.activeTimeSlotByDiscipline = { decimals: '1', binaries: '1' };
+    }
+    config.activeTimeSlotByDiscipline[disc] = targetSlot;
+
+    const savedProfile = config.timeProfiles?.[disc]?.[targetSlot];
+
+    if (prevSlot !== targetSlot) {
+      if (savedProfile) {
+        applyDisciplineProfile(savedProfile, disc);
+      } else if (targetSlot === '1' || targetSlot === '4') {
+        applyDisciplineProfile(buildDefaultDisciplineProfile(disc, Number(targetSlot)), disc);
+      } else {
+        config.activePresetIdByDiscipline[disc] = null;
+      }
+    }
+
+    if (targetSlot === '1') {
+      config.duration = 1;
+    } else if (targetSlot === '4') {
+      config.duration = 4;
+    } else if (overrideDuration !== null) {
+      config.duration = Math.round(Math.min(60, Math.max(0.1, overrideDuration)) * 10) / 10;
+    }
+
+    if (config.mode !== 'fast' && runtime.phase === 'HISTORY') {
+      goToIdle();
+    }
+    if (runtime.phase === 'EDITOR' && !isFreeModeActive()) {
+      goToIdle();
+    }
+
+    persistConfig();
+    syncUI();
+  }
+
+  // --- PERSISTENCIA Y CACHÉ SÍNCRONA DE ARRANQUE ---
+  const BOOT_CACHE_KEY = 'speed_memory_boot_cache_v1';
+
+  function writeBootCache() {
+    try {
+      localStorage.setItem('speed_memory_theme', config.theme);
+      localStorage.setItem(
+        BOOT_CACHE_KEY,
+        JSON.stringify({
+          config,
+          panels,
+          internalPresets
+        })
+      );
+    } catch {}
+  }
+
+  function hydrateFromBootCacheSync() {
+    try {
+      const raw = localStorage.getItem(BOOT_CACHE_KEY);
+      if (!raw) return false;
+      const cached = JSON.parse(raw);
+      if (!cached || typeof cached !== 'object') return false;
+
+      config = mergeConfig(cached.config);
+      panels = mergePanels(cached.panels);
+      internalPresets = mergeInternalPresets(cached.internalPresets);
+      reconcileSlotPresets();
+      saveCurrentIntoActiveTimeSlot(config.discipline);
+      syncUI();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function persistConfig() {
+    syncActivePresetMatch(config.discipline);
+    saveCurrentIntoActiveTimeSlot(config.discipline);
+    writeBootCache();
     await window.SpeedMemoryDB.set('config', config);
   }
 
   async function persistPanels() {
+    writeBootCache();
     await window.SpeedMemoryDB.set('panels', panels);
+  }
+
+  async function persistInternalPresets() {
+    writeBootCache();
+    await window.SpeedMemoryDB.set('configPresets', internalPresets);
   }
 
   function mergeConfig(saved) {
     if (!saved) return structuredClone(DEFAULT_CONFIG);
     const merged = { ...structuredClone(DEFAULT_CONFIG), ...saved };
+
+    // Mientras Binarios esté desactivado, forzar Decimales
+    merged.discipline = 'decimals';
 
     if (!['2', '3', 'free'].includes(merged.decimalGrouping)) {
       merged.decimalGrouping = '2';
@@ -312,6 +800,41 @@
       ...DEFAULT_HOTKEYS,
       ...(saved.hotkeys || {})
     };
+    merged.activeTimeSlotByDiscipline = {
+      decimals: ['1', '4', 'custom'].includes(saved.activeTimeSlotByDiscipline?.decimals)
+        ? saved.activeTimeSlotByDiscipline.decimals
+        : saved.duration === 1
+          ? '1'
+          : saved.duration === 4
+            ? '4'
+            : 'custom',
+      binaries: ['1', '4', 'custom'].includes(saved.activeTimeSlotByDiscipline?.binaries)
+        ? saved.activeTimeSlotByDiscipline.binaries
+        : saved.duration === 1
+          ? '1'
+          : saved.duration === 4
+            ? '4'
+            : 'custom'
+    };
+    merged.activePresetIdByDiscipline = {
+      decimals: saved.activePresetIdByDiscipline?.decimals || null,
+      binaries: saved.activePresetIdByDiscipline?.binaries || null
+    };
+    merged.timeProfiles = {
+      decimals: {
+        '1': saved.timeProfiles?.decimals?.['1'] || null,
+        '4': saved.timeProfiles?.decimals?.['4'] || null,
+        custom: saved.timeProfiles?.decimals?.custom || null
+      },
+      binaries: {
+        '1': saved.timeProfiles?.binaries?.['1'] || null,
+        '4': saved.timeProfiles?.binaries?.['4'] || null,
+        custom: saved.timeProfiles?.binaries?.custom || null
+      }
+    };
+    if (merged.theme !== 'dark' && merged.theme !== 'light') {
+      merged.theme = 'dark';
+    }
     if (merged.startTrigger !== 'keydown' && merged.startTrigger !== 'keyup') {
       merged.startTrigger = 'keydown';
     }
@@ -320,19 +843,393 @@
       ? Math.round(Math.min(3, Math.max(0, delayVal)) * 10) / 10
       : 1;
 
-    if (
-      !merged.zenAnchor ||
-      typeof merged.zenAnchor.x !== 'number' ||
-      typeof merged.zenAnchor.y !== 'number'
-    ) {
-      merged.zenAnchor = { x: 50, y: 50 };
-    }
+    merged.zenAnchor = normalizeZenAnchor(merged.zenAnchor);
     return merged;
   }
 
   function mergePanels(savedPanels) {
     if (!Array.isArray(savedPanels)) return [];
     return savedPanels.filter((p) => p && !p.isDefault);
+  }
+
+  function mergeInternalPresets(saved) {
+    return {
+      decimals: Array.isArray(saved?.decimals) ? saved.decimals : [],
+      binaries: Array.isArray(saved?.binaries) ? saved.binaries : []
+    };
+  }
+
+  // --- GESTOR DE CONFIGURACIONES INTERNAS POR DISCIPLINA ---
+  function showPresetsNote(msg) {
+    if (!msg) {
+      els.presetsFolderNote.classList.add('hidden');
+      els.presetsFolderNote.textContent = '';
+      return;
+    }
+    els.presetsFolderNote.textContent = msg;
+    els.presetsFolderNote.classList.remove('hidden');
+  }
+
+  function exitPresetOverwriteMode() {
+    if (!runtime.presetOverwriteMode) return;
+    runtime.presetOverwriteMode = false;
+    renderPresetsPopover();
+  }
+
+  function closePresetsPopover() {
+    els.presetsPopover.classList.add('hidden');
+    els.btnTogglePresets.classList.remove('active');
+    runtime.presetOverwriteMode = false;
+    runtime.renamingPresetId = null;
+    hideEditorContextMenu();
+    showPresetsNote('');
+  }
+
+  function buildCurrentPresetPayload(name) {
+    const disc = config.discipline;
+    const profile = extractDisciplineProfile(disc);
+    delete profile.activePresetId;
+    const activePanel = isFreeModeActive() ? getActivePanel(disc) : null;
+    return {
+      name,
+      discipline: disc,
+      savedAt: new Date().toISOString(),
+      profile,
+      panel: activePanel
+        ? { id: activePanel.id, name: activePanel.name, slots: cloneSlots(activePanel.slots) }
+        : null
+    };
+  }
+
+  function exportSinglePresetFile(preset) {
+    const payload = {
+      name: preset.name,
+      discipline: preset.discipline || config.discipline,
+      savedAt: preset.savedAt || new Date().toISOString(),
+      profile: preset.profile,
+      panel: preset.panel || null
+    };
+    const safeName = sanitizeFilename(preset.name) || 'configuracion';
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function applyLoadedPresetObject(rawData, presetId = null, shouldClose = true) {
+    if (!rawData || typeof rawData !== 'object') return;
+    const disc = config.discipline;
+
+    // Guardar la ranura saliente antes de aplicar el ajuste cargado
+    saveCurrentIntoActiveTimeSlot(disc);
+
+    let profile = rawData;
+    if (rawData.profile && typeof rawData.profile === 'object') {
+      profile = rawData.profile;
+    } else if (rawData.config && typeof rawData.config === 'object') {
+      profile = rawData.config;
+    }
+
+    if (rawData.panel && rawData.panel.id && Array.isArray(rawData.panel.slots)) {
+      const exists = panels.some((p) => p.id === rawData.panel.id);
+      if (!exists) {
+        panels.push({
+          id: rawData.panel.id,
+          name: rawData.panel.name || 'Panel importado',
+          discipline: disc,
+          slots: cloneSlots(rawData.panel.slots)
+        });
+        persistPanels();
+      }
+    }
+
+    abortTrainingToIdle();
+    applyDisciplineProfile(profile, disc);
+
+    if (!config.activePresetIdByDiscipline) {
+      config.activePresetIdByDiscipline = { decimals: null, binaries: null };
+    }
+    config.activePresetIdByDiscipline[disc] = presetId;
+
+    const newSlot = config.duration === 1 ? '1' : config.duration === 4 ? '4' : 'custom';
+    config.activeTimeSlotByDiscipline[disc] = newSlot;
+
+    if (config.mode !== 'fast' && runtime.phase === 'HISTORY') {
+      goToIdle();
+    }
+    if (runtime.phase === 'EDITOR' && !isFreeModeActive()) {
+      goToIdle();
+    }
+
+    persistConfig();
+    syncUI();
+    if (shouldClose) {
+      closePresetsPopover();
+    } else {
+      renderPresetsPopover();
+    }
+  }
+
+  async function overwriteExistingPreset(presetId) {
+    const disc = config.discipline;
+    const list = internalPresets[disc] || [];
+    const idx = list.findIndex((p) => p.id === presetId);
+    if (idx < 0) return;
+
+    const existingName = list[idx].name;
+    const payload = buildCurrentPresetPayload(existingName);
+    list[idx] = { id: presetId, ...payload };
+
+    config.activePresetIdByDiscipline[disc] = presetId;
+    runtime.presetOverwriteMode = false;
+    await persistInternalPresets();
+    await persistConfig();
+    showPresetsNote('');
+    renderPresetsPopover();
+  }
+
+  async function commitPresetRename(presetId, rawNewName) {
+    const disc = config.discipline;
+    const trimmed = rawNewName.trim();
+    runtime.renamingPresetId = null;
+
+    if (trimmed) {
+      const list = internalPresets[disc] || [];
+      const item = list.find((p) => p.id === presetId);
+      if (item) {
+        item.name = trimmed.slice(0, 40);
+        await persistInternalPresets();
+      }
+    }
+
+    renderPresetsPopover();
+  }
+
+  async function deletePresetById(presetId) {
+    const disc = config.discipline;
+    internalPresets[disc] = (internalPresets[disc] || []).filter((p) => p.id !== presetId);
+    if ((internalPresets[disc] || []).length === 0) {
+      runtime.presetOverwriteMode = false;
+    }
+    reconcileSlotPresets();
+    await persistInternalPresets();
+    await persistConfig();
+    renderPresetsPopover();
+  }
+
+  function openPresetContextMenu(e, item) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    showEditorContextMenu(e.clientX, e.clientY, [
+      {
+        label: 'Renombrar',
+        action: () => {
+          runtime.presetOverwriteMode = false;
+          runtime.renamingPresetId = item.id;
+          renderPresetsPopover();
+        }
+      },
+      {
+        label: 'Sobrescribir con actual',
+        action: () => {
+          overwriteExistingPreset(item.id);
+        }
+      },
+      { separator: true },
+      {
+        label: 'Exportar .json',
+        action: () => {
+          exportSinglePresetFile(item);
+        }
+      },
+      {
+        label: 'Eliminar',
+        action: () => {
+          deletePresetById(item.id);
+        }
+      }
+    ]);
+  }
+
+  function renderPresetsPopover() {
+    const disc = config.discipline;
+    const discLabel = DISCIPLINE_LABELS[disc] || disc;
+    const list = internalPresets[disc] || [];
+    const activePresetId = syncActivePresetMatch(disc);
+
+    const rawQuery = els.inputPresetName.value;
+    const normQuery = normalizeSearchText(rawQuery);
+    const tokens = normQuery ? normQuery.split(/\s+/).filter(Boolean) : [];
+    const filteredList =
+      tokens.length === 0
+        ? list
+        : list.filter((item) => {
+            const normName = normalizeSearchText(item.name);
+            return tokens.every((tk) => normName.includes(tk));
+          });
+
+    els.presetsPopTitle.textContent = `Configuraciones · ${discLabel}`;
+    els.presetsPopSubtitle.textContent =
+      tokens.length > 0 ? `(${filteredList.length} / ${list.length})` : `(${list.length})`;
+
+    const isOverwrite = runtime.presetOverwriteMode && list.length > 0;
+    els.presetsOverwriteBanner.classList.toggle('hidden', !isOverwrite);
+    els.presetsList.classList.toggle('overwrite-mode', isOverwrite);
+    els.btnSavePreset.textContent = isOverwrite ? 'Cancelar' : 'Guardar';
+    els.btnSavePreset.classList.toggle('overwrite-active', isOverwrite);
+
+    els.presetsList.innerHTML = '';
+
+    if (list.length === 0) {
+      els.presetsList.innerHTML =
+        '<div class="presets-empty-msg">No hay configuraciones guardadas todavía para esta disciplina.</div>';
+      return;
+    }
+
+    if (filteredList.length === 0) {
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'presets-empty-msg';
+      emptyEl.textContent = `Sin coincidencias para "${rawQuery.trim()}". Pulsa Guardar para crearla.`;
+      els.presetsList.appendChild(emptyEl);
+      return;
+    }
+
+    filteredList.forEach((item) => {
+      const isActive = item.id === activePresetId;
+      const isRenaming = runtime.renamingPresetId === item.id;
+
+      const row = document.createElement('div');
+      row.className = `preset-list-item${isActive ? ' active' : ''}`;
+
+      if (isRenaming) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'text-input preset-rename-input';
+        input.value = item.name;
+        input.maxLength = 40;
+
+        let finished = false;
+        const finishRename = (save) => {
+          if (finished) return;
+          finished = true;
+          if (save) {
+            commitPresetRename(item.id, input.value);
+          } else {
+            runtime.renamingPresetId = null;
+            renderPresetsPopover();
+          }
+        };
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            finishRename(true);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            finishRename(false);
+          }
+        });
+        input.addEventListener('blur', () => finishRename(true));
+
+        row.appendChild(input);
+        els.presetsList.appendChild(row);
+        requestAnimationFrame(() => {
+          input.focus();
+          input.select();
+        });
+        return;
+      }
+
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.className = 'preset-load-btn';
+      loadBtn.title = isOverwrite
+        ? `Sobrescribir "${item.name}" con la configuración actual`
+        : `${item.name} · Clic derecho para editar`;
+      loadBtn.innerHTML =
+        '<span class="preset-active-dot"></span><span class="preset-item-name"></span>';
+      loadBtn.querySelector('.preset-item-name').textContent = item.name;
+
+      loadBtn.addEventListener('click', () => {
+        if (runtime.presetOverwriteMode) {
+          overwriteExistingPreset(item.id);
+        } else {
+          applyLoadedPresetObject(item, item.id, true);
+        }
+      });
+
+      loadBtn.addEventListener('contextmenu', (e) => openPresetContextMenu(e, item));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'preset-del-btn';
+      delBtn.title = 'Eliminar configuración';
+      delBtn.textContent = '✕';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deletePresetById(item.id);
+      });
+
+      row.append(loadBtn, delBtn);
+      els.presetsList.appendChild(row);
+    });
+  }
+
+  async function handleSavePresetClick() {
+    const disc = config.discipline;
+    const rawName = els.inputPresetName.value.trim();
+    const list = internalPresets[disc] || [];
+
+    // Si el campo está vacío, alternar modo sobrescribir sobre la lista existente
+    if (!rawName) {
+      if (runtime.presetOverwriteMode) {
+        runtime.presetOverwriteMode = false;
+        showPresetsNote('');
+        renderPresetsPopover();
+        return;
+      }
+
+      if (list.length === 0) {
+        showPresetsNote('Escribe un nombre para guardar tu primer ajuste.');
+        els.inputPresetName.focus();
+        return;
+      }
+
+      runtime.renamingPresetId = null;
+      runtime.presetOverwriteMode = true;
+      showPresetsNote('');
+      renderPresetsPopover();
+      return;
+    }
+
+    if (!Array.isArray(internalPresets[disc])) internalPresets[disc] = [];
+    const existingIdx = internalPresets[disc].findIndex(
+      (p) => p.name.toLowerCase() === rawName.toLowerCase()
+    );
+    const payload = buildCurrentPresetPayload(rawName);
+    let savedId;
+
+    if (existingIdx >= 0) {
+      savedId = internalPresets[disc][existingIdx].id;
+      internalPresets[disc][existingIdx] = { id: savedId, ...payload };
+    } else {
+      savedId = `preset_${Date.now()}`;
+      internalPresets[disc].push({ id: savedId, ...payload });
+    }
+
+    config.activePresetIdByDiscipline[disc] = savedId;
+    runtime.presetOverwriteMode = false;
+    await persistInternalPresets();
+    await persistConfig();
+    els.inputPresetName.value = '';
+    showPresetsNote('');
+    renderPresetsPopover();
   }
 
   // --- UTILIDADES DE AGRUPACIONES DECIMALES ---
@@ -382,8 +1279,7 @@
     const activeCount = activeSet === null ? allGroups.length : activeSet.size;
     const query = els.inputDecGroupsSearch.value.trim();
 
-    els.decGroupsTitle.textContent =
-      size === 1 ? 'Dígitos' : `Agrupaciones de ${size}`;
+    els.decGroupsTitle.textContent = size === 1 ? 'Dígitos' : `Agrupaciones de ${size}`;
     els.decGroupsCount.textContent = `(${activeCount} / ${allGroups.length} seleccionadas)`;
 
     const filtered = query ? allGroups.filter((g) => g.includes(query)) : allGroups;
@@ -545,23 +1441,19 @@
     return { refW: stageW, refH: stageH };
   }
 
-  // Calcula exactamente cuántos bloques caben en 4/5 (80%) de pantalla con separación constante (0.65em)
   function getUniformGridMetrics(charsPerSlot = getCurrentCharsPerItem()) {
     const { refW, refH } = getStageReferenceDimensions();
     const fontSize = config.fontSize;
 
-    // Ancho real de un carácter monoespaciado (~0.60em) + letter-spacing (0.04em)
     const blockWidthPx = charsPerSlot * 0.64 * fontSize;
-    // Separación exacta igual al CSS gap: 0.65em
     const gapXPx = 0.65 * fontSize;
     const stepXPx = blockWidthPx + gapXPx;
 
-    // Criterio: máximo 4/5 (80%) del ancho del escenario por fila
     const maxRowWidthPx = refW * 0.8;
     const maxCols = Math.max(1, Math.floor((maxRowWidthPx + gapXPx) / stepXPx));
 
     const stepXPct = (stepXPx / refW) * 100;
-    const stepYPx = (1.2 + 0.55) * fontSize; // line-height 1.2em + gap vertical 0.55em
+    const stepYPx = (1.2 + 0.55) * fontSize;
     const stepYPct = Math.max(6.5, Math.min(20, (stepYPx / refH) * 100));
 
     return { maxCols, stepXPct, stepYPct };
@@ -592,7 +1484,6 @@
     return slots;
   }
 
-  // Renderiza bloques lineales (agrupación 2, 3 o binarios en línea) usando exactamente las mismas filas que Personalizado
   function renderLinearRowChunksHTML(items, charsPerSlot = getCurrentCharsPerItem()) {
     const { maxCols } = getUniformGridMetrics(charsPerSlot);
     let html = '';
@@ -725,19 +1616,47 @@
     return items;
   }
 
+  const EYE_OPEN_SVG =
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>';
+  const EYE_CLOSED_SVG =
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10c2.5 4 5.5 5.5 9 5.5s6.5-1.5 9-5.5"/><line x1="12" y1="15.5" x2="12" y2="18.5"/><line x1="7.5" y1="14.2" x2="6" y2="17"/><line x1="16.5" y1="14.2" x2="18" y2="17"/></svg>';
+
+  function updatePreviewToggleUI() {
+    const isVisible = Boolean(config.showPreview);
+    if (els.idlePreviewWrap) {
+      els.idlePreviewWrap.classList.toggle('preview-hidden', !isVisible);
+    }
+    if (els.btnTogglePreview) {
+      els.btnTogglePreview.classList.toggle('active', isVisible);
+      els.btnTogglePreview.innerHTML = isVisible ? EYE_OPEN_SVG : EYE_CLOSED_SVG;
+      const label = isVisible ? 'Ocultar vista previa' : 'Mostrar vista previa';
+      els.btnTogglePreview.title = label;
+      els.btnTogglePreview.setAttribute('aria-label', label);
+    }
+  }
+
   function renderIdlePreview() {
+    updatePreviewToggleUI();
     const box = els.idlePreviewBox;
-    if (!box) return;
+    if (!box || !config.showPreview) return;
+
+    const setPreviewHtml = (html) => {
+      box.innerHTML = html;
+      try {
+        localStorage.setItem('speed_memory_preview_html', html);
+      } catch {}
+    };
 
     if (isFreeModeActive() && !getActivePanel()) {
-      box.innerHTML =
-        '<span class="idle-preview-empty">Sin configuración personalizada de panel libre</span>';
+      setPreviewHtml(
+        '<span class="idle-preview-empty">Sin configuración personalizada de panel libre</span>'
+      );
       return;
     }
 
     const items = generatePreviewItems();
     if (items.length === 0) {
-      box.innerHTML = '<span class="idle-preview-empty">Sin elementos seleccionados</span>';
+      setPreviewHtml('<span class="idle-preview-empty">Sin elementos seleccionados</span>');
       return;
     }
 
@@ -754,7 +1673,9 @@
           return `<div class="free-item" style="left:${pos.x}%; top:${pos.y}%;">${text}</div>`;
         })
         .join('');
-      box.innerHTML = `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`;
+      setPreviewHtml(
+        `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`
+      );
       return;
     }
 
@@ -772,7 +1693,9 @@
       innerHTML = renderLinearRowChunksHTML(items);
     }
 
-    box.innerHTML = `<div class="idle-preview-content${extraClass}" style="font-size:${scaledSize}px;">${innerHTML}</div>`;
+    setPreviewHtml(
+      `<div class="idle-preview-content${extraClass}" style="font-size:${scaledSize}px;">${innerHTML}</div>`
+    );
   }
 
   // --- CONTROL DE VISTAS Y MODO ZEN ---
@@ -783,8 +1706,9 @@
   }
 
   function applyZenAnchorPosition() {
-    els.zenFocalMark.style.left = `${config.zenAnchor.x}%`;
-    els.zenFocalMark.style.top = `${config.zenAnchor.y}%`;
+    const anchor = normalizeZenAnchor(config.zenAnchor);
+    els.zenFocalMark.style.left = `${anchor.x}%`;
+    els.zenFocalMark.style.top = `${anchor.y}%`;
   }
 
   function initZenFocalMark() {
@@ -877,13 +1801,9 @@
     els.btnToggleZen.classList.toggle('active', runtime.zenPinned);
 
     const showFocalMark =
-      runtime.zenPinned &&
-      !runtime.zenMarkHidden &&
-      runtime.phase === 'IDLE';
+      runtime.zenPinned && !runtime.zenMarkHidden && runtime.phase === 'IDLE';
     els.zenFocalMark.classList.toggle('hidden', !showFocalMark);
-    if (showFocalMark) {
-      applyZenAnchorPosition();
-    }
+    applyZenAnchorPosition();
   }
 
   function flashEditorExitHint() {
@@ -951,9 +1871,40 @@
     els.idleWarning.classList.remove('hidden');
   }
 
+  function applyTheme(instant = false) {
+    const isLight = config.theme === 'light';
+    if (instant) {
+      document.documentElement.classList.add('theme-switching');
+    }
+
+    if (isLight) {
+      document.documentElement.setAttribute('data-theme', 'light');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+
+    try {
+      localStorage.setItem('speed_memory_theme', config.theme);
+    } catch {}
+
+    if (els.btnToggleTheme) {
+      els.btnToggleTheme.innerHTML = isLight ? MOON_ICON_SVG : SUN_ICON_SVG;
+      const label = isLight ? 'Cambiar a modo noche' : 'Cambiar a modo día';
+      els.btnToggleTheme.title = label;
+      els.btnToggleTheme.setAttribute('aria-label', label);
+    }
+
+    if (instant) {
+      void document.documentElement.offsetHeight;
+      document.documentElement.classList.remove('theme-switching');
+    }
+  }
+
   // --- SINCRONIZACIÓN DE INTERFAZ ---
   function syncUI() {
+    applyTheme();
     const isDec = config.discipline === 'decimals';
+    const activeSlot = getActiveTimeSlot();
 
     els.tabs.forEach((btn) =>
       btn.classList.toggle('active', btn.dataset.discipline === config.discipline)
@@ -962,8 +1913,11 @@
       btn.classList.toggle('active', btn.dataset.mode === config.mode)
     );
     els.presetTimeBtns.forEach((btn) =>
-      btn.classList.toggle('active', Number(btn.dataset.time) === config.duration)
+      btn.classList.toggle('active', btn.dataset.time === activeSlot)
     );
+    if (els.customTimeWrap) {
+      els.customTimeWrap.classList.toggle('active', activeSlot === 'custom');
+    }
     els.inputTime.value = config.duration;
 
     els.delayPresetBtns.forEach((btn) =>
@@ -994,6 +1948,9 @@
     updateDecimalGroupsButtonState();
     if (!els.decGroupsPopover.classList.contains('hidden')) {
       renderDecGroupsPopover();
+    }
+    if (!els.presetsPopover.classList.contains('hidden') && !runtime.renamingPresetId) {
+      renderPresetsPopover();
     }
 
     // Binarios
@@ -1476,7 +2433,7 @@
     applyEditorSnapshot(runtime.editorRedoStack.pop());
   }
 
-  // --- COPIAR / PEGAR / ELIMINAR Y MENÚ CONTEXTUAL EN EL EDITOR ---
+  // --- COPIAR / PEGAR / ELIMINAR Y MENÚ CONTEXTUAL ---
   function hideEditorContextMenu() {
     els.editorContextMenu.classList.add('hidden');
     els.editorContextMenu.innerHTML = '';
@@ -2329,12 +3286,22 @@
     e.stopPropagation();
   });
 
+  els.presetsPopover.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!els.editorContextMenu.classList.contains('hidden')) {
+      hideEditorContextMenu();
+    }
+  });
+
   document.addEventListener('click', () => {
     if (!els.hotkeysConfigBody.classList.contains('hidden')) {
       closeHotkeysPopover();
     }
     if (!els.decGroupsPopover.classList.contains('hidden')) {
       closeDecGroupsPopover();
+    }
+    if (!els.presetsPopover.classList.contains('hidden')) {
+      closePresetsPopover();
     }
     if (!els.editorContextMenu.classList.contains('hidden')) {
       hideEditorContextMenu();
@@ -2344,6 +3311,7 @@
   els.btnToggleHotkeys.addEventListener('click', (e) => {
     e.stopPropagation();
     closeDecGroupsPopover();
+    closePresetsPopover();
     const willOpen = els.hotkeysConfigBody.classList.contains('hidden');
     if (willOpen) {
       els.hotkeysConfigBody.classList.remove('hidden');
@@ -2356,6 +3324,7 @@
   els.btnDecGroupsSettings.addEventListener('click', (e) => {
     e.stopPropagation();
     closeHotkeysPopover();
+    closePresetsPopover();
     const willOpen = els.decGroupsPopover.classList.contains('hidden');
     if (willOpen) {
       runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
@@ -2364,6 +3333,94 @@
       renderDecGroupsPopover();
     } else {
       closeDecGroupsPopover();
+    }
+  });
+
+  els.btnTogglePresets.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeHotkeysPopover();
+    closeDecGroupsPopover();
+    const willOpen = els.presetsPopover.classList.contains('hidden');
+    if (willOpen) {
+      els.inputPresetName.value = '';
+      runtime.presetOverwriteMode = false;
+      runtime.renamingPresetId = null;
+      els.presetsPopover.classList.remove('hidden');
+      els.btnTogglePresets.classList.add('active');
+      renderPresetsPopover();
+      requestAnimationFrame(() => els.inputPresetName.focus());
+    } else {
+      closePresetsPopover();
+    }
+  });
+
+  els.btnClosePresets.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closePresetsPopover();
+  });
+
+  els.btnCancelOverwrite.addEventListener('click', (e) => {
+    e.stopPropagation();
+    exitPresetOverwriteMode();
+  });
+
+  els.btnSavePreset.addEventListener('click', handleSavePresetClick);
+
+  els.inputPresetName.addEventListener('input', () => {
+    if (runtime.presetOverwriteMode && els.inputPresetName.value.trim().length > 0) {
+      runtime.presetOverwriteMode = false;
+    }
+    showPresetsNote('');
+    renderPresetsPopover();
+  });
+
+  els.inputPresetName.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSavePresetClick();
+    }
+  });
+
+  els.btnImportSinglePreset.addEventListener('click', () => {
+    els.inputImportSinglePreset.click();
+  });
+
+  els.inputImportSinglePreset.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const disc = config.discipline;
+      const fallbackName = file.name.replace(/\.json$/i, '').slice(0, 40) || 'Importado';
+      const presetName =
+        typeof parsed.name === 'string' && parsed.name.trim()
+          ? parsed.name.trim().slice(0, 40)
+          : fallbackName;
+
+      applyLoadedPresetObject(parsed, null, false);
+
+      if (!Array.isArray(internalPresets[disc])) internalPresets[disc] = [];
+      const payload = buildCurrentPresetPayload(presetName);
+      const existingIdx = internalPresets[disc].findIndex(
+        (p) => p.name.toLowerCase() === presetName.toLowerCase()
+      );
+      let savedId;
+      if (existingIdx >= 0) {
+        savedId = internalPresets[disc][existingIdx].id;
+        internalPresets[disc][existingIdx] = { id: savedId, ...payload };
+      } else {
+        savedId = `preset_${Date.now()}`;
+        internalPresets[disc].push({ id: savedId, ...payload });
+      }
+      config.activePresetIdByDiscipline[disc] = savedId;
+      await persistInternalPresets();
+      await persistConfig();
+      showPresetsNote('');
+      renderPresetsPopover();
+    } catch {
+      showPresetsNote('Archivo .json no válido.');
+    } finally {
+      els.inputImportSinglePreset.value = '';
     }
   });
 
@@ -2428,25 +3485,52 @@
   els.tabs.forEach((btn) => {
     btn.addEventListener('click', () => {
       abortTrainingToIdle();
-      config.discipline = btn.dataset.discipline;
+      const nextDisc = btn.dataset.discipline;
+      if (nextDisc === config.discipline) return;
+
+      saveCurrentIntoActiveTimeSlot(config.discipline);
+
+      config.discipline = nextDisc;
       runtime.draftSlots = null;
       runtime.editorClipboard = null;
+      runtime.presetOverwriteMode = false;
+      runtime.renamingPresetId = null;
+      els.inputPresetName.value = '';
       showWarning('');
+
+      const nextSlot = getActiveTimeSlot(nextDisc);
+      const savedNextProfile = config.timeProfiles?.[nextDisc]?.[nextSlot];
+      if (savedNextProfile) {
+        applyDisciplineProfile(savedNextProfile, nextDisc);
+        if (nextSlot === '1') config.duration = 1;
+        else if (nextSlot === '4') config.duration = 4;
+      } else {
+        config.zenAnchor = { x: 50, y: 50 };
+      }
+
       persistConfig();
 
-      if (runtime.phase === 'EDITOR') {
-        if (!isFreeModeActive()) {
-          goToIdle();
-        } else {
-          runtime.selectedSlots.clear();
-          clearEditorHistory();
-        }
-      } else if (runtime.phase !== 'IDLE') {
+      // Al cambiar de disciplina siempre vuelve a la pantalla principal (cierra el editor si estaba abierto)
+      if (runtime.phase !== 'IDLE') {
         goToIdle();
+      } else {
+        syncUI();
       }
-      syncUI();
+
+      if (!els.presetsPopover.classList.contains('hidden')) {
+        renderPresetsPopover();
+      }
     });
   });
+
+  if (els.btnToggleTheme) {
+    els.btnToggleTheme.addEventListener('click', () => {
+      config.theme = config.theme === 'light' ? 'dark' : 'light';
+      els.btnToggleTheme.blur();
+      persistConfig();
+      applyTheme(true);
+    });
+  }
 
   els.btnToggleZen.addEventListener('click', toggleZenPinned);
 
@@ -2467,6 +3551,7 @@
   els.btnCloseHistory.addEventListener('click', goToIdle);
   els.btnHistoryNext.addEventListener('click', startRound);
 
+  // Cambiar entre Lento y Rápido no desvincula el ajuste guardado activo
   els.modeBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       abortTrainingToIdle();
@@ -2479,25 +3564,65 @@
     });
   });
 
+  // Botones de tiempo 1s / 4s
   els.presetTimeBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      abortTrainingToIdle();
-      config.duration = Number(btn.dataset.time);
-      persistConfig();
-      syncUI();
+      switchTimeSlot(btn.dataset.time);
     });
   });
+
+  // Campo de tiempo personalizado (recupera perfil personalizado al enfocar + rueda en hover + bloqueo de e/E/+/-)
+  els.inputTime.addEventListener('focus', () => {
+    const disc = config.discipline;
+    if (getActiveTimeSlot(disc) !== 'custom' && config.timeProfiles?.[disc]?.custom) {
+      switchTimeSlot('custom');
+      requestAnimationFrame(() => els.inputTime.select());
+    }
+  });
+
+  els.inputTime.addEventListener('keydown', (e) => {
+    if (['e', 'E', '+', '-'].includes(e.key)) {
+      e.preventDefault();
+    }
+  });
+
+  els.inputTime.addEventListener('paste', (e) => {
+    const pasted = (e.clipboardData || window.clipboardData).getData('text');
+    if (!/^\d*([.,]\d*)?$/.test(pasted.trim())) {
+      e.preventDefault();
+    }
+  });
+
+  els.customTimeWrap.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (e.deltaY === 0) return;
+      const step = e.shiftKey ? 1 : 0.1;
+      const delta = e.deltaY < 0 ? step : -step;
+      const nextVal = Math.round(Math.min(60, Math.max(0.1, config.duration + delta)) * 10) / 10;
+      switchTimeSlot('custom', nextVal);
+    },
+    { passive: false }
+  );
 
   els.inputTime.addEventListener('input', () => {
     if (isTrainingPhase()) abortTrainingToIdle();
   });
 
   els.inputTime.addEventListener('change', () => {
-    abortTrainingToIdle();
     const val = parseFloat(els.inputTime.value);
-    config.duration = Number.isFinite(val) ? Math.min(60, Math.max(0.1, val)) : 1;
-    persistConfig();
-    syncUI();
+    const cleanVal = Number.isFinite(val)
+      ? Math.round(Math.min(60, Math.max(0.1, val)) * 10) / 10
+      : 1;
+
+    if (cleanVal === 1) {
+      switchTimeSlot('1');
+    } else if (cleanVal === 4) {
+      switchTimeSlot('4');
+    } else {
+      switchTimeSlot('custom', cleanVal);
+    }
   });
 
   // Espera previa (0 a 3 s)
@@ -2537,6 +3662,72 @@
     syncUI();
   });
 
+  function bindHoldStepperButton(btn, stepFn) {
+    let holdDelayTimer = null;
+    let holdRepeatTimer = null;
+
+    const stopHold = () => {
+      if (holdDelayTimer) {
+        clearTimeout(holdDelayTimer);
+        holdDelayTimer = null;
+      }
+      if (holdRepeatTimer) {
+        clearInterval(holdRepeatTimer);
+        holdRepeatTimer = null;
+      }
+    };
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      try {
+        btn.setPointerCapture(e.pointerId);
+      } catch {}
+      stopHold();
+      stepFn();
+      holdDelayTimer = setTimeout(() => {
+        holdRepeatTimer = setInterval(stepFn, 65);
+      }, 350);
+    });
+
+    btn.addEventListener('pointerup', stopHold);
+    btn.addEventListener('pointercancel', stopHold);
+    window.addEventListener('pointerup', stopHold);
+    window.addEventListener('blur', stopHold);
+
+    btn.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+        e.preventDefault();
+        stepFn();
+      }
+    });
+  }
+
+  function setupNumberInputControls(inputEl, stepFn) {
+    inputEl.addEventListener('keydown', (e) => {
+      if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
+        e.preventDefault();
+      }
+    });
+
+    inputEl.addEventListener('paste', (e) => {
+      const pasted = (e.clipboardData || window.clipboardData).getData('text');
+      if (!/^\d+$/.test(pasted.trim())) {
+        e.preventDefault();
+      }
+    });
+
+    inputEl.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (e.deltaY === 0) return;
+        stepFn(e.deltaY < 0 ? 1 : -1);
+      },
+      { passive: false }
+    );
+  }
+
   // Decimales
   function changeDecimalLength(delta) {
     abortTrainingToIdle();
@@ -2548,8 +3739,9 @@
     syncUI();
   }
 
-  els.btnDecLenDec.addEventListener('click', () => changeDecimalLength(-1));
-  els.btnDecLenInc.addEventListener('click', () => changeDecimalLength(1));
+  bindHoldStepperButton(els.btnDecLenDec, () => changeDecimalLength(-1));
+  bindHoldStepperButton(els.btnDecLenInc, () => changeDecimalLength(1));
+  setupNumberInputControls(els.inputDecLength, (delta) => changeDecimalLength(delta));
 
   els.inputDecLength.addEventListener('input', () => {
     if (isTrainingPhase()) abortTrainingToIdle();
@@ -2581,7 +3773,6 @@
     });
   });
 
-  // Al cambiar entre 1, 2 o 3 dígitos por bloque en Personalizado, recalcula la distribución para que nunca se superpongan ni descompensen
   els.decBlockBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       abortTrainingToIdle();
@@ -2657,8 +3848,9 @@
     syncUI();
   }
 
-  els.btnBinLenDec.addEventListener('click', () => changeBinaryChains(-1));
-  els.btnBinLenInc.addEventListener('click', () => changeBinaryChains(1));
+  bindHoldStepperButton(els.btnBinLenDec, () => changeBinaryChains(-1));
+  bindHoldStepperButton(els.btnBinLenInc, () => changeBinaryChains(1));
+  setupNumberInputControls(els.inputBinChains, (delta) => changeBinaryChains(delta));
 
   els.inputBinChains.addEventListener('input', () => {
     if (isTrainingPhase()) abortTrainingToIdle();
@@ -2837,9 +4029,33 @@
     persistConfig();
   });
 
-  // Exportar / Importar DB
+  // Exportar / Importar copia completa (config + perfiles de tiempo + miniperfiles + paneles + casillero)
   els.btnExportDb.addEventListener('click', async () => {
-    const json = await window.SpeedMemoryDB.exportAll();
+    saveCurrentIntoActiveTimeSlot(config.discipline);
+    await persistConfig();
+    await persistPanels();
+    await persistInternalPresets();
+
+    let exportObj = {};
+    try {
+      const raw = await window.SpeedMemoryDB.exportAll();
+      exportObj = JSON.parse(raw) || {};
+    } catch {
+      exportObj = {};
+    }
+
+    const casilleroData = await window.SpeedMemoryDB.get('casillero', null);
+    const fullBackup = {
+      ...exportObj,
+      schemaVersion: 2,
+      exportedAt: new Date().toISOString(),
+      config: structuredClone(config),
+      panels: structuredClone(panels),
+      configPresets: structuredClone(internalPresets),
+      ...(casilleroData !== null ? { casillero: casilleroData } : {})
+    };
+
+    const json = JSON.stringify(fullBackup, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -2855,12 +4071,52 @@
     if (!file) return;
     try {
       const text = await file.text();
-      const imported = await window.SpeedMemoryDB.importAll(text);
-      config = mergeConfig(imported.config);
-      panels = mergePanels(imported.panels);
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('JSON inválido');
+      }
+
+      let importedFromDb = {};
+      try {
+        importedFromDb = (await window.SpeedMemoryDB.importAll(text)) || {};
+      } catch {
+        importedFromDb = {};
+      }
+
+      const rawConfig = parsed.config ?? importedFromDb.config ?? null;
+      const rawPanels = parsed.panels ?? importedFromDb.panels ?? null;
+      const hasPresetsInFile =
+        'configPresets' in parsed || 'configPresets' in importedFromDb;
+      const rawPresets = parsed.configPresets ?? importedFromDb.configPresets ?? null;
+
+      if (rawConfig) {
+        config = mergeConfig(rawConfig);
+      }
+      if (Array.isArray(rawPanels)) {
+        panels = mergePanels(rawPanels);
+      }
+      if (hasPresetsInFile) {
+        internalPresets = mergeInternalPresets(rawPresets);
+      }
+
+      reconcileSlotPresets();
       runtime.draftSlots = null;
+      runtime.presetOverwriteMode = false;
+      runtime.renamingPresetId = null;
+
+      writeBootCache();
+      await window.SpeedMemoryDB.set('config', config);
+      await window.SpeedMemoryDB.set('panels', panels);
+      await window.SpeedMemoryDB.set('configPresets', internalPresets);
+      if ('casillero' in parsed && parsed.casillero !== undefined) {
+        await window.SpeedMemoryDB.set('casillero', parsed.casillero);
+      }
+
       await window.CasilleroManager.reload();
       syncUI();
+      if (!els.presetsPopover.classList.contains('hidden')) {
+        renderPresetsPopover();
+      }
       showWarning('');
     } catch {
       showWarning('No se pudo importar el archivo. Verifica que sea una copia válida.');
@@ -2869,7 +4125,16 @@
     }
   });
 
-  // Ejecución
+  // Ejecución y vista previa
+  if (els.btnTogglePreview) {
+    els.btnTogglePreview.addEventListener('click', () => {
+      config.showPreview = !config.showPreview;
+      els.btnTogglePreview.blur();
+      persistConfig();
+      renderIdlePreview();
+    });
+  }
+
   els.btnStart.addEventListener('click', startRound);
   els.btnCancelSlow.addEventListener('click', abortTrainingToIdle);
   els.btnSubmitSlow.addEventListener('click', submitSlowAnswer);
@@ -2933,6 +4198,15 @@
       if (!els.decGroupsPopover.classList.contains('hidden')) {
         e.preventDefault();
         closeDecGroupsPopover();
+        return;
+      }
+      if (!els.presetsPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        if (runtime.presetOverwriteMode) {
+          exitPresetOverwriteMode();
+        } else {
+          closePresetsPopover();
+        }
         return;
       }
       if (runtime.phase === 'EDITOR' && runtime.selectedSlots.size > 0) {
@@ -3097,14 +4371,10 @@
         }
       } else if (normKey === hk.time1) {
         e.preventDefault();
-        config.duration = 1;
-        persistConfig();
-        syncUI();
+        switchTimeSlot('1');
       } else if (normKey === hk.time4) {
         e.preventDefault();
-        config.duration = 4;
-        persistConfig();
-        syncUI();
+        switchTimeSlot('4');
       } else if (e.key === '+' || e.key === 'ArrowUp') {
         e.preventDefault();
         config.discipline === 'decimals' ? changeDecimalLength(1) : changeBinaryChains(1);
@@ -3136,19 +4406,53 @@
   });
 
   // --- INICIALIZACIÓN ---
-  async function init() {
-    await window.SpeedMemoryDB.init();
-    await window.CasilleroManager.init();
-    const savedConfig = await window.SpeedMemoryDB.get('config', null);
-    const savedPanels = await window.SpeedMemoryDB.get('panels', null);
+  initCanvasMarquee();
+  initEditorZoom();
+  initZenFocalMark();
 
-    config = mergeConfig(savedConfig);
-    panels = mergePanels(savedPanels);
-    persistPanels();
-    initCanvasMarquee();
-    initEditorZoom();
-    initZenFocalMark();
-    syncUI();
+  const hydratedFromCache = hydrateFromBootCacheSync();
+  if (hydratedFromCache) {
+    document.documentElement.classList.remove('app-first-load');
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        document.documentElement.classList.remove('app-hydrating');
+      });
+    });
+  }
+
+  async function init() {
+    try {
+      await window.SpeedMemoryDB.init();
+      await window.CasilleroManager.init();
+      const savedConfig = await window.SpeedMemoryDB.get('config', null);
+      const savedPanels = await window.SpeedMemoryDB.get('panels', null);
+      const savedPresets = await window.SpeedMemoryDB.get('configPresets', null);
+
+      const beforeSig = hydratedFromCache
+        ? JSON.stringify({ config, panels, internalPresets })
+        : null;
+
+      config = mergeConfig(savedConfig);
+      panels = mergePanels(savedPanels);
+      internalPresets = mergeInternalPresets(savedPresets);
+      reconcileSlotPresets();
+      saveCurrentIntoActiveTimeSlot(config.discipline);
+
+      const afterSig = JSON.stringify({ config, panels, internalPresets });
+      writeBootCache();
+
+      await window.SpeedMemoryDB.set('config', config);
+      await window.SpeedMemoryDB.set('panels', panels);
+
+      if (!hydratedFromCache || beforeSig !== afterSig) {
+        syncUI();
+      }
+    } finally {
+      document.documentElement.classList.remove('app-first-load');
+      requestAnimationFrame(() => {
+        document.documentElement.classList.remove('app-hydrating');
+      });
+    }
   }
 
   init();
