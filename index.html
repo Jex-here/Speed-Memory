@@ -780,29 +780,9 @@
             <span>Continuar con Google</span>
           </button>
 
-          <div class="account-divider"><span>o con correo electrónico</span></div>
+          <div class="account-divider"><span>o con correo y contraseña</span></div>
 
-          <div class="segmented compact-seg">
-            <button type="button" class="account-auth-tab active" data-auth-tab="magic">Enlace mágico</button>
-            <button type="button" class="account-auth-tab" data-auth-tab="password">Contraseña</button>
-          </div>
-
-          <form id="account-magic-form" class="account-form" novalidate>
-            <label class="group-label" for="input-account-magic-email">Correo electrónico</label>
-            <input
-              type="email"
-              id="input-account-magic-email"
-              class="text-input account-input"
-              placeholder="tu@correo.com"
-              autocomplete="email"
-              required
-            />
-            <button type="submit" id="btn-account-send-magic" class="primary-btn account-submit-btn">
-              Enviar enlace mágico
-            </button>
-          </form>
-
-          <form id="account-password-form" class="account-form hidden" novalidate>
+          <form id="account-password-form" class="account-form" novalidate>
             <label class="group-label" for="input-account-pass-email">Correo electrónico</label>
             <input
               type="email"

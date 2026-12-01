@@ -201,10 +201,6 @@
     // Vista sin sesión
     viewSignedOut: document.getElementById('account-view-signed-out'),
     btnGoogleLogin: document.getElementById('btn-account-google'),
-    authTabBtns: document.querySelectorAll('.account-auth-tab'),
-    magicForm: document.getElementById('account-magic-form'),
-    inputMagicEmail: document.getElementById('input-account-magic-email'),
-    btnSendMagic: document.getElementById('btn-account-send-magic'),
 
     passwordForm: document.getElementById('account-password-form'),
     inputPassEmail: document.getElementById('input-account-pass-email'),
@@ -309,18 +305,10 @@
     if (!isSignedIn) {
       const authDisabled = !state.configured || !state.sdkAvailable || state.isAuthSubmitting;
       if (els.btnGoogleLogin) els.btnGoogleLogin.disabled = authDisabled;
-      if (els.btnSendMagic) els.btnSendMagic.disabled = authDisabled;
       if (els.btnPasswordSignIn) els.btnPasswordSignIn.disabled = authDisabled;
       if (els.btnPasswordSignUp) els.btnPasswordSignUp.disabled = authDisabled;
-      if (els.inputMagicEmail) els.inputMagicEmail.disabled = !state.configured || !state.sdkAvailable;
       if (els.inputPassEmail) els.inputPassEmail.disabled = !state.configured || !state.sdkAvailable;
       if (els.inputPassSecret) els.inputPassSecret.disabled = !state.configured || !state.sdkAvailable;
-
-      els.authTabBtns.forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.authTab === state.authTab);
-      });
-      if (els.magicForm) els.magicForm.classList.toggle('hidden', state.authTab !== 'magic');
-      if (els.passwordForm) els.passwordForm.classList.toggle('hidden', state.authTab !== 'password');
       return;
     }
 
@@ -688,6 +676,30 @@
     }
   }
 
+  function formatAuthError(err) {
+    const raw = String(err?.message || '').trim();
+    const low = raw.toLowerCase();
+    if (low.includes('rate limit')) {
+      return 'Supabase ha alcanzado el límite de correos por hora del plan gratuito (2 correos/hora). Espera un poco o desactiva "Confirm email" en Supabase durante las pruebas.';
+    }
+    if (low.includes('email not confirmed')) {
+      return 'Tu correo todavía no está confirmado. Revisa tu bandeja de entrada o la carpeta de Spam.';
+    }
+    if (low.includes('invalid login credentials')) {
+      return 'Correo o contraseña incorrectos.';
+    }
+    if (low.includes('unsupported provider') || low.includes('provider is not enabled')) {
+      return 'El inicio de sesión con Google todavía no está activado en tu panel de Supabase (Authentication → Providers → Google).';
+    }
+    if (low.includes('user already registered')) {
+      return 'Ese correo ya está registrado. Pulsa «Iniciar sesión».';
+    }
+    if (low.includes('invalid format') || low.includes('unable to validate email')) {
+      return 'Introduce un correo electrónico con formato válido.';
+    }
+    return raw || 'No se pudo completar la autenticación.';
+  }
+
   async function handleGoogleLogin() {
     if (!supabaseClient) return;
     clearFeedback();
@@ -704,43 +716,7 @@
       if (error) throw error;
     } catch (err) {
       interactiveAuthPending = false;
-      setFeedback('error', err?.message || 'No se pudo iniciar sesión con Google.');
-    } finally {
-      state.isAuthSubmitting = false;
-      renderModal();
-    }
-  }
-
-  async function handleMagicLinkSubmit(e) {
-    e.preventDefault();
-    if (!supabaseClient) return;
-    const email = (els.inputMagicEmail?.value || '').trim();
-    if (!email) {
-      setFeedback('warning', 'Introduce un correo electrónico válido.');
-      els.inputMagicEmail?.focus();
-      return;
-    }
-
-    clearFeedback();
-    state.isAuthSubmitting = true;
-    interactiveAuthPending = true;
-    renderModal();
-
-    try {
-      const { error } = await supabaseClient.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: getRedirectUrl()
-        }
-      });
-      if (error) throw error;
-      setFeedback(
-        'success',
-        `Enlace mágico enviado a ${email}. Abre el correo en este dispositivo para iniciar sesión.`
-      );
-    } catch (err) {
-      interactiveAuthPending = false;
-      setFeedback('error', err?.message || 'No se pudo enviar el enlace mágico.');
+      setFeedback('error', formatAuthError(err));
     } finally {
       state.isAuthSubmitting = false;
       renderModal();
@@ -779,12 +755,16 @@
         });
         if (error) throw error;
         if (data?.session) {
+          if (els.inputPassSecret) els.inputPassSecret.value = '';
           setFeedback('success', 'Cuenta creada e inicio de sesión completado.');
+        } else if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          interactiveAuthPending = false;
+          setFeedback('warning', 'Ese correo ya tiene una cuenta creada. Pulsa «Iniciar sesión».');
         } else {
           interactiveAuthPending = false;
           setFeedback(
             'success',
-            `Cuenta creada. Revisa tu correo (${email}) para confirmar la dirección antes de entrar.`
+            `Cuenta creada. Revisa tu correo (${email}) —incluida la carpeta de Spam— para confirmar la dirección antes de entrar.`
           );
         }
       } else {
@@ -794,7 +774,7 @@
       }
     } catch (err) {
       interactiveAuthPending = false;
-      setFeedback('error', err?.message || 'No se pudo iniciar sesión. Revisa tus credenciales.');
+      setFeedback('error', formatAuthError(err));
     } finally {
       state.isAuthSubmitting = false;
       renderModal();
@@ -893,18 +873,6 @@
     }
     if (els.btnGoogleLogin) {
       els.btnGoogleLogin.addEventListener('click', handleGoogleLogin);
-    }
-    els.authTabBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const tab = btn.dataset.authTab;
-        if (tab !== 'magic' && tab !== 'password') return;
-        state.authTab = tab;
-        clearFeedback();
-        renderModal();
-      });
-    });
-    if (els.magicForm) {
-      els.magicForm.addEventListener('submit', handleMagicLinkSubmit);
     }
     if (els.passwordForm) {
       els.passwordForm.addEventListener('submit', (e) => {
