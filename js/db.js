@@ -5,6 +5,17 @@
   const LS_PREFIX = 'smpro_db_';
 
   let idb = null;
+  const changeListeners = new Set();
+
+  function emitChange(key, value) {
+    changeListeners.forEach((fn) => {
+      try {
+        fn(key, value);
+      } catch {
+        // Nunca romper la escritura local por un listener externo
+      }
+    });
+  }
 
   function openIDB() {
     return new Promise((resolve) => {
@@ -88,9 +99,18 @@
       return fallback;
     },
 
-    async set(key, value) {
+    async set(key, value, options = {}) {
       lsSet(key, value);
       await idbSet(key, value);
+      if (!options || !options.silent) {
+        emitChange(key, value);
+      }
+    },
+
+    onChange(listener) {
+      if (typeof listener !== 'function') return () => {};
+      changeListeners.add(listener);
+      return () => changeListeners.delete(listener);
     },
 
     async exportAll() {

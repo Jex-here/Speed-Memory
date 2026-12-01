@@ -201,6 +201,8 @@
     mobileMenuDrawer: document.getElementById('mobile-menu-drawer'),
     btnMobilePresets: document.getElementById('btn-mobile-presets'),
     btnMobileCasillero: document.getElementById('btn-mobile-casillero'),
+    btnMobileStats: document.getElementById('btn-mobile-stats'),
+    btnMobileAccount: document.getElementById('btn-mobile-account'),
     btnMobileHistory: document.getElementById('btn-mobile-history'),
     mobileLastAttemptDot: document.getElementById('mobile-last-attempt-dot'),
     btnMobileExportDb: document.getElementById('btn-mobile-export-db'),
@@ -210,6 +212,10 @@
     btnToggleZen: document.getElementById('btn-toggle-zen'),
     zenFocalMark: document.getElementById('zen-focal-mark'),
     btnOpenCasillero: document.getElementById('btn-open-casillero'),
+    btnDesktopMenu: document.getElementById('btn-desktop-menu'),
+    desktopMenuPopover: document.getElementById('desktop-menu-popover'),
+    btnOpenAccount: document.getElementById('btn-open-account'),
+    btnOpenStats: document.getElementById('btn-open-stats'),
     btnLastAttempt: document.getElementById('btn-last-attempt'),
     lastAttemptDot: document.getElementById('last-attempt-dot'),
     btnExportDb: document.getElementById('btn-export-db'),
@@ -2252,6 +2258,7 @@
 
   function startRound() {
     if (!validateBeforeStart()) return;
+    closeDesktopMenu();
     closeMobileDrawers();
     if (document.activeElement) document.activeElement.blur();
     clearTimers();
@@ -2445,6 +2452,21 @@
 
     const isPerfect = hits === expected.length && typed.length === expected.length;
     const pct = Math.round((hits / expected.length) * 100);
+
+    // Registrar intento en estadísticas (solo modos que implican rellenar respuesta)
+    if (window.StatsManager && typeof window.StatsManager.recordAttempt === 'function') {
+      window.StatsManager.recordAttempt({
+        discipline: config.discipline,
+        mode: config.mode,
+        length: expected.length,
+        duration: config.duration,
+        grouping: config.discipline === 'decimals' ? config.decimalGrouping : config.binaryLayout,
+        chunkSize: getCurrentCharsPerItem(),
+        items: [...runtime.currentItems],
+        expected,
+        typed
+      });
+    }
 
     runtime.phase = 'RESULT';
     runtime.startKeyArmed = false;
@@ -3481,7 +3503,38 @@
     }
   });
 
+  function closeDesktopMenu() {
+    if (els.desktopMenuPopover) els.desktopMenuPopover.classList.add('hidden');
+    if (els.btnDesktopMenu) els.btnDesktopMenu.setAttribute('aria-expanded', 'false');
+  }
+
+  if (els.desktopMenuPopover) {
+    els.desktopMenuPopover.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+  }
+
+  if (els.btnDesktopMenu) {
+    els.btnDesktopMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeHotkeysPopover();
+      closeDecGroupsPopover();
+      closePresetsPopover();
+      hideEditorContextMenu();
+      const willOpen = els.desktopMenuPopover.classList.contains('hidden');
+      if (willOpen) {
+        els.desktopMenuPopover.classList.remove('hidden');
+        els.btnDesktopMenu.setAttribute('aria-expanded', 'true');
+      } else {
+        closeDesktopMenu();
+      }
+    });
+  }
+
   document.addEventListener('click', () => {
+    if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) {
+      closeDesktopMenu();
+    }
     if (!els.hotkeysConfigBody.classList.contains('hidden')) {
       closeHotkeysPopover();
     }
@@ -3736,6 +3789,7 @@
   els.btnToggleZen.addEventListener('click', toggleZenPinned);
 
   function openCasilleroFromAnyPhase() {
+    closeDesktopMenu();
     closeMobileDrawers();
     if (runtime.phase === 'EDITOR') {
       flashEditorExitHint();
@@ -3748,6 +3802,36 @@
   }
 
   els.btnOpenCasillero.addEventListener('click', openCasilleroFromAnyPhase);
+
+  function openAccountFromAnyPhase() {
+    closeDesktopMenu();
+    closeMobileDrawers();
+    if (isTrainingPhase()) {
+      abortTrainingToIdle();
+    }
+    if (window.CloudSync && typeof window.CloudSync.openModal === 'function') {
+      window.CloudSync.openModal();
+    }
+  }
+
+  function openStatsFromAnyPhase() {
+    closeDesktopMenu();
+    closeMobileDrawers();
+    if (isTrainingPhase()) {
+      abortTrainingToIdle();
+    }
+    if (window.StatsManager && typeof window.StatsManager.open === 'function') {
+      window.StatsManager.open(config.discipline);
+    }
+  }
+
+  if (els.btnOpenAccount) {
+    els.btnOpenAccount.addEventListener('click', openAccountFromAnyPhase);
+  }
+
+  if (els.btnOpenStats) {
+    els.btnOpenStats.addEventListener('click', openStatsFromAnyPhase);
+  }
 
   // --- EVENTOS DE CAJONES LATERALES MÓVILES ---
   if (els.btnMobileConfig) {
@@ -3803,6 +3887,18 @@
   if (els.btnMobileCasillero) {
     els.btnMobileCasillero.addEventListener('click', () => {
       openCasilleroFromAnyPhase();
+    });
+  }
+
+  if (els.btnMobileStats) {
+    els.btnMobileStats.addEventListener('click', () => {
+      openStatsFromAnyPhase();
+    });
+  }
+
+  if (els.btnMobileAccount) {
+    els.btnMobileAccount.addEventListener('click', () => {
+      openAccountFromAnyPhase();
     });
   }
 
@@ -4437,26 +4533,206 @@
     return false;
   }
 
-  // Exportar / Importar copia completa (config + perfiles de tiempo + miniperfiles + paneles + casillero)
+  // Instantánea completa y validación defensiva (compartida entre importación JSON y sincronización nube)
+  async function buildFullSyncPayload() {
+    saveCurrentIntoActiveTimeSlot(config.discipline);
+    const casilleroData =
+      typeof window.CasilleroManager.getData === 'function'
+        ? window.CasilleroManager.getData()
+        : await window.SpeedMemoryDB.get('casillero', null);
+    const statsData =
+      typeof window.StatsManager?.getData === 'function'
+        ? window.StatsManager.getData()
+        : await window.SpeedMemoryDB.get('stats', []);
+
+    return {
+      schemaVersion: 2,
+      config: structuredClone(config),
+      panels: structuredClone(panels),
+      configPresets: structuredClone(internalPresets),
+      casillero: casilleroData,
+      stats: Array.isArray(statsData) ? statsData : []
+    };
+  }
+
+  function hasMeaningfulLocalData() {
+    if (panels.length > 0) return true;
+    if ((internalPresets.decimals?.length || 0) > 0 || (internalPresets.binaries?.length || 0) > 0) {
+      return true;
+    }
+    if ((window.StatsManager?.getData?.()?.length || 0) > 0) {
+      return true;
+    }
+
+    const cas = typeof window.CasilleroManager?.getData === 'function'
+      ? window.CasilleroManager.getData()
+      : null;
+    if (cas && cas.decimals) {
+      if (Object.keys(cas.decimals.words || {}).length > 0) return true;
+      if (Object.keys(cas.decimals.advancedOverrides || {}).length > 0) return true;
+      if (Object.values(cas.decimals.simpleLetters || {}).some((v) => typeof v === 'string' && v.trim())) {
+        return true;
+      }
+    }
+
+    if (
+      config.mode !== DEFAULT_CONFIG.mode ||
+      config.duration !== DEFAULT_CONFIG.duration ||
+      config.countdown !== DEFAULT_CONFIG.countdown ||
+      config.fontSize !== DEFAULT_CONFIG.fontSize ||
+      config.theme !== DEFAULT_CONFIG.theme ||
+      config.decimalLength !== DEFAULT_CONFIG.decimalLength ||
+      config.decimalGrouping !== DEFAULT_CONFIG.decimalGrouping ||
+      config.decimalFreeBlockSize !== DEFAULT_CONFIG.decimalFreeBlockSize ||
+      config.showPreview !== DEFAULT_CONFIG.showPreview ||
+      config.startTrigger !== DEFAULT_CONFIG.startTrigger ||
+      config.allowedDecimals.length !== DEFAULT_CONFIG.allowedDecimals.length ||
+      config.allowedDecimalGroupsBySize[1] !== null ||
+      config.allowedDecimalGroupsBySize[2] !== null ||
+      config.allowedDecimalGroupsBySize[3] !== null ||
+      config.timeProfiles?.decimals?.['4'] !== null ||
+      config.timeProfiles?.decimals?.custom !== null ||
+      JSON.stringify(config.hotkeys) !== JSON.stringify(DEFAULT_HOTKEYS)
+    ) {
+      return true;
+    }
+
+    return false;
+  }
+
+  async function validateAndApplyPayload(parsed, { silentDb = false } = {}) {
+    if (!isPlainJsonObj(parsed) || hasUnsafeJsonKeys(parsed)) {
+      throw new Error('Datos incompatibles o con estructura no válida.');
+    }
+
+    if (parsed.schemaVersion !== 2 || !isPlainJsonObj(parsed.config)) {
+      throw new Error(
+        'Copia de seguridad antigua o incompatible. No se ha modificado ningún dato.'
+      );
+    }
+
+    if (!Array.isArray(parsed.panels) || !isPlainJsonObj(parsed.configPresets)) {
+      throw new Error('Estructura de copia incompleta o incompatible.');
+    }
+
+    // Validar estrictamente el casillero antes de tocar nada
+    let validatedCasillero = null;
+    if (parsed.casillero !== undefined && parsed.casillero !== null) {
+      if (typeof window.CasilleroManager.validateFullCasillero === 'function') {
+        validatedCasillero = window.CasilleroManager.validateFullCasillero(parsed.casillero);
+        if (!validatedCasillero) {
+          throw new Error(
+            'El casillero de esta copia pertenece a una versión antigua o incompatible. Operación cancelada.'
+          );
+        }
+      }
+    }
+
+    // Validar estrictamente las estadísticas si vienen incluidas
+    let validatedStats = null;
+    if (parsed.stats !== undefined && parsed.stats !== null) {
+      if (typeof window.StatsManager?.validateStatsPayload === 'function') {
+        validatedStats = window.StatsManager.validateStatsPayload(parsed.stats);
+        if (!validatedStats) {
+          throw new Error(
+            'Las estadísticas de esta copia no tienen un formato válido. Operación cancelada.'
+          );
+        }
+      }
+    }
+
+    const nextConfig = mergeConfig(parsed.config);
+    const nextPanels = mergePanels(parsed.panels);
+    const nextPresets = mergeInternalPresets(parsed.configPresets);
+
+    // Aplicar solo cuando todo ha pasado la validación
+    config = nextConfig;
+    panels = nextPanels;
+    internalPresets = nextPresets;
+    reconcileSlotPresets();
+    runtime.draftSlots = null;
+    runtime.presetOverwriteMode = false;
+    runtime.renamingPresetId = null;
+
+    writeBootCache();
+    const dbOpts = { silent: Boolean(silentDb) };
+    await window.SpeedMemoryDB.set('config', config, dbOpts);
+    await window.SpeedMemoryDB.set('panels', panels, dbOpts);
+    await window.SpeedMemoryDB.set('configPresets', internalPresets, dbOpts);
+    if (validatedCasillero) {
+      await window.SpeedMemoryDB.set('casillero', validatedCasillero, dbOpts);
+    }
+    if (validatedStats) {
+      await window.SpeedMemoryDB.set('stats', validatedStats, dbOpts);
+    }
+
+    await window.CasilleroManager.reload();
+    if (window.StatsManager && typeof window.StatsManager.reload === 'function') {
+      await window.StatsManager.reload();
+    }
+    syncUI();
+    if (!els.presetsPopover.classList.contains('hidden')) {
+      renderPresetsPopover();
+    }
+  }
+
+  function applyTargetedDrill({ discipline, granularity, codes }) {
+    if (discipline !== 'decimals' || !Array.isArray(codes) || codes.length === 0) return;
+    abortTrainingToIdle();
+    const size = [1, 2, 3].includes(Number(granularity)) ? Number(granularity) : 2;
+
+    if (size === 1) {
+      const digits = Array.from(
+        new Set(codes.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 9))
+      ).sort((a, b) => a - b);
+      if (digits.length === 0) return;
+      config.allowedDecimals = digits;
+      VALID_GROUP_SIZES.forEach((sz) => {
+        const allG = generateAllDecimalGroups(sz);
+        const dSet = new Set(digits);
+        const filtered = allG.filter((g) => g.split('').every((ch) => dSet.has(Number(ch))));
+        config.allowedDecimalGroupsBySize[sz] = filtered.length === allG.length ? null : filtered;
+      });
+    } else {
+      const validCodes = Array.from(
+        new Set(codes.filter((c) => typeof c === 'string' && c.length === size && /^\d+$/.test(c)))
+      ).sort();
+      if (validCodes.length === 0) return;
+      if (config.decimalGrouping === 'free') {
+        config.decimalFreeBlockSize = size;
+      } else {
+        config.decimalGrouping = String(size);
+      }
+      config.allowedDecimalGroupsBySize[size] = validCodes;
+      syncAllowedDigitsFromCurrentGroups();
+    }
+
+    config.mode = 'slow';
+    persistConfig();
+    goToIdle();
+    showWarning(
+      `Entrenamiento enfocado activo: ${codes.length} ${codes.length === 1 ? 'elemento seleccionado' : 'elementos seleccionados'} desde Estadísticas.`
+    );
+  }
+
+  // Exportar / Importar copia completa (config + perfiles de tiempo + miniperfiles + paneles + casillero + estadísticas)
   els.btnExportDb.addEventListener('click', async () => {
+    closeDesktopMenu();
     saveCurrentIntoActiveTimeSlot(config.discipline);
     await persistConfig();
     await persistPanels();
     await persistInternalPresets();
 
-    const casilleroData =
-      typeof window.CasilleroManager.getData === 'function'
-        ? window.CasilleroManager.getData()
-        : await window.SpeedMemoryDB.get('casillero', null);
-
+    const payload = await buildFullSyncPayload();
     const fullBackup = {
       type: 'speed-memory-backup',
-      schemaVersion: 2,
+      schemaVersion: payload.schemaVersion,
       exportedAt: new Date().toISOString(),
-      config: structuredClone(config),
-      panels: structuredClone(panels),
-      configPresets: structuredClone(internalPresets),
-      casillero: casilleroData
+      config: payload.config,
+      panels: payload.panels,
+      configPresets: payload.configPresets,
+      casillero: payload.casillero,
+      stats: payload.stats
     };
 
     const json = JSON.stringify(fullBackup, null, 2);
@@ -4469,7 +4745,10 @@
     URL.revokeObjectURL(url);
   });
 
-  els.btnImportDb.addEventListener('click', () => els.inputImportDb.click());
+  els.btnImportDb.addEventListener('click', () => {
+    closeDesktopMenu();
+    els.inputImportDb.click();
+  });
   els.inputImportDb.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -4481,59 +4760,7 @@
       const text = await file.text();
       const parsed = JSON.parse(text);
 
-      if (!isPlainJsonObj(parsed) || hasUnsafeJsonKeys(parsed)) {
-        throw new Error('Archivo incompatible o con estructura no válida.');
-      }
-
-      if (parsed.schemaVersion !== 2 || !isPlainJsonObj(parsed.config)) {
-        throw new Error(
-          'Copia de seguridad antigua o incompatible. No se ha modificado ningún dato.'
-        );
-      }
-
-      if (!Array.isArray(parsed.panels) || !isPlainJsonObj(parsed.configPresets)) {
-        throw new Error('Estructura de copia incompleta o incompatible.');
-      }
-
-      // Validar estrictamente el casillero antes de tocar nada
-      let validatedCasillero = null;
-      if (parsed.casillero !== undefined && parsed.casillero !== null) {
-        if (typeof window.CasilleroManager.validateFullCasillero === 'function') {
-          validatedCasillero = window.CasilleroManager.validateFullCasillero(parsed.casillero);
-          if (!validatedCasillero) {
-            throw new Error(
-              'El casillero de esta copia pertenece a una versión antigua o incompatible. Importación cancelada.'
-            );
-          }
-        }
-      }
-
-      const nextConfig = mergeConfig(parsed.config);
-      const nextPanels = mergePanels(parsed.panels);
-      const nextPresets = mergeInternalPresets(parsed.configPresets);
-
-      // Aplicar solo cuando todo ha pasado la validación
-      config = nextConfig;
-      panels = nextPanels;
-      internalPresets = nextPresets;
-      reconcileSlotPresets();
-      runtime.draftSlots = null;
-      runtime.presetOverwriteMode = false;
-      runtime.renamingPresetId = null;
-
-      writeBootCache();
-      await window.SpeedMemoryDB.set('config', config);
-      await window.SpeedMemoryDB.set('panels', panels);
-      await window.SpeedMemoryDB.set('configPresets', internalPresets);
-      if (validatedCasillero) {
-        await window.SpeedMemoryDB.set('casillero', validatedCasillero);
-      }
-
-      await window.CasilleroManager.reload();
-      syncUI();
-      if (!els.presetsPopover.classList.contains('hidden')) {
-        renderPresetsPopover();
-      }
+      await validateAndApplyPayload(parsed, { silentDb: false });
       showWarning('');
     } catch (err) {
       showWarning(
@@ -4618,7 +4845,25 @@
       return;
     }
 
-    // 2. Modal de Casillero abierto
+    // 2. Modal de Cuenta abierto
+    if (window.CloudSync && typeof window.CloudSync.isModalOpen === 'function' && window.CloudSync.isModalOpen()) {
+      if (normKey === hk.cancel || e.key === 'Escape') {
+        e.preventDefault();
+        window.CloudSync.closeModal();
+      }
+      return;
+    }
+
+    // 2a. Modal de Estadísticas abierto
+    if (window.StatsManager && typeof window.StatsManager.isOpen === 'function' && window.StatsManager.isOpen()) {
+      if (normKey === hk.cancel || e.key === 'Escape') {
+        e.preventDefault();
+        window.StatsManager.close();
+      }
+      return;
+    }
+
+    // 2b. Modal de Casillero abierto
     if (window.CasilleroManager.isOpen()) {
       if (normKey === hk.cancel || e.key === 'Escape') {
         e.preventDefault();
@@ -4643,6 +4888,11 @@
     // 3. Cancelar / Volver
     if (normKey === hk.cancel) {
       if (e.repeat) return;
+      if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        closeDesktopMenu();
+        return;
+      }
       if (!els.editorContextMenu.classList.contains('hidden')) {
         e.preventDefault();
         hideEditorContextMenu();
@@ -4850,7 +5100,12 @@
 
   window.addEventListener('keyup', (e) => {
     if (config.startTrigger !== 'keyup' || !runtime.startKeyArmed) return;
-    if (runtime.capturingHotkey || window.CasilleroManager.isOpen()) {
+    if (
+      runtime.capturingHotkey ||
+      window.CasilleroManager.isOpen() ||
+      (window.StatsManager && typeof window.StatsManager.isOpen === 'function' && window.StatsManager.isOpen()) ||
+      (window.CloudSync && typeof window.CloudSync.isModalOpen === 'function' && window.CloudSync.isModalOpen())
+    ) {
       runtime.startKeyArmed = false;
       return;
     }
@@ -4883,10 +5138,22 @@
     });
   }
 
+  // Puente público consumido por js/cloud.js y js/stats.js
+  window.SpeedMemoryApp = {
+    buildFullSyncPayload,
+    validateAndApplyPayload,
+    hasMeaningfulLocalData,
+    applyTargetedDrill,
+    closeMobileDrawers
+  };
+
   async function init() {
     try {
       await window.SpeedMemoryDB.init();
       await window.CasilleroManager.init();
+      if (window.StatsManager && typeof window.StatsManager.init === 'function') {
+        await window.StatsManager.init();
+      }
       const savedConfig = await window.SpeedMemoryDB.get('config', null);
       const savedPanels = await window.SpeedMemoryDB.get('panels', null);
       const savedPresets = await window.SpeedMemoryDB.get('configPresets', null);
@@ -4904,8 +5171,8 @@
       const afterSig = JSON.stringify({ config, panels, internalPresets });
       writeBootCache();
 
-      await window.SpeedMemoryDB.set('config', config);
-      await window.SpeedMemoryDB.set('panels', panels);
+      await window.SpeedMemoryDB.set('config', config, { silent: true });
+      await window.SpeedMemoryDB.set('panels', panels, { silent: true });
 
       if (!hydratedFromCache || beforeSig !== afterSig) {
         syncUI();
@@ -4915,6 +5182,9 @@
       requestAnimationFrame(() => {
         document.documentElement.classList.remove('app-hydrating');
       });
+      if (window.CloudSync && typeof window.CloudSync.init === 'function') {
+        window.CloudSync.init();
+      }
     }
   }
 

@@ -1,0 +1,1098 @@
+(() => {
+  const MAX_SESSIONS = 1500;
+  const MAX_IMPORT_SESSIONS = 2000;
+  const DANGEROUS_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
+  const VALID_DISCIPLINES = new Set(['decimals', 'binaries', 'figures', 'matrices', 'cards']);
+
+  let sessions = [];
+  let clearConfirmTimer = null;
+
+  const ui = {
+    open: false,
+    discipline: 'decimals',
+    tab: 'overview', // 'overview' | 'elements' | 'log'
+    range: 'all', // '7' | '30' | 'all'
+    durationFilter: 'all',
+    lengthFilter: 'all',
+    metric: 'accuracy', // 'accuracy' | 'hits'
+    granularity: '2', // '1' | '2' | '3'
+    granularityAutoPicked: false,
+    minSeen: 1,
+    search: '',
+    confirmClear: false,
+    lastWorstCodes: []
+  };
+
+  const els = {
+    modal: document.getElementById('stats-modal'),
+    btnClose: document.getElementById('btn-close-stats'),
+    discBtns: document.querySelectorAll('.stats-disc-btn'),
+    tabBtns: document.querySelectorAll('.stats-tab-btn'),
+    rangeBtns: document.querySelectorAll('.stats-range-btn'),
+    filterDuration: document.getElementById('stats-filter-duration'),
+    filterLength: document.getElementById('stats-filter-length'),
+
+    emptyState: document.getElementById('stats-empty-state'),
+    viewOverview: document.getElementById('stats-view-overview'),
+    viewElements: document.getElementById('stats-view-elements'),
+    viewLog: document.getElementById('stats-view-log'),
+
+    kpiGrid: document.getElementById('stats-kpi-grid'),
+    metricBtns: document.querySelectorAll('.stats-metric-btn'),
+    chartSubtitle: document.getElementById('stats-chart-subtitle'),
+    chartWrap: document.getElementById('stats-chart-wrap'),
+    chartCaption: document.getElementById('stats-chart-caption'),
+    combosBody: document.getElementById('stats-combos-body'),
+
+    granBtns: document.querySelectorAll('.stats-gran-btn'),
+    minSeenSelect: document.getElementById('stats-min-seen'),
+    elementsSearch: document.getElementById('stats-elements-search'),
+    btnDrillWorst: document.getElementById('btn-stats-drill-worst'),
+    worstList: document.getElementById('stats-worst-list'),
+    bestList: document.getElementById('stats-best-list'),
+    allCount: document.getElementById('stats-all-count'),
+    allElements: document.getElementById('stats-all-elements'),
+
+    logCount: document.getElementById('stats-log-count'),
+    btnClear: document.getElementById('btn-stats-clear'),
+    logList: document.getElementById('stats-log-list')
+  };
+
+  // --- VALIDACIÓN DEFENSIVA ---
+  function isPlainObj(v) {
+    return v !== null && typeof v === 'object' && !Array.isArray(v);
+  }
+
+  function hasDangerousKeys(obj, depth = 0) {
+    if (depth > 8 || obj === null || typeof obj !== 'object') return false;
+    if (Array.isArray(obj)) {
+      return obj.some((item) => hasDangerousKeys(item, depth + 1));
+    }
+    const keys = Object.keys(obj);
+    for (let i = 0; i < keys.length; i++) {
+      if (DANGEROUS_KEYS.has(keys[i])) return true;
+      if (hasDangerousKeys(obj[keys[i]], depth + 1)) return true;
+    }
+    return false;
+  }
+
+  function sanitizeItemEntries(arr, maxLen = 250) {
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    const limit = Math.min(arr.length, maxLen);
+    for (let i = 0; i < limit; i++) {
+      const it = arr[i];
+      if (!isPlainObj(it) || typeof it.code !== 'string') continue;
+      const code = it.code.trim().slice(0, 16);
+      if (!code) continue;
+      const entry = { code, ok: Boolean(it.ok) };
+      if (typeof it.typed === 'string') {
+        entry.typed = it.typed.slice(0, 16);
+      }
+      out.push(entry);
+    }
+    return out;
+  }
+
+  function validateStatsPayload(raw) {
+    if (!Array.isArray(raw)) return null;
+    if (raw.length > MAX_IMPORT_SESSIONS || hasDangerousKeys(raw)) return null;
+
+    const clean = [];
+    for (let i = 0; i < raw.length; i++) {
+      const s = raw[i];
+      if (!isPlainObj(s)) return null;
+      if (!VALID_DISCIPLINES.has(s.discipline)) return null;
+      if (s.mode !== 'slow') continue;
+
+      const ts = Number(s.ts);
+      const length = parseInt(s.length, 10);
+      const duration = Math.round(Number(s.duration) * 10) / 10;
+      const hits = parseInt(s.hits, 10);
+      const total = parseInt(s.total, 10);
+      if (
+        !Number.isFinite(ts) ||
+        ts <= 0 ||
+        !Number.isFinite(length) ||
+        length <= 0 ||
+        length > 500 ||
+        !Number.isFinite(duration) ||
+        duration <= 0 ||
+        duration > 600 ||
+        !Number.isFinite(hits) ||
+        hits < 0 ||
+        !Number.isFinite(total) ||
+        total <= 0 ||
+        hits > total
+      ) {
+        return null;
+      }
+
+      const chunkSize = Number.isFinite(Number(s.chunkSize))
+        ? Math.max(1, Math.min(8, parseInt(s.chunkSize, 10)))
+        : 2;
+      const accuracy = Math.round((hits / total) * 1000) / 10;
+      const id =
+        typeof s.id === 'string' && s.id.trim()
+          ? s.id.trim().slice(0, 48)
+          : `s_${ts}_${i}`;
+
+      clean.push({
+        id,
+        ts,
+        discipline: s.discipline,
+        mode: 'slow',
+        length,
+        duration,
+        grouping: typeof s.grouping === 'string' ? s.grouping.slice(0, 16) : String(chunkSize),
+        chunkSize,
+        hits,
+        total,
+        accuracy,
+        perfect: Boolean(s.perfect) && hits === total,
+        items: sanitizeItemEntries(s.items, 250),
+        units: sanitizeItemEntries(s.units, 250)
+      });
+    }
+
+    clean.sort((a, b) => a.ts - b.ts);
+    return clean.slice(-MAX_SESSIONS);
+  }
+
+  // --- UTILIDADES ---
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function normalizeSearch(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function formatPct(val) {
+    if (!Number.isFinite(val)) return '0%';
+    return (Math.round(val * 10) / 10).toString().replace('.0', '') + '%';
+  }
+
+  function formatDateShort(ts) {
+    const d = new Date(ts);
+    try {
+      return d.toLocaleString('es-ES', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch {
+      return d.toISOString().slice(5, 16).replace('T', ' ');
+    }
+  }
+
+  function formatDateAxis(ts) {
+    const d = new Date(ts);
+    try {
+      return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
+    } catch {
+      return d.toISOString().slice(5, 10);
+    }
+  }
+
+  function getCasilleroWord(discipline, code) {
+    try {
+      const cas = window.CasilleroManager?.getData?.();
+      if (!cas) return '';
+      if (discipline === 'decimals') {
+        return (cas.decimals?.words?.[code] || '').trim();
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  }
+
+  function resetClearConfirm() {
+    if (clearConfirmTimer) {
+      clearTimeout(clearConfirmTimer);
+      clearConfirmTimer = null;
+    }
+    ui.confirmClear = false;
+  }
+
+  // --- PERSISTENCIA ---
+  async function loadFromDB() {
+    const saved = await window.SpeedMemoryDB.get('stats', []);
+    const validated = validateStatsPayload(saved);
+    sessions = validated || [];
+  }
+
+  async function saveToDB(options = {}) {
+    if (sessions.length > MAX_SESSIONS) {
+      sessions = sessions.slice(-MAX_SESSIONS);
+    }
+    await window.SpeedMemoryDB.set('stats', sessions, options);
+  }
+
+  function recordAttempt({
+    discipline,
+    mode,
+    length,
+    duration,
+    grouping,
+    chunkSize,
+    items,
+    expected,
+    typed
+  }) {
+    // Solo registrar intentos que impliquen rellenar (Modo Lento)
+    if (mode !== 'slow') return;
+    if (!VALID_DISCIPLINES.has(discipline)) return;
+    if (typeof expected !== 'string' || expected.length === 0) return;
+
+    const safeTyped = typeof typed === 'string' ? typed : '';
+    const safeItems = Array.isArray(items) && items.length > 0 ? items : [expected];
+    const itemResults = [];
+    const unitResults = [];
+
+    let cursor = 0;
+    let hits = 0;
+
+    safeItems.forEach((chunkStr) => {
+      const len = chunkStr.length;
+      let chunkOk = true;
+      let typedChunk = '';
+
+      for (let i = 0; i < len; i++) {
+        const expCh = chunkStr[i];
+        const typCh = safeTyped[cursor++];
+        const charOk = typCh === expCh;
+        if (charOk) hits++;
+        else chunkOk = false;
+        typedChunk += typCh ?? '—';
+        unitResults.push({ code: expCh, ok: charOk });
+      }
+
+      itemResults.push({
+        code: chunkStr,
+        ok: chunkOk,
+        typed: typedChunk
+      });
+    });
+
+    const total = expected.length;
+    const isPerfect = hits === total && safeTyped.length === total;
+    const accuracy = Math.round((hits / total) * 1000) / 10;
+    const ts = Date.now();
+    const record = {
+      id: `s_${ts}_${Math.random().toString(36).slice(2, 7)}`,
+      ts,
+      discipline,
+      mode: 'slow',
+      length: Number(length) || total,
+      duration: Math.round(Number(duration) * 10) / 10 || 1,
+      grouping: String(grouping || chunkSize || 2),
+      chunkSize: Number(chunkSize) || (safeItems[0]?.length || 2),
+      hits,
+      total,
+      accuracy,
+      perfect: isPerfect,
+      items: itemResults,
+      units: unitResults
+    };
+
+    sessions.push(record);
+    if (sessions.length > MAX_SESSIONS) {
+      sessions = sessions.slice(-MAX_SESSIONS);
+    }
+    saveToDB();
+
+    if (ui.open) {
+      renderAll();
+    }
+  }
+
+  // --- FILTRADO ---
+  function getDisciplineSessions() {
+    return sessions.filter((s) => s.discipline === ui.discipline);
+  }
+
+  function getRangeFilteredSessions() {
+    const discList = getDisciplineSessions();
+    if (ui.range === 'all') return discList;
+    const days = Number(ui.range);
+    if (!Number.isFinite(days) || days <= 0) return discList;
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+    return discList.filter((s) => s.ts >= cutoff);
+  }
+
+  function getFilteredSessions() {
+    let list = getRangeFilteredSessions();
+    if (ui.durationFilter !== 'all') {
+      const targetDur = Number(ui.durationFilter);
+      list = list.filter((s) => s.duration === targetDur);
+    }
+    if (ui.lengthFilter !== 'all') {
+      const targetLen = Number(ui.lengthFilter);
+      list = list.filter((s) => s.length === targetLen);
+    }
+    return list;
+  }
+
+  function syncFilterSelects() {
+    const base = getRangeFilteredSessions();
+    const durations = Array.from(new Set(base.map((s) => s.duration))).sort((a, b) => a - b);
+    const lengths = Array.from(new Set(base.map((s) => s.length))).sort((a, b) => a - b);
+
+    if (ui.durationFilter !== 'all' && !durations.includes(Number(ui.durationFilter))) {
+      ui.durationFilter = 'all';
+    }
+    if (ui.lengthFilter !== 'all' && !lengths.includes(Number(ui.lengthFilter))) {
+      ui.lengthFilter = 'all';
+    }
+
+    if (els.filterDuration) {
+      els.filterDuration.innerHTML = '<option value="all">Todos</option>';
+      durations.forEach((dur) => {
+        const opt = document.createElement('option');
+        opt.value = String(dur);
+        opt.textContent = `${dur} s`;
+        if (ui.durationFilter === String(dur)) opt.selected = true;
+        els.filterDuration.appendChild(opt);
+      });
+    }
+
+    if (els.filterLength) {
+      els.filterLength.innerHTML = '<option value="all">Todas</option>';
+      lengths.forEach((len) => {
+        const opt = document.createElement('option');
+        opt.value = String(len);
+        opt.textContent = `${len} dígitos`;
+        if (ui.lengthFilter === String(len)) opt.selected = true;
+        els.filterLength.appendChild(opt);
+      });
+    }
+  }
+
+  // --- RENDERIZADO: EVOLUCIÓN ---
+  function renderOverview(filtered) {
+    const totalAttempts = filtered.length;
+    const perfectCount = filtered.filter((s) => s.perfect).length;
+    const perfectRate = totalAttempts > 0 ? (perfectCount / totalAttempts) * 100 : 0;
+    const avgAccuracy =
+      totalAttempts > 0
+        ? filtered.reduce((acc, s) => acc + s.accuracy, 0) / totalAttempts
+        : 0;
+    const avgHits =
+      totalAttempts > 0
+        ? filtered.reduce((acc, s) => acc + s.hits, 0) / totalAttempts
+        : 0;
+
+    // Racha actual y mejor racha perfecta
+    let bestStreak = 0;
+    let curStreak = 0;
+    filtered.forEach((s) => {
+      if (s.perfect) {
+        curStreak++;
+        if (curStreak > bestStreak) bestStreak = curStreak;
+      } else {
+        curStreak = 0;
+      }
+    });
+
+    // Récord perfecto (mayor longitud al 100%, desempatando por menor tiempo)
+    let bestPerfect = null;
+    filtered.forEach((s) => {
+      if (!s.perfect) return;
+      if (
+        !bestPerfect ||
+        s.length > bestPerfect.length ||
+        (s.length === bestPerfect.length && s.duration < bestPerfect.duration)
+      ) {
+        bestPerfect = s;
+      }
+    });
+
+    const recordMain = bestPerfect ? `${bestPerfect.length} díg.` : '—';
+    const recordSub = bestPerfect ? `en ${bestPerfect.duration} s (100%)` : 'Sin intento perfecto aún';
+
+    els.kpiGrid.innerHTML = `
+      <div class="stats-kpi-card">
+        <span class="stats-kpi-label">Intentos</span>
+        <strong class="stats-kpi-value">${totalAttempts}</strong>
+        <span class="stats-kpi-sub">${perfectCount} perfectos (${formatPct(perfectRate)})</span>
+      </div>
+      <div class="stats-kpi-card">
+        <span class="stats-kpi-label">Consistencia media</span>
+        <strong class="stats-kpi-value accent">${formatPct(avgAccuracy)}</strong>
+        <span class="stats-kpi-sub">Mejor racha 100%: ${bestStreak}</span>
+      </div>
+      <div class="stats-kpi-card">
+        <span class="stats-kpi-label">Récord perfecto</span>
+        <strong class="stats-kpi-value stats-val-success">${recordMain}</strong>
+        <span class="stats-kpi-sub">${recordSub}</span>
+      </div>
+      <div class="stats-kpi-card">
+        <span class="stats-kpi-label">Aciertos por intento</span>
+        <strong class="stats-kpi-value">${(Math.round(avgHits * 10) / 10)}</strong>
+        <span class="stats-kpi-sub">Media de dígitos acertados</span>
+      </div>
+    `;
+
+    renderProgressChart(filtered);
+    renderCombosTable(filtered);
+  }
+
+  function renderProgressChart(filtered) {
+    els.metricBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.metric === ui.metric);
+    });
+
+    const isAcc = ui.metric === 'accuracy';
+    if (els.chartSubtitle) {
+      els.chartSubtitle.textContent = isAcc
+        ? 'Evolución del porcentaje de aciertos (línea discontinua = tendencia)'
+        : 'Evolución de dígitos acertados por intento (puntos verdes = 100% perfecto)';
+    }
+
+    if (filtered.length === 0) {
+      els.chartWrap.innerHTML = '<div class="stats-chart-empty">Sin datos para este filtro.</div>';
+      els.chartCaption.textContent = '';
+      return;
+    }
+
+    // Mostrar hasta los últimos 60 puntos para mantener la gráfica legible
+    const data = filtered.slice(-60);
+    const W = 720;
+    const H = 220;
+    const padL = 42;
+    const padR = 16;
+    const padT = 16;
+    const padB = 30;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const maxVal = isAcc
+      ? 100
+      : Math.max(4, ...data.map((s) => Math.max(s.length, s.hits)));
+
+    const getVal = (s) => (isAcc ? s.accuracy : s.hits);
+    const xAt = (idx) =>
+      data.length === 1 ? padL + plotW / 2 : padL + (idx / (data.length - 1)) * plotW;
+    const yAt = (val) => padT + plotH - (Math.max(0, Math.min(maxVal, val)) / maxVal) * plotH;
+
+    // Líneas guía horizontales
+    const ticks = isAcc
+      ? [0, 25, 50, 75, 100]
+      : [0, Math.round(maxVal * 0.25), Math.round(maxVal * 0.5), Math.round(maxVal * 0.75), maxVal];
+    const uniqueTicks = Array.from(new Set(ticks));
+
+    let gridSvg = '';
+    uniqueTicks.forEach((t) => {
+      const y = yAt(t).toFixed(1);
+      gridSvg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" class="stats-grid-line" />`;
+      gridSvg += `<text x="${padL - 8}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" class="stats-axis-text">${isAcc ? t + '%' : t}</text>`;
+    });
+
+    // Etiquetas eje X (primero, medio, último)
+    let xAxisSvg = '';
+    const xIndices =
+      data.length === 1
+        ? [0]
+        : data.length === 2
+          ? [0, 1]
+          : [0, Math.floor((data.length - 1) / 2), data.length - 1];
+    xIndices.forEach((idx) => {
+      const x = xAt(idx).toFixed(1);
+      const anchor = idx === 0 ? 'start' : idx === data.length - 1 ? 'end' : 'middle';
+      xAxisSvg += `<text x="${x}" y="${H - 8}" text-anchor="${anchor}" class="stats-axis-text">${formatDateAxis(data[idx].ts)}</text>`;
+    });
+
+    // Polilínea principal y área suave
+    const coords = data.map((s, idx) => ({
+      x: xAt(idx),
+      y: yAt(getVal(s)),
+      session: s
+    }));
+
+    const linePath = coords
+      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(' ');
+    const areaPath =
+      coords.length > 1
+        ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+        : '';
+
+    // Media móvil (ventana de 5 intentos) para ver la consistencia real
+    let trendSvg = '';
+    if (data.length >= 4) {
+      const windowSize = Math.min(5, Math.max(3, Math.floor(data.length / 3)));
+      const trendPts = data.map((_, idx) => {
+        const start = Math.max(0, idx - windowSize + 1);
+        let sum = 0;
+        for (let k = start; k <= idx; k++) sum += getVal(data[k]);
+        const avg = sum / (idx - start + 1);
+        return { x: xAt(idx), y: yAt(avg) };
+      });
+      const trendPath = trendPts
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ');
+      trendSvg = `<path d="${trendPath}" class="stats-trend-line" fill="none" />`;
+    }
+
+    // Puntos interactivos
+    const pointsSvg = coords
+      .map((p, idx) => {
+        const cls = p.session.perfect
+          ? 'stats-pt stats-pt-perfect'
+          : p.session.accuracy >= 70
+            ? 'stats-pt'
+            : 'stats-pt stats-pt-low';
+        return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${data.length > 35 ? 3.5 : 4.6}" class="${cls}" data-pt-idx="${idx}" />`;
+      })
+      .join('');
+
+    els.chartWrap.innerHTML = `
+      <svg class="stats-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Gráfico de evolución">
+        <defs>
+          <linearGradient id="statsAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28" />
+            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.01" />
+          </linearGradient>
+        </defs>
+        ${gridSvg}
+        ${xAxisSvg}
+        ${areaPath ? `<path d="${areaPath}" fill="url(#statsAreaGrad)" />` : ''}
+        ${coords.length > 1 ? `<path d="${linePath}" class="stats-main-line" fill="none" />` : ''}
+        ${trendSvg}
+        ${pointsSvg}
+      </svg>
+    `;
+
+    const showCaptionFor = (s) => {
+      if (!s) return;
+      const perf = s.perfect ? ' · ¡Perfecto!' : '';
+      els.chartCaption.textContent = `${formatDateShort(s.ts)} · ${s.length} dígitos en ${s.duration} s · ${s.hits}/${s.total} (${formatPct(s.accuracy)})${perf}`;
+    };
+
+    showCaptionFor(data[data.length - 1]);
+
+    els.chartWrap.querySelectorAll('.stats-pt').forEach((ptEl) => {
+      const idx = Number(ptEl.dataset.ptIdx);
+      const handler = () => showCaptionFor(data[idx]);
+      ptEl.addEventListener('mouseenter', handler);
+      ptEl.addEventListener('click', handler);
+    });
+  }
+
+  function renderCombosTable(filtered) {
+    const groups = new Map();
+    filtered.forEach((s) => {
+      const key = `${s.length}|${s.duration}`;
+      if (!groups.has(key)) {
+        groups.set(key, { length: s.length, duration: s.duration, list: [] });
+      }
+      groups.get(key).list.push(s);
+    });
+
+    const rows = Array.from(groups.values()).sort((a, b) => {
+      if (b.list.length !== a.list.length) return b.list.length - a.list.length;
+      if (a.duration !== b.duration) return a.duration - b.duration;
+      return b.length - a.length;
+    });
+
+    if (rows.length === 0) {
+      els.combosBody.innerHTML =
+        '<tr><td colspan="5" class="stats-table-empty">Sin combinaciones registradas.</td></tr>';
+      return;
+    }
+
+    els.combosBody.innerHTML = '';
+    const frag = document.createDocumentFragment();
+
+    rows.forEach((grp) => {
+      const count = grp.list.length;
+      const avgAcc = grp.list.reduce((sum, s) => sum + s.accuracy, 0) / count;
+      const perfCount = grp.list.filter((s) => s.perfect).length;
+      const perfPct = (perfCount / count) * 100;
+
+      let trendHtml = '<span class="subtle">—</span>';
+      if (count >= 4) {
+        const half = Math.floor(count / 2);
+        const firstAvg =
+          grp.list.slice(0, half).reduce((sum, s) => sum + s.accuracy, 0) / half;
+        const recentSlice = grp.list.slice(-half);
+        const recentAvg =
+          recentSlice.reduce((sum, s) => sum + s.accuracy, 0) / recentSlice.length;
+        const delta = Math.round((recentAvg - firstAvg) * 10) / 10;
+
+        if (delta >= 2) {
+          trendHtml = `<span class="stats-trend-up">↑ +${delta}%</span>`;
+        } else if (delta <= -2) {
+          trendHtml = `<span class="stats-trend-down">↓ ${delta}%</span>`;
+        } else {
+          trendHtml = '<span class="subtle">Estable</span>';
+        }
+      }
+
+      const tr = document.createElement('tr');
+      tr.className = 'stats-combo-row';
+      tr.title = 'Pulsa para filtrar la gráfica a esta configuración';
+      tr.innerHTML = `
+        <td><strong>${grp.length} dígitos</strong> <span class="subtle">· ${grp.duration} s</span></td>
+        <td class="stats-mono">${count}</td>
+        <td class="stats-mono">${formatPct(avgAcc)}</td>
+        <td class="stats-mono">${perfCount}/${count} <span class="subtle">(${formatPct(perfPct)})</span></td>
+        <td class="stats-mono">${trendHtml}</td>
+      `;
+      tr.addEventListener('click', () => {
+        ui.durationFilter = String(grp.duration);
+        ui.lengthFilter = String(grp.length);
+        renderAll();
+      });
+      frag.appendChild(tr);
+    });
+
+    els.combosBody.appendChild(frag);
+  }
+
+  // --- RENDERIZADO: ANÁLISIS DE NÚMEROS / ELEMENTOS ---
+  function aggregateElements(filtered, gran) {
+    const map = new Map();
+    const targetLen = Number(gran);
+
+    const recordCode = (code, ok) => {
+      if (!map.has(code)) {
+        map.set(code, { code, hits: 0, misses: 0, seen: 0 });
+      }
+      const stat = map.get(code);
+      stat.seen++;
+      if (ok) stat.hits++;
+      else stat.misses++;
+    };
+
+    filtered.forEach((s) => {
+      if (targetLen === 1) {
+        const src = Array.isArray(s.units) && s.units.length > 0 ? s.units : s.items;
+        src.forEach((u) => {
+          if (u.code.length === 1) recordCode(u.code, u.ok);
+        });
+      } else {
+        (s.items || []).forEach((it) => {
+          if (it.code.length === targetLen) recordCode(it.code, it.ok);
+        });
+      }
+    });
+
+    const out = Array.from(map.values()).map((st) => ({
+      ...st,
+      accuracy: st.seen > 0 ? (st.hits / st.seen) * 100 : 0,
+      word: getCasilleroWord(ui.discipline, st.code)
+    }));
+
+    return out;
+  }
+
+  function autoPickBestGranularity(filtered) {
+    const counts = {
+      '2': aggregateElements(filtered, '2').length,
+      '3': aggregateElements(filtered, '3').length,
+      '1': aggregateElements(filtered, '1').length
+    };
+    if (counts['2'] > 0) return '2';
+    if (counts['3'] > 0) return '3';
+    return '1';
+  }
+
+  function renderRankRow(item, variant) {
+    const row = document.createElement('div');
+    row.className = `stats-rank-row stats-rank-${variant}`;
+    const wordHtml = item.word
+      ? `<span class="stats-rank-word">${escapeHtml(item.word)}</span>`
+      : '';
+    const detail =
+      variant === 'worst'
+        ? `${item.misses} ${item.misses === 1 ? 'fallo' : 'fallos'} de ${item.seen}`
+        : `${item.hits}/${item.seen} aciertos`;
+
+    row.innerHTML = `
+      <div class="stats-rank-main">
+        <span class="stats-code-pill">${escapeHtml(item.code)}</span>
+        ${wordHtml}
+        <span class="stats-rank-detail">${detail}</span>
+        <strong class="stats-rank-pct">${formatPct(item.accuracy)}</strong>
+      </div>
+      <div class="stats-bar-track">
+        <div class="stats-bar-fill" style="width:${Math.max(4, Math.round(item.accuracy))}%"></div>
+      </div>
+    `;
+    return row;
+  }
+
+  function renderElements(filtered) {
+    if (!ui.granularityAutoPicked) {
+      ui.granularity = autoPickBestGranularity(filtered);
+      ui.granularityAutoPicked = true;
+    }
+
+    els.granBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.gran === ui.granularity);
+    });
+    if (els.minSeenSelect) els.minSeenSelect.value = String(ui.minSeen);
+
+    const allAgg = aggregateElements(filtered, ui.granularity);
+    const query = normalizeSearch(ui.search);
+    const eligible = allAgg.filter((item) => {
+      if (item.seen < ui.minSeen) return false;
+      if (query) {
+        const matchCode = item.code.includes(query);
+        const matchWord = normalizeSearch(item.word).includes(query);
+        if (!matchCode && !matchWord) return false;
+      }
+      return true;
+    });
+
+    // Peores (con al menos 1 fallo)
+    const worst = eligible
+      .filter((item) => item.misses > 0)
+      .sort((a, b) => {
+        if (a.accuracy !== b.accuracy) return a.accuracy - b.accuracy;
+        if (b.misses !== a.misses) return b.misses - a.misses;
+        return b.seen - a.seen;
+      });
+
+    // Mejores (con al menos 1 acierto)
+    const best = eligible
+      .filter((item) => item.hits > 0)
+      .sort((a, b) => {
+        if (b.accuracy !== a.accuracy) return b.accuracy - a.accuracy;
+        if (b.hits !== a.hits) return b.hits - a.hits;
+        return b.seen - a.seen;
+      });
+
+    ui.lastWorstCodes = worst.slice(0, 20).map((it) => it.code);
+    if (els.btnDrillWorst) {
+      const canDrill = ui.discipline === 'decimals' && ui.lastWorstCodes.length > 0;
+      els.btnDrillWorst.disabled = !canDrill;
+      els.btnDrillWorst.textContent =
+        canDrill ? `Entrenar estos (${ui.lastWorstCodes.length})` : 'Entrenar estos';
+    }
+
+    els.worstList.innerHTML = '';
+    if (worst.length === 0) {
+      els.worstList.innerHTML =
+        '<div class="stats-mini-empty">Sin fallos registrados en esta categoría y filtro.</div>';
+    } else {
+      const frag = document.createDocumentFragment();
+      worst.slice(0, 10).forEach((item) => frag.appendChild(renderRankRow(item, 'worst')));
+      els.worstList.appendChild(frag);
+    }
+
+    els.bestList.innerHTML = '';
+    if (best.length === 0) {
+      els.bestList.innerHTML =
+        '<div class="stats-mini-empty">Sin elementos suficientes para este filtro.</div>';
+    } else {
+      const frag = document.createDocumentFragment();
+      best.slice(0, 10).forEach((item) => frag.appendChild(renderRankRow(item, 'best')));
+      els.bestList.appendChild(frag);
+    }
+
+    // Rejilla completa ordenada por tasa de acierto ascendente (para detectar puntos débiles)
+    const sortedAll = [...eligible].sort((a, b) => {
+      if (a.accuracy !== b.accuracy) return a.accuracy - b.accuracy;
+      return a.code.localeCompare(b.code, 'es');
+    });
+
+    if (els.allCount) {
+      els.allCount.textContent = `(${sortedAll.length} elementos con ≥ ${ui.minSeen} apariciones)`;
+    }
+
+    els.allElements.innerHTML = '';
+    if (sortedAll.length === 0) {
+      els.allElements.innerHTML =
+        '<div class="stats-mini-empty">Todavía no hay elementos registrados en esta agrupación.</div>';
+    } else {
+      const frag = document.createDocumentFragment();
+      sortedAll.forEach((item) => {
+        const tone =
+          item.accuracy >= 85 ? 'good' : item.accuracy >= 55 ? 'mid' : 'bad';
+        const chip = document.createElement('div');
+        chip.className = `stats-el-chip tone-${tone}`;
+        chip.title = `${item.code}${item.word ? ' · ' + item.word : ''}: ${item.hits}/${item.seen} aciertos (${formatPct(item.accuracy)})`;
+        chip.innerHTML = `
+          <div class="stats-el-top">
+            <strong class="stats-el-code">${escapeHtml(item.code)}</strong>
+            <span class="stats-el-pct">${formatPct(item.accuracy)}</span>
+          </div>
+          ${item.word ? `<span class="stats-el-word">${escapeHtml(item.word)}</span>` : ''}
+          <span class="stats-el-ratio">${item.hits}/${item.seen}</span>
+        `;
+        frag.appendChild(chip);
+      });
+      els.allElements.appendChild(frag);
+    }
+  }
+
+  // --- RENDERIZADO: REGISTRO ---
+  function renderLog(filtered) {
+    const rev = [...filtered].reverse();
+    if (els.logCount) {
+      els.logCount.textContent = `${rev.length} ${rev.length === 1 ? 'intento' : 'intentos'} en el filtro actual (${getDisciplineSessions().length} totales)`;
+    }
+
+    if (els.btnClear) {
+      const hasAny = getDisciplineSessions().length > 0;
+      els.btnClear.disabled = !hasAny;
+      els.btnClear.classList.toggle('confirming', ui.confirmClear);
+      els.btnClear.textContent = ui.confirmClear ? '¿Confirmar borrado?' : 'Borrar estadísticas';
+    }
+
+    els.logList.innerHTML = '';
+    if (rev.length === 0) {
+      els.logList.innerHTML =
+        '<div class="stats-mini-empty">Sin intentos para el filtro actual.</div>';
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    rev.slice(0, 120).forEach((s) => {
+      const row = document.createElement('div');
+      row.className = `stats-log-item${s.perfect ? ' is-perfect' : ''}`;
+
+      const chunksHtml = (s.items || [])
+        .map(
+          (it) =>
+            `<span class="stats-log-chunk ${it.ok ? 'ok' : 'err'}" title="${it.ok ? 'Correcto' : 'Introducido: ' + escapeHtml(it.typed || '—')}">${escapeHtml(it.code)}</span>`
+        )
+        .join('');
+
+      row.innerHTML = `
+        <div class="stats-log-top">
+          <div class="stats-log-meta">
+            <strong>${s.length} dígitos · ${s.duration} s</strong>
+            <span class="subtle">${formatDateShort(s.ts)}</span>
+          </div>
+          <span class="stats-log-score ${s.perfect ? 'win' : s.accuracy >= 70 ? 'mid' : 'fail'}">
+            ${s.hits}/${s.total} (${formatPct(s.accuracy)})
+          </span>
+        </div>
+        <div class="stats-log-chunks">${chunksHtml}</div>
+      `;
+      frag.appendChild(row);
+    });
+    els.logList.appendChild(frag);
+  }
+
+  function renderAll() {
+    if (!els.modal) return;
+
+    els.discBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.statsDisc === ui.discipline);
+    });
+    els.tabBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.statsTab === ui.tab);
+    });
+    els.rangeBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.range === ui.range);
+    });
+
+    syncFilterSelects();
+    const discTotal = getDisciplineSessions().length;
+    const filtered = getFilteredSessions();
+
+    const showEmpty = discTotal === 0;
+    if (els.emptyState) els.emptyState.classList.toggle('hidden', !showEmpty);
+    if (els.viewOverview) els.viewOverview.classList.toggle('hidden', showEmpty || ui.tab !== 'overview');
+    if (els.viewElements) els.viewElements.classList.toggle('hidden', showEmpty || ui.tab !== 'elements');
+    if (els.viewLog) els.viewLog.classList.toggle('hidden', showEmpty || ui.tab !== 'log');
+
+    if (showEmpty) return;
+
+    if (ui.tab === 'overview') {
+      renderOverview(filtered);
+    } else if (ui.tab === 'elements') {
+      renderElements(filtered);
+    } else {
+      renderLog(filtered);
+    }
+  }
+
+  // --- EVENTOS ---
+  function bindEvents() {
+    if (els.btnClose) {
+      els.btnClose.addEventListener('click', close);
+    }
+    if (els.modal) {
+      els.modal.addEventListener('click', (e) => {
+        if (e.target === els.modal) close();
+      });
+    }
+    els.discBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        const next = btn.dataset.statsDisc;
+        if (!next || next === ui.discipline) return;
+        ui.discipline = next;
+        ui.durationFilter = 'all';
+        ui.lengthFilter = 'all';
+        ui.granularityAutoPicked = false;
+        resetClearConfirm();
+        renderAll();
+      });
+    });
+    els.tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.statsTab;
+        if (!next || next === ui.tab) return;
+        ui.tab = next;
+        resetClearConfirm();
+        renderAll();
+      });
+    });
+    els.rangeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.range;
+        if (!next || next === ui.range) return;
+        ui.range = next;
+        renderAll();
+      });
+    });
+    if (els.filterDuration) {
+      els.filterDuration.addEventListener('change', () => {
+        ui.durationFilter = els.filterDuration.value || 'all';
+        renderAll();
+      });
+    }
+    if (els.filterLength) {
+      els.filterLength.addEventListener('change', () => {
+        ui.lengthFilter = els.filterLength.value || 'all';
+        renderAll();
+      });
+    }
+    els.metricBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.metric;
+        if (!next || next === ui.metric) return;
+        ui.metric = next;
+        renderAll();
+      });
+    });
+    els.granBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.gran;
+        if (!next || next === ui.granularity) return;
+        ui.granularity = next;
+        ui.granularityAutoPicked = true;
+        renderAll();
+      });
+    });
+    if (els.minSeenSelect) {
+      els.minSeenSelect.addEventListener('change', () => {
+        ui.minSeen = Math.max(1, parseInt(els.minSeenSelect.value, 10) || 1);
+        renderAll();
+      });
+    }
+    if (els.elementsSearch) {
+      els.elementsSearch.addEventListener('input', () => {
+        ui.search = els.elementsSearch.value;
+        renderAll();
+      });
+    }
+    if (els.btnDrillWorst) {
+      els.btnDrillWorst.addEventListener('click', () => {
+        if (ui.lastWorstCodes.length === 0) return;
+        if (
+          window.SpeedMemoryApp &&
+          typeof window.SpeedMemoryApp.applyTargetedDrill === 'function'
+        ) {
+          window.SpeedMemoryApp.applyTargetedDrill({
+            discipline: ui.discipline,
+            granularity: Number(ui.granularity),
+            codes: [...ui.lastWorstCodes]
+          });
+          close();
+        }
+      });
+    }
+    if (els.btnClear) {
+      els.btnClear.addEventListener('click', async () => {
+        if (getDisciplineSessions().length === 0) return;
+        if (!ui.confirmClear) {
+          ui.confirmClear = true;
+          if (clearConfirmTimer) clearTimeout(clearConfirmTimer);
+          clearConfirmTimer = setTimeout(() => {
+            ui.confirmClear = false;
+            clearConfirmTimer = null;
+            if (ui.open) renderAll();
+          }, 3500);
+          renderAll();
+          return;
+        }
+        resetClearConfirm();
+        sessions = sessions.filter((s) => s.discipline !== ui.discipline);
+        await saveToDB();
+        renderAll();
+      });
+    }
+  }
+
+  // --- API PÚBLICA ---
+  async function init() {
+    bindEvents();
+    await loadFromDB();
+  }
+
+  async function reload() {
+    await loadFromDB();
+    ui.granularityAutoPicked = false;
+    resetClearConfirm();
+    if (ui.open) renderAll();
+  }
+
+  function getData() {
+    return structuredClone(sessions);
+  }
+
+  function open(discipline = 'decimals') {
+    if (!els.modal) return;
+    if (window.SpeedMemoryApp && typeof window.SpeedMemoryApp.closeMobileDrawers === 'function') {
+      window.SpeedMemoryApp.closeMobileDrawers();
+    }
+    ui.discipline = VALID_DISCIPLINES.has(discipline) ? discipline : 'decimals';
+    ui.granularityAutoPicked = false;
+    ui.search = '';
+    if (els.elementsSearch) els.elementsSearch.value = '';
+    resetClearConfirm();
+    ui.open = true;
+    els.modal.classList.remove('hidden');
+    renderAll();
+  }
+
+  function close() {
+    if (!ui.open || !els.modal) return;
+    ui.open = false;
+    resetClearConfirm();
+    els.modal.classList.add('hidden');
+  }
+
+  function isOpen() {
+    return ui.open;
+  }
+
+  window.StatsManager = {
+    init,
+    reload,
+    getData,
+    validateStatsPayload,
+    recordAttempt,
+    open,
+    close,
+    isOpen
+  };
+})();
