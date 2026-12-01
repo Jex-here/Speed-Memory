@@ -100,6 +100,17 @@
       .slice(0, 48);
   }
 
+  function getNextAutoName(prefix, existingList) {
+    const used = new Set(
+      (existingList || []).map((item) => String(item.name || '').trim().toLowerCase())
+    );
+    let num = (existingList || []).length + 1;
+    while (used.has(`${prefix} ${num}`.toLowerCase())) {
+      num++;
+    }
+    return `${prefix} ${num}`;
+  }
+
   const DEFAULT_CONFIG = {
     discipline: 'decimals',
     mode: 'slow',
@@ -148,6 +159,10 @@
       5: generateAllBinaryStrings(5)
     },
     activeBinaryPanelId: null,
+    freeDraftSlotsByDiscipline: {
+      decimals: null,
+      binaries: null
+    },
 
     snapToGrid: true,
     gridSnapStep: 1,
@@ -175,6 +190,8 @@
     decGroupsRenderLimit: GROUPS_RENDER_BATCH,
     presetOverwriteMode: false,
     renamingPresetId: null,
+    panelOverwriteMode: false,
+    renamingPanelId: null,
     recallPending: null,
     mobileUseSystemKeyboard: false,
     capturingHotkey: null,
@@ -202,7 +219,6 @@
     btnMobilePresets: document.getElementById('btn-mobile-presets'),
     btnMobileCasillero: document.getElementById('btn-mobile-casillero'),
     btnMobileStats: document.getElementById('btn-mobile-stats'),
-    btnMobileAccount: document.getElementById('btn-mobile-account'),
     btnMobileHistory: document.getElementById('btn-mobile-history'),
     mobileLastAttemptDot: document.getElementById('mobile-last-attempt-dot'),
     btnMobileExportDb: document.getElementById('btn-mobile-export-db'),
@@ -212,9 +228,6 @@
     btnToggleZen: document.getElementById('btn-toggle-zen'),
     zenFocalMark: document.getElementById('zen-focal-mark'),
     btnOpenCasillero: document.getElementById('btn-open-casillero'),
-    btnDesktopMenu: document.getElementById('btn-desktop-menu'),
-    desktopMenuPopover: document.getElementById('desktop-menu-popover'),
-    btnOpenAccount: document.getElementById('btn-open-account'),
     btnOpenStats: document.getElementById('btn-open-stats'),
     btnLastAttempt: document.getElementById('btn-last-attempt'),
     lastAttemptDot: document.getElementById('last-attempt-dot'),
@@ -249,6 +262,7 @@
     presetsPopSubtitle: document.getElementById('presets-pop-subtitle'),
     btnClosePresets: document.getElementById('btn-close-presets'),
     presetsOverwriteBanner: document.getElementById('presets-overwrite-banner'),
+    presetsOverwriteText: document.getElementById('presets-overwrite-text'),
     btnCancelOverwrite: document.getElementById('btn-cancel-overwrite'),
     presetsFolderNote: document.getElementById('presets-folder-note'),
     inputPresetName: document.getElementById('input-preset-name'),
@@ -323,10 +337,24 @@
     btnStart: document.getElementById('btn-start'),
 
     // Editor
-    editorPanelSelect: document.getElementById('editor-panel-select'),
-    btnDeletePanel: document.getElementById('btn-delete-panel'),
+    btnTogglePanelsPopover: document.getElementById('btn-toggle-panels-popover'),
+    editorActivePanelDot: document.getElementById('editor-active-panel-dot'),
+    editorActivePanelLabel: document.getElementById('editor-active-panel-label'),
+    editorPanelsCount: document.getElementById('editor-panels-count'),
+    panelsPopover: document.getElementById('panels-popover'),
+    panelsPopTitle: document.getElementById('panels-pop-title'),
+    panelsPopSubtitle: document.getElementById('panels-pop-subtitle'),
+    btnClosePanelsPopover: document.getElementById('btn-close-panels-popover'),
     inputNewPanelName: document.getElementById('input-new-panel-name'),
     btnSavePanelAs: document.getElementById('btn-save-panel-as'),
+    btnSavePanelPop: document.getElementById('btn-save-panel-pop'),
+    panelsOverwriteBanner: document.getElementById('panels-overwrite-banner'),
+    panelsOverwriteText: document.getElementById('panels-overwrite-text'),
+    btnCancelPanelOverwrite: document.getElementById('btn-cancel-panel-overwrite'),
+    panelsFolderNote: document.getElementById('panels-folder-note'),
+    panelsList: document.getElementById('panels-list'),
+    btnImportSinglePanel: document.getElementById('btn-import-single-panel'),
+    inputImportSinglePanel: document.getElementById('input-import-single-panel'),
     chkSnapGrid: document.getElementById('chk-snap-grid'),
     selectGridStep: document.getElementById('select-grid-step'),
     editorAutoActions: document.getElementById('editor-auto-actions'),
@@ -435,9 +463,8 @@
   }
 
   function getEffectivePanelIdForCompare(disc, panelId) {
-    const list = getPanelsForDiscipline(disc);
-    if (list.length === 0) return null;
-    const found = list.find((p) => p.id === panelId) || list[0];
+    if (!panelId) return null;
+    const found = getPanelsForDiscipline(disc).find((p) => p.id === panelId);
     return found ? found.id : null;
   }
 
@@ -632,7 +659,10 @@
             ? [...config.allowedDecimalGroupsBySize[3]]
             : null
         },
-        activeDecimalPanelId: config.activeDecimalPanelId
+        activeDecimalPanelId: config.activeDecimalPanelId,
+        freeDraftSlots: Array.isArray(config.freeDraftSlotsByDiscipline?.decimals)
+          ? cloneSlots(config.freeDraftSlotsByDiscipline.decimals)
+          : null
       };
     }
 
@@ -642,7 +672,10 @@
       binaryChainCount: config.binaryChainCount,
       binaryLayout: config.binaryLayout,
       allowedBinariesByBits: structuredClone(config.allowedBinariesByBits),
-      activeBinaryPanelId: config.activeBinaryPanelId
+      activeBinaryPanelId: config.activeBinaryPanelId,
+      freeDraftSlots: Array.isArray(config.freeDraftSlotsByDiscipline?.binaries)
+        ? cloneSlots(config.freeDraftSlotsByDiscipline.binaries)
+        : null
     };
   }
 
@@ -704,6 +737,15 @@
       if ('activeDecimalPanelId' in profile) {
         config.activeDecimalPanelId = profile.activeDecimalPanelId || null;
       }
+      if (!config.freeDraftSlotsByDiscipline) {
+        config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+      }
+      if (Array.isArray(profile.freeDraftSlots)) {
+        config.freeDraftSlotsByDiscipline.decimals = cloneSlots(profile.freeDraftSlots);
+      } else {
+        const matched = getActivePanel('decimals');
+        config.freeDraftSlotsByDiscipline.decimals = matched ? cloneSlots(matched.slots) : null;
+      }
     } else {
       if ([2, 3, 4, 5].includes(Number(profile.binaryBitLength))) {
         config.binaryBitLength = Number(profile.binaryBitLength);
@@ -722,6 +764,15 @@
       }
       if ('activeBinaryPanelId' in profile) {
         config.activeBinaryPanelId = profile.activeBinaryPanelId || null;
+      }
+      if (!config.freeDraftSlotsByDiscipline) {
+        config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+      }
+      if (Array.isArray(profile.freeDraftSlots)) {
+        config.freeDraftSlotsByDiscipline.binaries = cloneSlots(profile.freeDraftSlots);
+      } else {
+        const matched = getActivePanel('binaries');
+        config.freeDraftSlotsByDiscipline.binaries = matched ? cloneSlots(matched.slots) : null;
       }
     }
   }
@@ -923,6 +974,14 @@
       : 1;
 
     merged.zenAnchor = normalizeZenAnchor(merged.zenAnchor);
+    merged.freeDraftSlotsByDiscipline = {
+      decimals: Array.isArray(saved.freeDraftSlotsByDiscipline?.decimals)
+        ? cloneSlots(saved.freeDraftSlotsByDiscipline.decimals)
+        : null,
+      binaries: Array.isArray(saved.freeDraftSlotsByDiscipline?.binaries)
+        ? cloneSlots(saved.freeDraftSlotsByDiscipline.binaries)
+        : null
+    };
     return merged;
   }
 
@@ -1160,8 +1219,12 @@
 
     const isOverwrite = runtime.presetOverwriteMode && list.length > 0;
     els.presetsOverwriteBanner.classList.toggle('hidden', !isOverwrite);
+    if (isOverwrite && els.presetsOverwriteText) {
+      const nextAuto = getNextAutoName('Configuración', list);
+      els.presetsOverwriteText.textContent = `Pulsa un ajuste para sobrescribir o Guardar de nuevo para crear «${nextAuto}»`;
+    }
     els.presetsList.classList.toggle('overwrite-mode', isOverwrite);
-    els.btnSavePreset.textContent = isOverwrite ? 'Cancelar' : 'Guardar';
+    els.btnSavePreset.textContent = 'Guardar';
     els.btnSavePreset.classList.toggle('overwrite-active', isOverwrite);
 
     els.presetsList.innerHTML = '';
@@ -1276,29 +1339,25 @@
 
   async function handleSavePresetClick() {
     const disc = config.discipline;
-    const rawName = els.inputPresetName.value.trim();
+    let rawName = els.inputPresetName.value.trim();
     const list = internalPresets[disc] || [];
 
-    // Si el campo está vacío, alternar modo sobrescribir sobre la lista existente
+    // Si el campo está vacío:
+    // - Sin ajustes guardados -> guarda directamente como "Configuración 1"
+    // - Con ajustes guardados y primer clic -> entra en modo sobrescribir
+    // - Con ajustes guardados y segundo clic en Guardar -> guarda nuevo como "Configuración X"
     if (!rawName) {
-      if (runtime.presetOverwriteMode) {
-        runtime.presetOverwriteMode = false;
+      if (list.length === 0) {
+        rawName = getNextAutoName('Configuración', list);
+      } else if (runtime.presetOverwriteMode) {
+        rawName = getNextAutoName('Configuración', list);
+      } else {
+        runtime.renamingPresetId = null;
+        runtime.presetOverwriteMode = true;
         showPresetsNote('');
         renderPresetsPopover();
         return;
       }
-
-      if (list.length === 0) {
-        showPresetsNote('Escribe un nombre para guardar tu primer ajuste.');
-        els.inputPresetName.focus();
-        return;
-      }
-
-      runtime.renamingPresetId = null;
-      runtime.presetOverwriteMode = true;
-      showPresetsNote('');
-      renderPresetsPopover();
-      return;
     }
 
     if (!Array.isArray(internalPresets[disc])) internalPresets[disc] = [];
@@ -1496,10 +1555,60 @@
   }
 
   function getActivePanel(disc = config.discipline) {
-    const list = getPanelsForDiscipline(disc);
-    if (list.length === 0) return null;
     const activeId = disc === 'decimals' ? config.activeDecimalPanelId : config.activeBinaryPanelId;
-    return list.find((p) => p.id === activeId) || list[0];
+    if (!activeId) return null;
+    return getPanelsForDiscipline(disc).find((p) => p.id === activeId) || null;
+  }
+
+  function getComparableSlotsKey(slots, count) {
+    if (!Array.isArray(slots) || count <= 0 || slots.length < count) return '';
+    return JSON.stringify(
+      slots.slice(0, count).map((s) => [roundCoord(Number(s.x) || 0), roundCoord(Number(s.y) || 0)])
+    );
+  }
+
+  function findMatchingPanelId(disc, slots, count, preferredId = null) {
+    const list = getPanelsForDiscipline(disc);
+    if (list.length === 0 || !Array.isArray(slots) || count <= 0) return null;
+    const targetKey = getComparableSlotsKey(slots, count);
+    if (!targetKey) return null;
+
+    if (preferredId) {
+      const pref = list.find((p) => p.id === preferredId);
+      if (pref && getComparableSlotsKey(pref.slots, count) === targetKey) {
+        return pref.id;
+      }
+    }
+
+    const match = list.find((p) => getComparableSlotsKey(p.slots, count) === targetKey);
+    return match ? match.id : null;
+  }
+
+  function syncActivePanelMatch(disc = config.discipline) {
+    const count = getSlotCountForCurrentConfig();
+    const idKey = disc === 'decimals' ? 'activeDecimalPanelId' : 'activeBinaryPanelId';
+    const working = config.freeDraftSlotsByDiscipline?.[disc];
+    if (!Array.isArray(working) || working.length === 0) {
+      const curPanel = getActivePanel(disc);
+      if (!curPanel) config[idKey] = null;
+      return config[idKey];
+    }
+    const matchedId = findMatchingPanelId(disc, working, count, config[idKey]);
+    config[idKey] = matchedId;
+    return matchedId;
+  }
+
+  function getWorkingFreeSlots(disc = config.discipline, neededCount = getSlotCountForCurrentConfig()) {
+    const draft = config.freeDraftSlotsByDiscipline?.[disc];
+    if (Array.isArray(draft) && draft.length > 0) {
+      const ensured = ensureSlotsLength(cloneSlots(draft), neededCount);
+      return ensured.slice(0, neededCount);
+    }
+    const activePanel = getActivePanel(disc);
+    if (activePanel && Array.isArray(activePanel.slots) && activePanel.slots.length > 0) {
+      return ensureSlotsLength(cloneSlots(activePanel.slots), neededCount).slice(0, neededCount);
+    }
+    return null;
   }
 
   function getSlotCountForCurrentConfig() {
@@ -1600,23 +1709,36 @@
   }
 
   function getEditorTargetSlots() {
+    const disc = config.discipline;
     const count = getSlotCountForCurrentConfig();
-    const activePanel = getActivePanel();
-    if (activePanel) {
-      activePanel.slots = ensureSlotsLength(activePanel.slots, count);
-      return activePanel.slots;
+    if (!config.freeDraftSlotsByDiscipline) {
+      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
     }
-    runtime.draftSlots = ensureSlotsLength(runtime.draftSlots, count);
-    return runtime.draftSlots;
+    let working = config.freeDraftSlotsByDiscipline[disc];
+    if (!Array.isArray(working) || working.length === 0) {
+      const activePanel = getActivePanel(disc);
+      if (activePanel && Array.isArray(activePanel.slots) && activePanel.slots.length > 0) {
+        working = cloneSlots(activePanel.slots);
+      } else {
+        working = buildCompactRowSlots(count);
+      }
+      config.freeDraftSlotsByDiscipline[disc] = working;
+    }
+    config.freeDraftSlotsByDiscipline[disc] = ensureSlotsLength(working, count);
+    return config.freeDraftSlotsByDiscipline[disc];
   }
 
   function setEditorTargetSlots(newSlots) {
-    const activePanel = getActivePanel();
-    if (activePanel) {
-      activePanel.slots = newSlots;
-      persistPanels();
-    } else {
-      runtime.draftSlots = newSlots;
+    const disc = config.discipline;
+    if (!config.freeDraftSlotsByDiscipline) {
+      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+    }
+    config.freeDraftSlotsByDiscipline[disc] = cloneSlots(newSlots);
+    syncActivePanelMatch(disc);
+    persistConfig();
+    updateEditorPanelHeaderUI();
+    if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden') && !runtime.renamingPanelId) {
+      renderPanelsPopover();
     }
   }
 
@@ -1734,7 +1856,7 @@
       } catch {}
     };
 
-    if (isFreeModeActive() && !getActivePanel()) {
+    if (isFreeModeActive() && !getWorkingFreeSlots()) {
       setPreviewHtml(
         '<span class="idle-preview-empty">Sin configuración personalizada de panel libre</span>'
       );
@@ -1752,8 +1874,8 @@
     const scaledSize = Math.max(7, Math.round(config.fontSize * (boxWidth / refW) * 10) / 10);
 
     if (isFreeModeActive()) {
-      const panel = getActivePanel();
-      const slots = ensurePanelSlots(panel, items.length);
+      const slots = getWorkingFreeSlots(config.discipline, items.length);
+      if (!slots) return;
       const htmlItems = items
         .map((text, idx) => {
           const pos = slots[idx];
@@ -2200,9 +2322,8 @@
     el.classList.remove('free-mode', 'bin-stacked-mode');
 
     if (isFreeModeActive()) {
-      const panel = getActivePanel();
-      if (!panel) return;
-      const slots = ensurePanelSlots(panel, items.length);
+      const slots = getWorkingFreeSlots(config.discipline, items.length);
+      if (!slots) return;
       el.classList.add('free-mode');
       el.innerHTML = items
         .map((text, idx) => {
@@ -2231,7 +2352,7 @@
 
   // --- MOTOR DE ENTRENAMIENTO ---
   function validateBeforeStart() {
-    if (isFreeModeActive() && !getActivePanel()) {
+    if (isFreeModeActive() && !getWorkingFreeSlots()) {
       showWarning(
         'No hay ninguna configuración personalizada de panel libre. Crea y guarda una en el editor antes de empezar.'
       );
@@ -2258,7 +2379,6 @@
 
   function startRound() {
     if (!validateBeforeStart()) return;
-    closeDesktopMenu();
     closeMobileDrawers();
     if (document.activeElement) document.activeElement.blur();
     clearTimers();
@@ -2319,9 +2439,10 @@
   function saveLastAttemptSnapshot() {
     const freeActive = isFreeModeActive();
     const panel = freeActive ? getActivePanel() : null;
-    const slotsSnapshot = panel
-      ? ensurePanelSlots(panel, runtime.currentItems.length).map((s) => ({ ...s }))
+    const workingSlots = freeActive
+      ? getWorkingFreeSlots(config.discipline, runtime.currentItems.length)
       : null;
+    const slotsSnapshot = workingSlots ? workingSlots.map((s) => ({ ...s })) : null;
 
     runtime.lastAttempt = {
       discipline: config.discipline,
@@ -2902,12 +3023,424 @@
     ]);
   }
 
-  // --- EDITOR DE PANEL LIBRE ---
+  // --- EDITOR DE PANEL LIBRE Y PANELES GUARDADOS ---
+  function showPanelsNote(msg) {
+    if (!els.panelsFolderNote) return;
+    if (!msg) {
+      els.panelsFolderNote.classList.add('hidden');
+      els.panelsFolderNote.textContent = '';
+      return;
+    }
+    els.panelsFolderNote.textContent = msg;
+    els.panelsFolderNote.classList.remove('hidden');
+  }
+
+  function exitPanelOverwriteMode() {
+    if (!runtime.panelOverwriteMode) return;
+    runtime.panelOverwriteMode = false;
+    updateEditorPanelHeaderUI();
+    renderPanelsPopover();
+  }
+
+  function closePanelsPopover() {
+    if (!els.panelsPopover) return;
+    els.panelsPopover.classList.add('hidden');
+    if (els.btnTogglePanelsPopover) els.btnTogglePanelsPopover.classList.remove('active');
+    runtime.panelOverwriteMode = false;
+    runtime.renamingPanelId = null;
+    hideEditorContextMenu();
+    showPanelsNote('');
+    updateEditorPanelHeaderUI();
+  }
+
+  function openPanelsPopover({ focusInput = !isMobileViewport(), overwriteMode = false } = {}) {
+    if (!els.panelsPopover) return;
+    closeHotkeysPopover();
+    closeDecGroupsPopover();
+    closePresetsPopover();
+    hideEditorContextMenu();
+    els.inputNewPanelName.value = '';
+    runtime.panelOverwriteMode = Boolean(overwriteMode);
+    runtime.renamingPanelId = null;
+    els.panelsPopover.classList.remove('hidden');
+    if (els.btnTogglePanelsPopover) els.btnTogglePanelsPopover.classList.add('active');
+    showPanelsNote('');
+    renderPanelsPopover();
+    updateEditorPanelHeaderUI();
+    if (focusInput && !overwriteMode) {
+      requestAnimationFrame(() => els.inputNewPanelName.focus());
+    }
+  }
+
+  function exportSinglePanelFile(panel) {
+    const payload = {
+      type: 'speed-memory-panel',
+      name: panel.name,
+      discipline: panel.discipline || config.discipline,
+      savedAt: new Date().toISOString(),
+      slots: cloneSlots(panel.slots)
+    };
+    const safeName = sanitizeFilename(panel.name) || 'panel';
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function loadSavedPanel(panel, shouldClose = true) {
+    if (!panel || !Array.isArray(panel.slots)) return;
+    const disc = config.discipline;
+    if (!config.freeDraftSlotsByDiscipline) {
+      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+    }
+    config.freeDraftSlotsByDiscipline[disc] = cloneSlots(panel.slots);
+    config[getActivePanelIdKey()] = panel.id;
+    runtime.selectedSlots.clear();
+    clearEditorHistory();
+    showWarning('');
+    persistConfig();
+    if (shouldClose) {
+      closePanelsPopover();
+    } else {
+      renderPanelsPopover();
+    }
+    renderEditor();
+  }
+
+  async function overwriteExistingPanel(panelId) {
+    const idx = panels.findIndex((p) => p.id === panelId && p.discipline === config.discipline);
+    if (idx < 0) return;
+
+    const count = getSlotCountForCurrentConfig();
+    const currentSlots = getEditorTargetSlots().slice(0, count);
+    panels[idx] = {
+      ...panels[idx],
+      slots: cloneSlots(currentSlots)
+    };
+
+    config[getActivePanelIdKey()] = panelId;
+    runtime.panelOverwriteMode = false;
+    await persistPanels();
+    await persistConfig();
+    showPanelsNote('');
+    updateEditorPanelHeaderUI();
+    renderPanelsPopover();
+  }
+
+  async function commitPanelRename(panelId, rawNewName) {
+    const trimmed = rawNewName.trim();
+    runtime.renamingPanelId = null;
+
+    if (trimmed) {
+      const item = panels.find((p) => p.id === panelId && p.discipline === config.discipline);
+      if (item) {
+        item.name = trimmed.slice(0, 40);
+        await persistPanels();
+      }
+    }
+
+    updateEditorPanelHeaderUI();
+    renderPanelsPopover();
+  }
+
+  async function deletePanelById(panelId) {
+    const disc = config.discipline;
+    panels = panels.filter((p) => p.id !== panelId);
+    if (getPanelsForDiscipline(disc).length === 0) {
+      runtime.panelOverwriteMode = false;
+    }
+    syncActivePanelMatch(disc);
+    await persistPanels();
+    await persistConfig();
+    updateEditorPanelHeaderUI();
+    renderPanelsPopover();
+  }
+
+  function openPanelContextMenu(e, item, anchorPos = null) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const posX = anchorPos ? anchorPos.x : e.clientX;
+    const posY = anchorPos ? anchorPos.y : e.clientY;
+
+    showEditorContextMenu(posX, posY, [
+      {
+        label: 'Renombrar',
+        action: () => {
+          runtime.panelOverwriteMode = false;
+          runtime.renamingPanelId = item.id;
+          renderPanelsPopover();
+        }
+      },
+      {
+        label: 'Sobrescribir con actual',
+        action: () => {
+          overwriteExistingPanel(item.id);
+        }
+      },
+      { separator: true },
+      {
+        label: 'Exportar .json',
+        action: () => {
+          exportSinglePanelFile(item);
+        }
+      },
+      {
+        label: 'Eliminar',
+        action: () => {
+          deletePanelById(item.id);
+        }
+      }
+    ]);
+  }
+
+  function clearEditorSlotSelection() {
+    if (runtime.selectedSlots.size > 0) {
+      runtime.selectedSlots.clear();
+      updateSelectionVisuals();
+    }
+  }
+
+  function updateEditorPanelHeaderUI() {
+    const disc = config.discipline;
+    const list = getPanelsForDiscipline(disc);
+    const activeId = syncActivePanelMatch(disc);
+    const activePanel = activeId ? list.find((p) => p.id === activeId) : null;
+
+    if (els.btnTogglePanelsPopover) {
+      els.btnTogglePanelsPopover.classList.toggle('has-saved-match', Boolean(activePanel));
+    }
+    if (els.editorActivePanelLabel) {
+      els.editorActivePanelLabel.textContent = activePanel ? activePanel.name : 'Sin guardar';
+    }
+    if (els.editorPanelsCount) {
+      els.editorPanelsCount.textContent = `(${list.length})`;
+    }
+    if (els.btnSavePanelAs) {
+      const nextAuto = getNextAutoName('Panel', list);
+      els.btnSavePanelAs.title = `Guardar copia rápida como «${nextAuto}»`;
+    }
+  }
+
+  function renderPanelsPopover() {
+    if (!els.panelsPopover) return;
+    const disc = config.discipline;
+    const discLabel = DISCIPLINE_LABELS[disc] || disc;
+    const list = getPanelsForDiscipline(disc);
+    const activePanelId = syncActivePanelMatch(disc);
+
+    const rawQuery = els.inputNewPanelName.value;
+    const normQuery = normalizeSearchText(rawQuery);
+    const tokens = normQuery ? normQuery.split(/\s+/).filter(Boolean) : [];
+    const filteredList =
+      tokens.length === 0
+        ? list
+        : list.filter((item) => {
+            const normName = normalizeSearchText(item.name);
+            return tokens.every((tk) => normName.includes(tk));
+          });
+
+    els.panelsPopTitle.textContent = `Paneles · ${discLabel}`;
+    els.panelsPopSubtitle.textContent =
+      tokens.length > 0 ? `(${filteredList.length} / ${list.length})` : `(${list.length})`;
+
+    const isOverwrite = runtime.panelOverwriteMode && list.length > 0;
+    els.panelsOverwriteBanner.classList.toggle('hidden', !isOverwrite);
+    if (isOverwrite && els.panelsOverwriteText) {
+      const nextAuto = getNextAutoName('Panel', list);
+      els.panelsOverwriteText.textContent = `Pulsa un panel para sobrescribir o Guardar de nuevo para crear «${nextAuto}»`;
+    }
+    els.panelsList.classList.toggle('overwrite-mode', isOverwrite);
+    if (els.btnSavePanelPop) {
+      els.btnSavePanelPop.textContent = 'Guardar';
+      els.btnSavePanelPop.classList.toggle('overwrite-active', isOverwrite);
+    }
+
+    els.panelsList.innerHTML = '';
+
+    if (list.length === 0) {
+      els.panelsList.innerHTML =
+        '<div class="presets-empty-msg">No hay paneles guardados todavía para esta disciplina.</div>';
+      return;
+    }
+
+    if (filteredList.length === 0) {
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'presets-empty-msg';
+      emptyEl.textContent = `Sin coincidencias para "${rawQuery.trim()}". Pulsa Guardar para crearlo.`;
+      els.panelsList.appendChild(emptyEl);
+      return;
+    }
+
+    filteredList.forEach((item) => {
+      const isActive = item.id === activePanelId;
+      const isRenaming = runtime.renamingPanelId === item.id;
+
+      const row = document.createElement('div');
+      row.className = `preset-list-item${isActive ? ' active' : ''}`;
+
+      if (isRenaming) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'text-input preset-rename-input';
+        input.value = item.name;
+        input.maxLength = 40;
+
+        let finished = false;
+        const finishRename = (save) => {
+          if (finished) return;
+          finished = true;
+          if (save) {
+            commitPanelRename(item.id, input.value);
+          } else {
+            runtime.renamingPanelId = null;
+            renderPanelsPopover();
+          }
+        };
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            finishRename(true);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            finishRename(false);
+          }
+        });
+        input.addEventListener('blur', () => finishRename(true));
+
+        row.appendChild(input);
+        els.panelsList.appendChild(row);
+        requestAnimationFrame(() => {
+          input.focus();
+          input.select();
+        });
+        return;
+      }
+
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.className = 'preset-load-btn';
+      loadBtn.title = isOverwrite
+        ? `Sobrescribir "${item.name}" con el panel actual`
+        : `${item.name} · Clic derecho para editar`;
+      loadBtn.innerHTML =
+        '<span class="preset-active-dot"></span><span class="preset-item-name"></span>';
+      loadBtn.querySelector('.preset-item-name').textContent = item.name;
+
+      loadBtn.addEventListener('click', () => {
+        if (runtime.panelOverwriteMode) {
+          overwriteExistingPanel(item.id);
+        } else {
+          loadSavedPanel(item, true);
+        }
+      });
+
+      loadBtn.addEventListener('contextmenu', (e) => openPanelContextMenu(e, item));
+
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'preset-more-btn';
+      moreBtn.title = 'Opciones del panel';
+      moreBtn.setAttribute('aria-label', `Opciones para ${item.name}`);
+      moreBtn.textContent = '⋮';
+      moreBtn.addEventListener('click', (e) => {
+        const rect = moreBtn.getBoundingClientRect();
+        openPanelContextMenu(e, item, { x: rect.right, y: rect.bottom + 4 });
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'preset-del-btn';
+      delBtn.title = 'Eliminar panel';
+      delBtn.textContent = '✕';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deletePanelById(item.id);
+      });
+
+      row.append(loadBtn, moreBtn, delBtn);
+      els.panelsList.appendChild(row);
+    });
+  }
+
+  async function saveCurrentPanelWithName(rawName) {
+    const disc = config.discipline;
+    const count = getSlotCountForCurrentConfig();
+    const currentSlots = getEditorTargetSlots().slice(0, count);
+    const list = getPanelsForDiscipline(disc);
+
+    const existing = list.find((p) => p.name.toLowerCase() === rawName.toLowerCase());
+    let savedId;
+    if (existing) {
+      savedId = existing.id;
+      existing.slots = cloneSlots(currentSlots);
+    } else {
+      savedId = `panel_${Date.now()}`;
+      panels.push({
+        id: savedId,
+        name: rawName.slice(0, 40),
+        discipline: disc,
+        slots: cloneSlots(currentSlots)
+      });
+    }
+
+    config[getActivePanelIdKey()] = savedId;
+    if (!config.freeDraftSlotsByDiscipline) {
+      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+    }
+    config.freeDraftSlotsByDiscipline[disc] = cloneSlots(currentSlots);
+    runtime.panelOverwriteMode = false;
+    els.inputNewPanelName.value = '';
+    showWarning('');
+    showPanelsNote('');
+    await persistPanels();
+    await persistConfig();
+    updateEditorPanelHeaderUI();
+    if (!els.panelsPopover.classList.contains('hidden')) {
+      renderPanelsPopover();
+    }
+  }
+
+  async function handleSavePanelClick() {
+    const disc = config.discipline;
+    const list = getPanelsForDiscipline(disc);
+    const rawName = els.inputNewPanelName.value.trim();
+
+    if (!rawName) {
+      // Sin paneles guardados -> guardar directamente como "Panel 1"
+      if (list.length === 0) {
+        await saveCurrentPanelWithName(getNextAutoName('Panel', list));
+        return;
+      }
+      // Segundo clic en Guardar estando en modo sobrescribir -> crear "Panel X"
+      if (runtime.panelOverwriteMode) {
+        await saveCurrentPanelWithName(getNextAutoName('Panel', list));
+        return;
+      }
+      // Primer clic con paneles existentes -> activar modo sobrescribir
+      runtime.renamingPanelId = null;
+      runtime.panelOverwriteMode = true;
+      showPanelsNote('');
+      updateEditorPanelHeaderUI();
+      renderPanelsPopover();
+      return;
+    }
+
+    await saveCurrentPanelWithName(rawName);
+  }
+
   function openEditor() {
     closeMobileDrawers();
     abortTrainingToIdle();
     clearTimers();
     hideEditorContextMenu();
+    closePanelsPopover();
     runtime.phase = 'EDITOR';
     runtime.zenPinned = false;
     runtime.selectedSlots.clear();
@@ -2945,31 +3478,9 @@
   }
 
   function renderEditor() {
-    const list = getPanelsForDiscipline();
-    const activePanel = getActivePanel();
-
-    els.editorPanelSelect.innerHTML = '';
-
-    if (list.length === 0) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = '— Sin panel guardado (borrador) —';
-      opt.selected = true;
-      els.editorPanelSelect.appendChild(opt);
-      els.editorPanelSelect.disabled = true;
-      els.btnDeletePanel.disabled = true;
-      els.btnSavePanelAs.textContent = 'Guardar panel';
-    } else {
-      els.editorPanelSelect.disabled = false;
-      list.forEach((p) => {
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = p.name;
-        if (activePanel && p.id === activePanel.id) opt.selected = true;
-        els.editorPanelSelect.appendChild(opt);
-      });
-      els.btnDeletePanel.disabled = false;
-      els.btnSavePanelAs.textContent = 'Guardar como nuevo';
+    updateEditorPanelHeaderUI();
+    if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden') && !runtime.renamingPanelId) {
+      renderPanelsPopover();
     }
 
     els.chkSnapGrid.checked = config.snapToGrid;
@@ -3271,8 +3782,11 @@
 
       if (moved) {
         pushEditorUndoSnapshot(snapBeforeDrag);
-        if (getActivePanel()) {
-          persistPanels();
+        syncActivePanelMatch(config.discipline);
+        persistConfig();
+        updateEditorPanelHeaderUI();
+        if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden') && !runtime.renamingPanelId) {
+          renderPanelsPopover();
         }
       }
     };
@@ -3407,36 +3921,13 @@
       p.y = roundCoord(p.y + clampedDy);
     });
 
-    if (getActivePanel()) {
-      persistPanels();
+    syncActivePanelMatch(config.discipline);
+    persistConfig();
+    updateEditorPanelHeaderUI();
+    if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden') && !runtime.renamingPanelId) {
+      renderPanelsPopover();
     }
     renderEditorCanvas();
-  }
-
-  function saveCurrentAsNewPanel() {
-    const rawName = els.inputNewPanelName.value.trim();
-    if (!rawName) {
-      els.inputNewPanelName.focus();
-      return;
-    }
-    const count = getSlotCountForCurrentConfig();
-    const currentSlots = getEditorTargetSlots().slice(0, count);
-    const newPanel = {
-      id: `panel_${Date.now()}`,
-      name: rawName,
-      discipline: config.discipline,
-      slots: cloneSlots(currentSlots)
-    };
-
-    panels.push(newPanel);
-    config[getActivePanelIdKey()] = newPanel.id;
-    runtime.draftSlots = null;
-    els.inputNewPanelName.value = '';
-    showWarning('');
-    clearEditorHistory();
-    persistPanels();
-    persistConfig();
-    renderEditor();
   }
 
   window.addEventListener('resize', () => {
@@ -3460,6 +3951,7 @@
   function goToIdle() {
     clearTimers();
     hideEditorContextMenu();
+    closePanelsPopover();
     els.sequenceDisplay.innerHTML = '';
     els.sequenceDisplay.classList.remove('free-mode', 'bin-stacked-mode');
     runtime.phase = 'IDLE';
@@ -3503,38 +3995,38 @@
     }
   });
 
-  function closeDesktopMenu() {
-    if (els.desktopMenuPopover) els.desktopMenuPopover.classList.add('hidden');
-    if (els.btnDesktopMenu) els.btnDesktopMenu.setAttribute('aria-expanded', 'false');
-  }
-
-  if (els.desktopMenuPopover) {
-    els.desktopMenuPopover.addEventListener('click', (e) => {
+  if (els.panelsPopover) {
+    els.panelsPopover.addEventListener('click', (e) => {
       e.stopPropagation();
-    });
-  }
-
-  if (els.btnDesktopMenu) {
-    els.btnDesktopMenu.addEventListener('click', (e) => {
-      e.stopPropagation();
-      closeHotkeysPopover();
-      closeDecGroupsPopover();
-      closePresetsPopover();
-      hideEditorContextMenu();
-      const willOpen = els.desktopMenuPopover.classList.contains('hidden');
-      if (willOpen) {
-        els.desktopMenuPopover.classList.remove('hidden');
-        els.btnDesktopMenu.setAttribute('aria-expanded', 'true');
-      } else {
-        closeDesktopMenu();
+      if (!els.editorContextMenu.classList.contains('hidden')) {
+        hideEditorContextMenu();
       }
     });
   }
 
+  // Cerrar el desplegable de paneles inmediatamente al pulsar fuera (evita arrastrar fichas mientras está abierto)
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!els.panelsPopover || els.panelsPopover.classList.contains('hidden')) return;
+      const target = e.target;
+      if (
+        els.panelsPopover.contains(target) ||
+        (els.btnTogglePanelsPopover && els.btnTogglePanelsPopover.contains(target)) ||
+        (els.editorContextMenu && els.editorContextMenu.contains(target))
+      ) {
+        return;
+      }
+      closePanelsPopover();
+      if (els.layoutViewport && els.layoutViewport.contains(target)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true
+  );
+
   document.addEventListener('click', () => {
-    if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) {
-      closeDesktopMenu();
-    }
     if (!els.hotkeysConfigBody.classList.contains('hidden')) {
       closeHotkeysPopover();
     }
@@ -3543,6 +4035,9 @@
     }
     if (!els.presetsPopover.classList.contains('hidden')) {
       closePresetsPopover();
+    }
+    if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden')) {
+      closePanelsPopover();
     }
     if (!els.editorContextMenu.classList.contains('hidden')) {
       hideEditorContextMenu();
@@ -3789,7 +4284,6 @@
   els.btnToggleZen.addEventListener('click', toggleZenPinned);
 
   function openCasilleroFromAnyPhase() {
-    closeDesktopMenu();
     closeMobileDrawers();
     if (runtime.phase === 'EDITOR') {
       flashEditorExitHint();
@@ -3803,19 +4297,7 @@
 
   els.btnOpenCasillero.addEventListener('click', openCasilleroFromAnyPhase);
 
-  function openAccountFromAnyPhase() {
-    closeDesktopMenu();
-    closeMobileDrawers();
-    if (isTrainingPhase()) {
-      abortTrainingToIdle();
-    }
-    if (window.CloudSync && typeof window.CloudSync.openModal === 'function') {
-      window.CloudSync.openModal();
-    }
-  }
-
   function openStatsFromAnyPhase() {
-    closeDesktopMenu();
     closeMobileDrawers();
     if (isTrainingPhase()) {
       abortTrainingToIdle();
@@ -3823,10 +4305,6 @@
     if (window.StatsManager && typeof window.StatsManager.open === 'function') {
       window.StatsManager.open(config.discipline);
     }
-  }
-
-  if (els.btnOpenAccount) {
-    els.btnOpenAccount.addEventListener('click', openAccountFromAnyPhase);
   }
 
   if (els.btnOpenStats) {
@@ -3893,12 +4371,6 @@
   if (els.btnMobileStats) {
     els.btnMobileStats.addEventListener('click', () => {
       openStatsFromAnyPhase();
-    });
-  }
-
-  if (els.btnMobileAccount) {
-    els.btnMobileAccount.addEventListener('click', () => {
-      openAccountFromAnyPhase();
     });
   }
 
@@ -4130,9 +4602,7 @@
   function changeDecimalLength(delta) {
     abortTrainingToIdle();
     config.decimalLength = Math.min(200, Math.max(1, config.decimalLength + delta));
-    if (!getActivePanel('decimals')) {
-      runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
-    }
+    syncActivePanelMatch('decimals');
     persistConfig();
     syncUI();
   }
@@ -4149,9 +4619,7 @@
     abortTrainingToIdle();
     const val = parseInt(els.inputDecLength.value, 10);
     config.decimalLength = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 8;
-    if (!getActivePanel('decimals')) {
-      runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
-    }
+    syncActivePanelMatch('decimals');
     persistConfig();
     syncUI();
   });
@@ -4187,16 +4655,9 @@
 
       const newCount = getSlotCountForCurrentConfig();
       const freshSlots = buildCompactRowSlots(newCount, newBlockSize);
-      const activePanel = getActivePanel('decimals');
-      if (activePanel) {
-        activePanel.slots = freshSlots;
-        persistPanels();
-      } else {
-        runtime.draftSlots = freshSlots;
-      }
+      setEditorTargetSlots(freshSlots);
 
       runtime.selectedSlots.clear();
-      persistConfig();
       syncUI();
     });
   });
@@ -4302,16 +4763,12 @@
     config.fontSize = clamped;
     els.inputFontSize.value = config.fontSize;
     els.fontSizeVal.textContent = `${config.fontSize} px`;
-    if (!getActivePanel()) {
-      runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
-    }
     persistConfig();
     if (!els.presetsPopover.classList.contains('hidden') && !runtime.renamingPresetId) {
       renderPresetsPopover();
     }
     if (runtime.phase === 'EDITOR') {
-      if (!getActivePanel()) renderEditorCanvas();
-      else updateEditorSlotFontSizes();
+      updateEditorSlotFontSizes();
     } else if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
       renderIdlePreview();
     }
@@ -4341,9 +4798,6 @@
   els.btnFontSizeDefault.addEventListener('click', () => {
     abortTrainingToIdle();
     config.fontSize = DEFAULT_FONT_SIZE;
-    if (!getActivePanel()) {
-      runtime.draftSlots = buildCompactRowSlots(getSlotCountForCurrentConfig());
-    }
     persistConfig();
     syncUI();
   });
@@ -4471,35 +4925,156 @@
   els.btnOpenBinEditor.addEventListener('click', toggleEditor);
   els.btnCloseEditor.addEventListener('click', goToIdle);
 
-  els.editorPanelSelect.addEventListener('change', () => {
-    config[getActivePanelIdKey()] = els.editorPanelSelect.value || null;
-    runtime.selectedSlots.clear();
-    clearEditorHistory();
-    persistConfig();
-    renderEditor();
+  if (els.btnTogglePanelsPopover) {
+    els.btnTogglePanelsPopover.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearEditorSlotSelection();
+      const willOpen = els.panelsPopover.classList.contains('hidden');
+      if (willOpen) {
+        openPanelsPopover({ focusInput: !isMobileViewport(), overwriteMode: false });
+      } else {
+        closePanelsPopover();
+      }
+    });
+  }
+
+  if (els.btnClosePanelsPopover) {
+    els.btnClosePanelsPopover.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closePanelsPopover();
+    });
+  }
+
+  if (els.btnCancelPanelOverwrite) {
+    els.btnCancelPanelOverwrite.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exitPanelOverwriteMode();
+    });
+  }
+
+  if (els.btnSavePanelAs) {
+    els.btnSavePanelAs.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearEditorSlotSelection();
+      closePanelsPopover();
+      const list = getPanelsForDiscipline(config.discipline);
+      saveCurrentPanelWithName(getNextAutoName('Panel', list));
+    });
+  }
+
+  if (els.btnSavePanelPop) {
+    els.btnSavePanelPop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearEditorSlotSelection();
+      handleSavePanelClick();
+    });
+  }
+
+  els.inputNewPanelName.addEventListener('input', () => {
+    if (runtime.panelOverwriteMode && els.inputNewPanelName.value.trim().length > 0) {
+      runtime.panelOverwriteMode = false;
+      updateEditorPanelHeaderUI();
+    }
+    showPanelsNote('');
+    renderPanelsPopover();
   });
 
-  els.btnSavePanelAs.addEventListener('click', saveCurrentAsNewPanel);
   els.inputNewPanelName.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      saveCurrentAsNewPanel();
+      handleSavePanelClick();
     }
   });
 
-  els.btnDeletePanel.addEventListener('click', () => {
-    const active = getActivePanel();
-    if (!active) return;
-    panels = panels.filter((p) => p.id !== active.id);
-    const fallback = getPanelsForDiscipline()[0] || null;
-    config[getActivePanelIdKey()] = fallback ? fallback.id : null;
-    if (!fallback) runtime.draftSlots = null;
-    runtime.selectedSlots.clear();
-    clearEditorHistory();
-    persistPanels();
-    persistConfig();
-    renderEditor();
-  });
+  if (els.btnImportSinglePanel && els.inputImportSinglePanel) {
+    els.btnImportSinglePanel.addEventListener('click', () => {
+      els.inputImportSinglePanel.click();
+    });
+
+    els.inputImportSinglePanel.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 2 * 1024 * 1024) {
+          throw new Error('Archivo demasiado grande.');
+        }
+        const parsed = JSON.parse(await file.text());
+        if (!isPlainJsonObj(parsed) || hasUnsafeJsonKeys(parsed)) {
+          throw new Error('Archivo no válido.');
+        }
+
+        const rawSlots = Array.isArray(parsed.slots)
+          ? parsed.slots
+          : Array.isArray(parsed.panel?.slots)
+            ? parsed.panel.slots
+            : null;
+
+        if (!rawSlots || rawSlots.length === 0 || rawSlots.length > 200) {
+          throw new Error('El archivo no contiene coordenadas de panel válidas.');
+        }
+
+        const cleanSlots = [];
+        for (let i = 0; i < rawSlots.length; i++) {
+          const s = rawSlots[i];
+          if (!isPlainJsonObj(s)) throw new Error('Coordenada no válida.');
+          const x = Number(s.x);
+          const y = Number(s.y);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            throw new Error('Coordenada no válida.');
+          }
+          cleanSlots.push({
+            x: roundCoord(Math.max(0, Math.min(100, x))),
+            y: roundCoord(Math.max(0, Math.min(100, y)))
+          });
+        }
+
+        const disc = config.discipline;
+        const fallbackName = file.name.replace(/\.json$/i, '').slice(0, 40) || getNextAutoName('Panel', getPanelsForDiscipline(disc));
+        const rawName =
+          typeof parsed.name === 'string' && parsed.name.trim()
+            ? parsed.name.trim().slice(0, 40)
+            : typeof parsed.panel?.name === 'string' && parsed.panel.name.trim()
+              ? parsed.panel.name.trim().slice(0, 40)
+              : fallbackName;
+
+        const existing = getPanelsForDiscipline(disc).find(
+          (p) => p.name.toLowerCase() === rawName.toLowerCase()
+        );
+        let savedId;
+        if (existing) {
+          savedId = existing.id;
+          existing.slots = cloneSlots(cleanSlots);
+        } else {
+          savedId = `panel_${Date.now()}`;
+          panels.push({
+            id: savedId,
+            name: rawName,
+            discipline: disc,
+            slots: cloneSlots(cleanSlots)
+          });
+        }
+
+        if (!config.freeDraftSlotsByDiscipline) {
+          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+        }
+        config.freeDraftSlotsByDiscipline[disc] = cloneSlots(cleanSlots);
+        config[getActivePanelIdKey()] = savedId;
+        runtime.panelOverwriteMode = false;
+        runtime.selectedSlots.clear();
+        clearEditorHistory();
+
+        await persistPanels();
+        await persistConfig();
+        showPanelsNote('');
+        renderEditor();
+        renderPanelsPopover();
+      } catch (err) {
+        showPanelsNote(err?.message || 'Archivo .json de panel no válido.');
+      } finally {
+        els.inputImportSinglePanel.value = '';
+      }
+    });
+  }
 
   els.chkSnapGrid.addEventListener('change', () => {
     config.snapToGrid = els.chkSnapGrid.checked;
@@ -4533,8 +5108,8 @@
     return false;
   }
 
-  // Instantánea completa y validación defensiva (compartida entre importación JSON y sincronización nube)
-  async function buildFullSyncPayload() {
+  // Instantánea completa y validación defensiva para copias de seguridad (.json)
+  async function buildFullBackupPayload() {
     saveCurrentIntoActiveTimeSlot(config.discipline);
     const casilleroData =
       typeof window.CasilleroManager.getData === 'function'
@@ -4555,52 +5130,20 @@
     };
   }
 
-  function hasMeaningfulLocalData() {
-    if (panels.length > 0) return true;
-    if ((internalPresets.decimals?.length || 0) > 0 || (internalPresets.binaries?.length || 0) > 0) {
-      return true;
-    }
-    if ((window.StatsManager?.getData?.()?.length || 0) > 0) {
-      return true;
-    }
-
-    const cas = typeof window.CasilleroManager?.getData === 'function'
-      ? window.CasilleroManager.getData()
-      : null;
-    if (cas && cas.decimals) {
-      if (Object.keys(cas.decimals.words || {}).length > 0) return true;
-      if (Object.keys(cas.decimals.advancedOverrides || {}).length > 0) return true;
-      if (Object.values(cas.decimals.simpleLetters || {}).some((v) => typeof v === 'string' && v.trim())) {
-        return true;
-      }
-    }
-
-    if (
-      config.mode !== DEFAULT_CONFIG.mode ||
-      config.duration !== DEFAULT_CONFIG.duration ||
-      config.countdown !== DEFAULT_CONFIG.countdown ||
-      config.fontSize !== DEFAULT_CONFIG.fontSize ||
-      config.theme !== DEFAULT_CONFIG.theme ||
-      config.decimalLength !== DEFAULT_CONFIG.decimalLength ||
-      config.decimalGrouping !== DEFAULT_CONFIG.decimalGrouping ||
-      config.decimalFreeBlockSize !== DEFAULT_CONFIG.decimalFreeBlockSize ||
-      config.showPreview !== DEFAULT_CONFIG.showPreview ||
-      config.startTrigger !== DEFAULT_CONFIG.startTrigger ||
-      config.allowedDecimals.length !== DEFAULT_CONFIG.allowedDecimals.length ||
-      config.allowedDecimalGroupsBySize[1] !== null ||
-      config.allowedDecimalGroupsBySize[2] !== null ||
-      config.allowedDecimalGroupsBySize[3] !== null ||
-      config.timeProfiles?.decimals?.['4'] !== null ||
-      config.timeProfiles?.decimals?.custom !== null ||
-      JSON.stringify(config.hotkeys) !== JSON.stringify(DEFAULT_HOTKEYS)
-    ) {
-      return true;
-    }
-
-    return false;
+  function mergeStatsArrays(existing, incoming) {
+    const byId = new Map();
+    (Array.isArray(existing) ? existing : []).forEach((s) => {
+      if (s && s.id) byId.set(s.id, s);
+    });
+    (Array.isArray(incoming) ? incoming : []).forEach((s) => {
+      if (s && s.id && !byId.has(s.id)) byId.set(s.id, s);
+    });
+    return Array.from(byId.values())
+      .sort((a, b) => a.ts - b.ts)
+      .slice(-1500);
   }
 
-  async function validateAndApplyPayload(parsed, { silentDb = false } = {}) {
+  async function validateAndApplyPayload(parsed) {
     if (!isPlainJsonObj(parsed) || hasUnsafeJsonKeys(parsed)) {
       throw new Error('Datos incompatibles o con estructura no válida.');
     }
@@ -4628,16 +5171,19 @@
       }
     }
 
-    // Validar estrictamente las estadísticas si vienen incluidas
-    let validatedStats = null;
+    // Validar estrictamente las estadísticas si vienen incluidas (se combinan sin borrar las locales)
+    let mergedStats = null;
     if (parsed.stats !== undefined && parsed.stats !== null) {
       if (typeof window.StatsManager?.validateStatsPayload === 'function') {
-        validatedStats = window.StatsManager.validateStatsPayload(parsed.stats);
+        const validatedStats = window.StatsManager.validateStatsPayload(parsed.stats);
         if (!validatedStats) {
           throw new Error(
             'Las estadísticas de esta copia no tienen un formato válido. Operación cancelada.'
           );
         }
+        const currentStats =
+          typeof window.StatsManager.getData === 'function' ? window.StatsManager.getData() : [];
+        mergedStats = mergeStatsArrays(currentStats, validatedStats);
       }
     }
 
@@ -4655,15 +5201,14 @@
     runtime.renamingPresetId = null;
 
     writeBootCache();
-    const dbOpts = { silent: Boolean(silentDb) };
-    await window.SpeedMemoryDB.set('config', config, dbOpts);
-    await window.SpeedMemoryDB.set('panels', panels, dbOpts);
-    await window.SpeedMemoryDB.set('configPresets', internalPresets, dbOpts);
+    await window.SpeedMemoryDB.set('config', config);
+    await window.SpeedMemoryDB.set('panels', panels);
+    await window.SpeedMemoryDB.set('configPresets', internalPresets);
     if (validatedCasillero) {
-      await window.SpeedMemoryDB.set('casillero', validatedCasillero, dbOpts);
+      await window.SpeedMemoryDB.set('casillero', validatedCasillero);
     }
-    if (validatedStats) {
-      await window.SpeedMemoryDB.set('stats', validatedStats, dbOpts);
+    if (mergedStats) {
+      await window.SpeedMemoryDB.set('stats', mergedStats);
     }
 
     await window.CasilleroManager.reload();
@@ -4717,13 +5262,12 @@
 
   // Exportar / Importar copia completa (config + perfiles de tiempo + miniperfiles + paneles + casillero + estadísticas)
   els.btnExportDb.addEventListener('click', async () => {
-    closeDesktopMenu();
     saveCurrentIntoActiveTimeSlot(config.discipline);
     await persistConfig();
     await persistPanels();
     await persistInternalPresets();
 
-    const payload = await buildFullSyncPayload();
+    const payload = await buildFullBackupPayload();
     const fullBackup = {
       type: 'speed-memory-backup',
       schemaVersion: payload.schemaVersion,
@@ -4745,10 +5289,7 @@
     URL.revokeObjectURL(url);
   });
 
-  els.btnImportDb.addEventListener('click', () => {
-    closeDesktopMenu();
-    els.inputImportDb.click();
-  });
+  els.btnImportDb.addEventListener('click', () => els.inputImportDb.click());
   els.inputImportDb.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -4760,7 +5301,7 @@
       const text = await file.text();
       const parsed = JSON.parse(text);
 
-      await validateAndApplyPayload(parsed, { silentDb: false });
+      await validateAndApplyPayload(parsed);
       showWarning('');
     } catch (err) {
       showWarning(
@@ -4845,16 +5386,7 @@
       return;
     }
 
-    // 2. Modal de Cuenta abierto
-    if (window.CloudSync && typeof window.CloudSync.isModalOpen === 'function' && window.CloudSync.isModalOpen()) {
-      if (normKey === hk.cancel || e.key === 'Escape') {
-        e.preventDefault();
-        window.CloudSync.closeModal();
-      }
-      return;
-    }
-
-    // 2a. Modal de Estadísticas abierto
+    // 2. Modal de Estadísticas abierto
     if (window.StatsManager && typeof window.StatsManager.isOpen === 'function' && window.StatsManager.isOpen()) {
       if (normKey === hk.cancel || e.key === 'Escape') {
         e.preventDefault();
@@ -4888,11 +5420,6 @@
     // 3. Cancelar / Volver
     if (normKey === hk.cancel) {
       if (e.repeat) return;
-      if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) {
-        e.preventDefault();
-        closeDesktopMenu();
-        return;
-      }
       if (!els.editorContextMenu.classList.contains('hidden')) {
         e.preventDefault();
         hideEditorContextMenu();
@@ -4914,6 +5441,15 @@
           exitPresetOverwriteMode();
         } else {
           closePresetsPopover();
+        }
+        return;
+      }
+      if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        if (runtime.panelOverwriteMode) {
+          exitPanelOverwriteMode();
+        } else {
+          closePanelsPopover();
         }
         return;
       }
@@ -5103,8 +5639,7 @@
     if (
       runtime.capturingHotkey ||
       window.CasilleroManager.isOpen() ||
-      (window.StatsManager && typeof window.StatsManager.isOpen === 'function' && window.StatsManager.isOpen()) ||
-      (window.CloudSync && typeof window.CloudSync.isModalOpen === 'function' && window.CloudSync.isModalOpen())
+      (window.StatsManager && typeof window.StatsManager.isOpen === 'function' && window.StatsManager.isOpen())
     ) {
       runtime.startKeyArmed = false;
       return;
@@ -5138,11 +5673,8 @@
     });
   }
 
-  // Puente público consumido por js/cloud.js y js/stats.js
+  // Puente público consumido por js/stats.js
   window.SpeedMemoryApp = {
-    buildFullSyncPayload,
-    validateAndApplyPayload,
-    hasMeaningfulLocalData,
     applyTargetedDrill,
     closeMobileDrawers
   };
@@ -5171,8 +5703,8 @@
       const afterSig = JSON.stringify({ config, panels, internalPresets });
       writeBootCache();
 
-      await window.SpeedMemoryDB.set('config', config, { silent: true });
-      await window.SpeedMemoryDB.set('panels', panels, { silent: true });
+      await window.SpeedMemoryDB.set('config', config);
+      await window.SpeedMemoryDB.set('panels', panels);
 
       if (!hydratedFromCache || beforeSig !== afterSig) {
         syncUI();
@@ -5182,9 +5714,6 @@
       requestAnimationFrame(() => {
         document.documentElement.classList.remove('app-hydrating');
       });
-      if (window.CloudSync && typeof window.CloudSync.init === 'function') {
-        window.CloudSync.init();
-      }
     }
   }
 

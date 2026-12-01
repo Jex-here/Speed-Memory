@@ -101,56 +101,15 @@
         <span id="last-attempt-dot" class="status-dot"></span>
         Historial <kbd id="kbd-history">H</kbd>
       </button>
-      <div class="desktop-menu-wrap">
-        <button
-          type="button"
-          id="btn-desktop-menu"
-          class="icon-btn desktop-menu-btn"
-          title="Menú (Cuenta, Estadísticas, Exportar/Importar)"
-          aria-label="Abrir menú de opciones"
-          aria-controls="desktop-menu-popover"
-          aria-expanded="false"
-        >
-          <span id="desktop-menu-status-dot" class="status-dot desktop-menu-dot"></span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="4" y1="6" x2="20" y2="6" />
-            <line x1="4" y1="12" x2="20" y2="12" />
-            <line x1="4" y1="18" x2="20" y2="18" />
-          </svg>
-        </button>
-
-        <div id="desktop-menu-popover" class="desktop-menu-popover hidden" role="menu" aria-label="Opciones">
-          <button type="button" id="btn-open-account" class="desktop-menu-item" role="menuitem">
-            <span class="desktop-menu-item-left">
-              <span id="account-status-dot" class="status-dot"></span>
-              <span>Cuenta</span>
-            </span>
-          </button>
-          <button type="button" id="btn-open-stats" class="desktop-menu-item" role="menuitem">
-            <span class="desktop-menu-item-left">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="18" y1="20" x2="18" y2="10" />
-                <line x1="12" y1="20" x2="12" y2="4" />
-                <line x1="6" y1="20" x2="6" y2="14" />
-              </svg>
-              <span>Estadísticas</span>
-            </span>
-          </button>
-          <div class="ctx-menu-sep"></div>
-          <button type="button" id="btn-export-db" class="desktop-menu-item" role="menuitem" title="Exportar configuración, paneles, casillero y estadísticas (.json)">
-            <span class="desktop-menu-item-left">
-              <span class="desktop-menu-symbol">↓</span>
-              <span>Exportar copia (.json)</span>
-            </span>
-          </button>
-          <button type="button" id="btn-import-db" class="desktop-menu-item" role="menuitem" title="Importar copia de seguridad (.json)">
-            <span class="desktop-menu-item-left">
-              <span class="desktop-menu-symbol">↑</span>
-              <span>Importar copia (.json)</span>
-            </span>
-          </button>
-        </div>
-      </div>
+      <button type="button" id="btn-open-stats" class="icon-btn icon-btn-svg" title="Estadísticas (Modo Lento)" aria-label="Abrir estadísticas">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+      </button>
+      <button id="btn-export-db" class="icon-btn" title="Exportar configuración, paneles, casillero y estadísticas (.json)">↓</button>
+      <button id="btn-import-db" class="icon-btn" title="Importar copia de seguridad (.json)">↑</button>
       <input type="file" id="input-import-db" accept=".json" hidden />
     </div>
 
@@ -204,10 +163,6 @@
             <line x1="6" y1="20" x2="6" y2="14" />
           </svg>
           <span>Estadísticas</span>
-        </button>
-        <button type="button" id="btn-mobile-account" class="mobile-menu-item">
-          <span id="mobile-account-status-dot" class="status-dot"></span>
-          <span>Cuenta</span>
         </button>
       </div>
     </div>
@@ -291,7 +246,7 @@
           </div>
 
           <div id="presets-overwrite-banner" class="presets-overwrite-banner hidden">
-            <span>Pulsa el ajuste que quieras sobrescribir</span>
+            <span id="presets-overwrite-text">Pulsa el ajuste que quieras sobrescribir</span>
             <button type="button" id="btn-cancel-overwrite" class="mini-link-btn">Cancelar</button>
           </div>
 
@@ -546,16 +501,65 @@
           <button id="btn-close-editor" class="primary-btn">Listo <kbd id="kbd-editor-close">Esc</kbd></button>
         </div>
 
-        <div class="editor-toolbar">
-          <div class="toolbar-group">
-            <label for="editor-panel-select" class="subtle">Panel:</label>
-            <select id="editor-panel-select" class="select-input"></select>
-            <button id="btn-delete-panel" class="danger-outline-btn" type="button" title="Eliminar panel personalizado">Eliminar</button>
+        <div class="editor-toolbar editor-toolbar-panels">
+          <div class="toolbar-group editor-panels-trigger-group">
+            <button
+              type="button"
+              id="btn-toggle-panels-popover"
+              class="editor-panels-btn"
+              title="Abrir paneles guardados"
+              aria-label="Abrir paneles guardados"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+              </svg>
+              <span id="editor-active-panel-dot" class="preset-active-dot"></span>
+              <span id="editor-active-panel-label" class="editor-active-panel-label">Sin guardar</span>
+              <span id="editor-panels-count" class="subtle">(0)</span>
+            </button>
           </div>
 
           <div class="toolbar-group">
-            <input type="text" id="input-new-panel-name" class="text-input" placeholder="Nombre del nuevo panel..." maxlength="32" />
-            <button id="btn-save-panel-as" class="secondary-btn compact-btn" type="button">Guardar como nuevo</button>
+            <button id="btn-save-panel-as" class="secondary-btn compact-btn" type="button">Guardar panel</button>
+          </div>
+
+          <!-- DESPLEGABLE DE PANELES GUARDADOS (IDÉNTICO A CONFIGURACIONES) -->
+          <div id="panels-popover" class="sub-panel panels-popover hidden">
+            <div class="groups-pop-header">
+              <div>
+                <span id="panels-pop-title" class="groups-pop-title">Paneles</span>
+                <span id="panels-pop-subtitle" class="subtle"></span>
+              </div>
+              <button type="button" id="btn-close-panels-popover" class="zoom-mini-btn" title="Cerrar">✕</button>
+            </div>
+
+            <div class="presets-save-row">
+              <input
+                type="text"
+                id="input-new-panel-name"
+                class="text-input presets-name-input"
+                placeholder="Buscar o guardar panel..."
+                maxlength="40"
+                autocomplete="off"
+              />
+              <button type="button" id="btn-save-panel-pop" class="secondary-btn compact-btn">Guardar</button>
+            </div>
+
+            <div id="panels-overwrite-banner" class="presets-overwrite-banner hidden">
+              <span id="panels-overwrite-text">Pulsa el panel que quieras sobrescribir</span>
+              <button type="button" id="btn-cancel-panel-overwrite" class="mini-link-btn">Cancelar</button>
+            </div>
+
+            <p id="panels-folder-note" class="presets-folder-note hidden"></p>
+
+            <div id="panels-list" class="presets-list"></div>
+
+            <div class="presets-footer">
+              <span class="presets-hint presets-hint-desktop">Clic derecho para editar</span>
+              <span class="presets-hint presets-hint-touch">Pulsa ⋮ para opciones</span>
+              <button type="button" id="btn-import-single-panel" class="mini-link-btn">Cargar .json…</button>
+              <input type="file" id="input-import-single-panel" accept=".json" hidden />
+            </div>
           </div>
         </div>
 
@@ -747,117 +751,6 @@
           <div id="cas-derived-bar" class="cas-derived-bar"></div>
           <div id="cas-adv-warning" class="cas-conflict-banner hidden"></div>
           <div id="cas-advanced-grid" class="cas-advanced-grid"></div>
-        </section>
-      </div>
-    </div>
-  </div>
-
-  <!-- VENTANA MODAL DE CUENTA Y SINCRONIZACIÓN EN LA NUBE -->
-  <div id="account-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
-    <div class="account-modal">
-      <div class="modal-header">
-        <h2 id="account-modal-title" class="modal-title">Cuenta y sincronización</h2>
-        <button id="btn-close-account" class="secondary-btn compact-btn" type="button">Cerrar <kbd>Esc</kbd></button>
-      </div>
-
-      <div class="account-body">
-        <div id="account-unconfigured-banner" class="account-banner account-banner-info hidden"></div>
-        <div id="account-feedback-banner" class="account-banner hidden"></div>
-
-        <!-- VISTA SIN SESIÓN -->
-        <section id="account-view-signed-out" class="account-section">
-          <p class="account-intro">
-            La cuenta es <strong>opcional</strong>. Speed Memory Pro funciona siempre en local y sin conexión; inicia sesión solo si quieres sincronizar tu configuración, paneles y casillero entre ordenador y móvil.
-          </p>
-
-          <button type="button" id="btn-account-google" class="account-google-btn">
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"/>
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3a7.17 7.17 0 0 1-10.67-3.77H1.4v3.09A12 12 0 0 0 12 24Z"/>
-              <path fill="#FBBC05" d="M5.39 14.32a7.21 7.21 0 0 1 0-4.64V6.59H1.4a12 12 0 0 0 0 10.82l3.99-3.09Z"/>
-              <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.4 6.59l3.99 3.09A7.16 7.16 0 0 1 12 4.75Z"/>
-            </svg>
-            <span>Continuar con Google</span>
-          </button>
-
-          <div class="account-divider"><span>o con correo y contraseña</span></div>
-
-          <form id="account-password-form" class="account-form" novalidate>
-            <label class="group-label" for="input-account-pass-email">Correo electrónico</label>
-            <input
-              type="email"
-              id="input-account-pass-email"
-              class="text-input account-input"
-              placeholder="tu@correo.com"
-              autocomplete="email"
-              required
-            />
-            <label class="group-label" for="input-account-password">Contraseña</label>
-            <input
-              type="password"
-              id="input-account-password"
-              class="text-input account-input"
-              placeholder="Mínimo 6 caracteres"
-              autocomplete="current-password"
-              minlength="6"
-              required
-            />
-            <div class="account-pass-actions">
-              <button type="submit" id="btn-account-pass-signin" class="primary-btn compact-btn">
-                Iniciar sesión
-              </button>
-              <button type="button" id="btn-account-pass-signup" class="secondary-btn compact-btn">
-                Crear cuenta
-              </button>
-            </div>
-          </form>
-        </section>
-
-        <!-- VISTA CON SESIÓN -->
-        <section id="account-view-signed-in" class="account-section hidden">
-          <div class="account-profile-card">
-            <div class="account-profile-row">
-              <div class="account-profile-identity">
-                <span class="group-label">Sesión activa</span>
-                <strong id="account-user-email" class="account-email">—</strong>
-              </div>
-            </div>
-
-            <div class="account-sync-meta">
-              <div class="account-sync-meta-row">
-                <span class="subtle">Estado</span>
-                <span id="account-sync-state-text" class="account-sync-pill status-synced">Sincronizado</span>
-              </div>
-              <div class="account-sync-meta-row">
-                <span class="subtle">Última sincronización</span>
-                <span id="account-last-sync" class="account-last-sync">Todavía sin sincronizar</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- RESOLUCIÓN DE CONFLICTO / PRIMERA SINCRONIZACIÓN -->
-          <div id="account-conflict-box" class="account-conflict-box hidden">
-            <strong class="account-conflict-title">Elige qué copia conservar</strong>
-            <p id="account-conflict-text" class="account-conflict-text"></p>
-            <p id="account-conflict-meta" class="account-conflict-meta"></p>
-            <div class="account-conflict-actions">
-              <button type="button" id="btn-conflict-upload" class="primary-btn compact-btn">
-                Subir datos de este dispositivo a la nube
-              </button>
-              <button type="button" id="btn-conflict-download" class="secondary-btn compact-btn">
-                Descargar datos de la nube a este dispositivo
-              </button>
-            </div>
-          </div>
-
-          <div class="account-footer-actions">
-            <button type="button" id="btn-account-sync-now" class="primary-btn compact-btn">
-              Sincronizar ahora
-            </button>
-            <button type="button" id="btn-account-signout" class="danger-outline-btn">
-              Cerrar sesión
-            </button>
-          </div>
         </section>
       </div>
     </div>
@@ -1196,12 +1089,9 @@
     })();
   </script>
 
-  <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
   <script src="js/casillero.js"></script>
   <script src="js/stats.js"></script>
-  <script src="js/supabase-config.js"></script>
-  <script src="js/cloud.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
