@@ -519,6 +519,10 @@
     btnZoomIn: document.getElementById('btn-zoom-in'),
     zoomLevelLabel: document.getElementById('zoom-level-label'),
     btnZoomReset: document.getElementById('btn-zoom-reset'),
+    mobileZoomTrack: document.getElementById('mobile-zoom-track'),
+    mobileZoomFill: document.getElementById('mobile-zoom-fill'),
+    mobileZoomThumb: document.getElementById('mobile-zoom-thumb'),
+    mobileZoomLabel: document.getElementById('mobile-zoom-label'),
     btnCloseEditor: document.getElementById('btn-close-editor'),
     editorTouchModeBtns: document.querySelectorAll('.editor-touch-mode-btn'),
     editorDpadHint: document.getElementById('editor-dpad-hint'),
@@ -4482,8 +4486,24 @@
     });
   }
 
+  function updateMobileZoomRailUI() {
+    if (!els.mobileZoomTrack) return;
+    const pct = Math.max(0, Math.min(100, ((runtime.editorZoom - 1) / 2) * 100));
+    if (els.mobileZoomThumb) {
+      els.mobileZoomThumb.style.bottom = `calc(8px + (100% - 16px) * ${pct / 100})`;
+    }
+    if (els.mobileZoomFill) {
+      els.mobileZoomFill.style.height = `calc((100% - 16px) * ${pct / 100})`;
+    }
+    if (els.mobileZoomLabel) {
+      els.mobileZoomLabel.textContent = `${Math.round(runtime.editorZoom * 100)}%`;
+    }
+    els.mobileZoomTrack.setAttribute('aria-valuenow', String(Math.round(runtime.editorZoom * 100)));
+  }
+
   function applyEditorZoom(newZoom, focusEvent = null) {
-    const clamped = Math.round(Math.max(0.5, Math.min(3, newZoom)) * 10) / 10;
+    const minZoom = isMobileViewport() ? 1 : 0.5;
+    const clamped = Math.round(Math.max(minZoom, Math.min(3, newZoom)) * 10) / 10;
     const vp = els.layoutViewport;
     const canvas = els.layoutCanvas;
 
@@ -4520,6 +4540,7 @@
 
     els.zoomLevelLabel.textContent = `${Math.round(clamped * 100)}%`;
     els.btnZoomReset.disabled = clamped === 1;
+    updateMobileZoomRailUI();
     updateEditorSlotFontSizes();
   }
 
@@ -4540,45 +4561,40 @@
     els.btnZoomOut.addEventListener('click', () => applyEditorZoom(runtime.editorZoom - 0.1));
     els.btnZoomReset.addEventListener('click', () => applyEditorZoom(1));
 
-    // Pinch-to-zoom táctil con 2 dedos sobre el lienzo
-    let pinchStartDist = 0;
-    let pinchStartZoom = 1;
-    let pinching = false;
-    const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    // Rueda vertical de zoom en móvil (abajo = 100%, subir = ampliar hasta 300%)
+    if (els.mobileZoomTrack) {
+      let scrubbingZoom = false;
+      const applyZoomFromPointerY = (clientY) => {
+        const rect = els.mobileZoomTrack.getBoundingClientRect();
+        const usableH = Math.max(20, rect.height - 16);
+        const relFromBottom = (rect.bottom - 8 - clientY) / usableH;
+        const ratio = Math.max(0, Math.min(1, relFromBottom));
+        applyEditorZoom(1 + ratio * 2);
+      };
 
-    els.layoutViewport.addEventListener(
-      'touchstart',
-      (e) => {
-        if (runtime.phase !== 'EDITOR' || e.touches.length !== 2) return;
-        pinching = true;
-        pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
-        pinchStartZoom = runtime.editorZoom;
-      },
-      { passive: true }
-    );
-
-    els.layoutViewport.addEventListener(
-      'touchmove',
-      (e) => {
-        if (!pinching || runtime.phase !== 'EDITOR' || e.touches.length !== 2) return;
+      els.mobileZoomTrack.addEventListener('pointerdown', (e) => {
+        if (runtime.phase !== 'EDITOR' || e.button !== 0) return;
         e.preventDefault();
-        const dist = getTouchDist(e.touches[0], e.touches[1]);
-        if (pinchStartDist <= 0) return;
-        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        applyEditorZoom(pinchStartZoom * (dist / pinchStartDist), {
-          clientX: midX,
-          clientY: midY
-        });
-      },
-      { passive: false }
-    );
+        e.stopPropagation();
+        scrubbingZoom = true;
+        try {
+          els.mobileZoomTrack.setPointerCapture(e.pointerId);
+        } catch {}
+        applyZoomFromPointerY(e.clientY);
+      });
 
-    const endPinch = (e) => {
-      if (e.touches.length < 2) pinching = false;
-    };
-    els.layoutViewport.addEventListener('touchend', endPinch, { passive: true });
-    els.layoutViewport.addEventListener('touchcancel', endPinch, { passive: true });
+      els.mobileZoomTrack.addEventListener('pointermove', (e) => {
+        if (!scrubbingZoom) return;
+        e.preventDefault();
+        applyZoomFromPointerY(e.clientY);
+      });
+
+      const endZoomScrub = () => {
+        scrubbingZoom = false;
+      };
+      els.mobileZoomTrack.addEventListener('pointerup', endZoomScrub);
+      els.mobileZoomTrack.addEventListener('pointercancel', endZoomScrub);
+    }
   }
 
   function renderEditorCanvas() {
@@ -4878,6 +4894,15 @@
       if (runtime.phase !== 'EDITOR' || e.button !== 0) return;
       if (e.target !== els.layoutCanvas) return;
       hideEditorContextMenu();
+
+      // En móvil / táctil no se dibuja el rectángulo de selección al tocar el fondo
+      if (isMobileViewport() || e.pointerType === 'touch') {
+        if (!(e.ctrlKey || e.shiftKey || e.metaKey) && runtime.editorTouchMode !== 'select') {
+          runtime.selectedSlots.clear();
+          updateSelectionVisuals();
+        }
+        return;
+      }
 
       selecting = true;
       additive = e.ctrlKey || e.shiftKey || e.metaKey;
@@ -5605,6 +5630,15 @@
       { passive: false }
     );
   }
+
+  bindTouchVerticalScrubber(els.inputDelay, (dir) => {
+    const nextVal = Math.round(Math.min(3, Math.max(0, config.countdown + dir * 0.1)) * 10) / 10;
+    if (nextVal === config.countdown) return;
+    abortTrainingToIdle();
+    config.countdown = nextVal;
+    persistConfig();
+    syncUI();
+  });
 
   els.inputDelay.addEventListener('keydown', (e) => {
     if (['e', 'E', '+', '-'].includes(e.key)) {

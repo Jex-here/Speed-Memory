@@ -18,6 +18,7 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .hidden {
@@ -820,8 +821,13 @@ kbd {
 }
 
 .editor-touch-mode-wrap,
-.editor-mobile-dpad {
+.editor-mobile-dpad,
+.mobile-zoom-rail-wrap {
   display: none;
+}
+
+.editor-canvas-row {
+  display: contents;
 }
 
 .layout-viewport {
@@ -3445,14 +3451,97 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     text-align: center;
   }
 
+  .editor-canvas-row {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+  }
+
   .layout-viewport {
     width: auto;
-    max-width: 100%;
+    max-width: calc(100% - 44px);
     height: clamp(260px, 50dvh, 460px);
     aspect-ratio: 9 / 16;
     min-height: 0;
-    margin: 0 auto;
+    margin: 0;
     touch-action: pan-x pan-y;
+    scrollbar-width: none;
+  }
+
+  .layout-viewport::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mobile-zoom-rail-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 32px;
+    flex-shrink: 0;
+    padding: 4px 0;
+    user-select: none;
+  }
+
+  .mobile-zoom-label {
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: var(--muted);
+    line-height: 1;
+  }
+
+  .mobile-zoom-track {
+    position: relative;
+    flex: 1;
+    width: 28px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-zoom-track::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 50%;
+    width: 4px;
+    transform: translateX(-50%);
+    background: var(--border);
+    border-radius: 999px;
+  }
+
+  .mobile-zoom-fill {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    width: 4px;
+    height: 0%;
+    transform: translateX(-50%);
+    background: var(--accent);
+    border-radius: 999px;
+    pointer-events: none;
+  }
+
+  .mobile-zoom-thumb {
+    position: absolute;
+    left: 50%;
+    bottom: 0%;
+    width: 18px;
+    height: 18px;
+    transform: translate(-50%, 50%);
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--bg);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
   }
 
   .layout-canvas {
@@ -3592,6 +3681,7 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   }
 
   #input-time,
+  #input-delay,
   #input-dec-length,
   #input-bin-chains {
     touch-action: pan-x;

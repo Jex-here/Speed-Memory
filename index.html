@@ -586,9 +586,18 @@
           <div id="editor-auto-actions" class="toolbar-group"></div>
         </div>
 
-        <div id="layout-viewport" class="layout-viewport">
-          <div id="layout-canvas" class="layout-canvas">
-            <svg id="editor-grid-svg" class="editor-grid-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="editor-canvas-row">
+          <div id="layout-viewport" class="layout-viewport">
+            <div id="layout-canvas" class="layout-canvas">
+              <svg id="editor-grid-svg" class="editor-grid-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+            </div>
+          </div>
+          <div id="mobile-zoom-rail-wrap" class="mobile-zoom-rail-wrap" aria-label="Zoom del editor">
+            <span id="mobile-zoom-label" class="mobile-zoom-label">100%</span>
+            <div id="mobile-zoom-track" class="mobile-zoom-track" role="slider" aria-label="Zoom" aria-valuemin="100" aria-valuemax="300" aria-valuenow="100">
+              <div id="mobile-zoom-fill" class="mobile-zoom-fill"></div>
+              <div id="mobile-zoom-thumb" class="mobile-zoom-thumb"></div>
+            </div>
           </div>
         </div>
 
