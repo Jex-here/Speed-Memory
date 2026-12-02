@@ -557,6 +557,7 @@
     btnZoomIn: document.getElementById('btn-zoom-in'),
     zoomLevelLabel: document.getElementById('zoom-level-label'),
     btnZoomReset: document.getElementById('btn-zoom-reset'),
+    mobileCountRailWrap: document.getElementById('mobile-count-rail-wrap'),
     btnMobileEditorCountInc: document.getElementById('btn-mobile-editor-count-inc'),
     inputMobileEditorCount: document.getElementById('input-mobile-editor-count'),
     btnMobileEditorCountDec: document.getElementById('btn-mobile-editor-count-dec'),
@@ -3135,6 +3136,9 @@
     );
     els.inputBinChains.value = config.binaryChainCount;
     els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+    if (els.mobileCountRailWrap) {
+      els.mobileCountRailWrap.hidden = !isMobileViewport();
+    }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
       els.inputMobileEditorCount.max = isDec ? '200' : '80';
@@ -4421,6 +4425,9 @@
     els.inputDecLength.value = config.decimalLength;
     els.inputBinChains.value = config.binaryChainCount;
     els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+    if (els.mobileCountRailWrap) {
+      els.mobileCountRailWrap.hidden = !isMobileViewport();
+    }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
       els.inputMobileEditorCount.max = isDec ? '200' : '80';
