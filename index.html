@@ -101,7 +101,7 @@
         <span id="last-attempt-dot" class="status-dot"></span>
         Historial <kbd id="kbd-history">H</kbd>
       </button>
-      <button type="button" id="btn-open-stats" class="icon-btn icon-btn-svg" title="Estadísticas (Modo Lento)" aria-label="Abrir estadísticas">
+      <button type="button" id="btn-open-stats" class="icon-btn icon-btn-svg" title="Estadísticas" aria-label="Abrir estadísticas">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="18" y1="20" x2="18" y2="10" />
           <line x1="12" y1="20" x2="12" y2="4" />
@@ -743,7 +743,7 @@
 
             <div class="segmented compact-seg">
               <button type="button" class="cas-filter-btn active" data-filter="all">Todos</button>
-              <button type="button" class="cas-filter-btn" data-filter="filled">Con palabra</button>
+              <button type="button" class="cas-filter-btn" data-filter="filled">Rellenos</button>
               <button type="button" class="cas-filter-btn" data-filter="empty">Vacíos</button>
             </div>
           </div>
@@ -804,7 +804,7 @@
         <div id="stats-empty-state" class="stats-empty-state hidden">
           <strong class="stats-empty-title">Aún no hay intentos registrados</strong>
           <p class="subtle">
-            Las estadísticas guardan automáticamente cada intento en el que introduces respuesta (Modo Lento), incluyendo precisión, longitud, tiempo de exposición y qué números aciertas o fallas más.
+            Las estadísticas guardan automáticamente la información respectiva a cada respuesta en Modo Lento, incluyendo precisión, longitud, tiempo de exposición y qué números aciertas o fallas más.
           </p>
         </div>
 
@@ -1020,7 +1020,7 @@
           var binCountEl = document.getElementById('bin-pool-count');
           var totalBin = 1 << bits;
           var activeBinList = (cfg.allowedBinariesByBits && cfg.allowedBinariesByBits[bits]) || [];
-          var activeBinSet = {};
+          var activeBinSet = Object.create(null);
           for (var bi = 0; bi < activeBinList.length; bi++) activeBinSet[activeBinList[bi]] = true;
           if (binCountEl) binCountEl.textContent = '(' + activeBinList.length + '/' + totalBin + ')';
           if (binPoolEl) {
@@ -1063,10 +1063,74 @@
             ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>'
             : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10c2.5 4 5.5 5.5 9 5.5s6.5-1.5 9-5.5"/><line x1="12" y1="15.5" x2="12" y2="18.5"/><line x1="7.5" y1="14.2" x2="6" y2="17"/><line x1="16.5" y1="14.2" x2="18" y2="17"/></svg>';
         }
-        if (showPrev && prevBox) {
-          var prevHtml = localStorage.getItem('speed_memory_preview_html');
-          if (prevHtml) prevBox.innerHTML = prevHtml;
-        }
+        try {
+          localStorage.removeItem('speed_memory_preview_html');
+          if (showPrev && prevBox) {
+            var rawPrev = localStorage.getItem('speed_memory_preview_v2');
+            if (rawPrev) {
+              var snap = JSON.parse(rawPrev);
+              if (snap && typeof snap === 'object') {
+                prevBox.textContent = '';
+                var fs = Math.max(7, Math.min(120, Number(snap.scaledSize) || 24));
+                var list = Array.isArray(snap.items) ? snap.items.slice(0, 200) : [];
+                if (snap.type === 'empty') {
+                  var emptySpan = document.createElement('span');
+                  emptySpan.className = 'idle-preview-empty';
+                  emptySpan.textContent = String(snap.text || '');
+                  prevBox.appendChild(emptySpan);
+                } else if (snap.type === 'free' && Array.isArray(snap.slots)) {
+                  var freeWrap = document.createElement('div');
+                  freeWrap.className = 'idle-preview-free';
+                  freeWrap.style.fontSize = fs + 'px';
+                  for (var fi = 0; fi < list.length && fi < snap.slots.length; fi++) {
+                    var pos = snap.slots[fi] || {};
+                    var itemEl = document.createElement('div');
+                    itemEl.className = 'free-item';
+                    itemEl.style.left = Math.max(0, Math.min(100, Number(pos.x) || 0)) + '%';
+                    itemEl.style.top = Math.max(0, Math.min(100, Number(pos.y) || 0)) + '%';
+                    itemEl.textContent = String(list[fi] ?? '');
+                    freeWrap.appendChild(itemEl);
+                  }
+                  prevBox.appendChild(freeWrap);
+                } else if (snap.type === 'stacked') {
+                  var stackWrap = document.createElement('div');
+                  stackWrap.className = 'idle-preview-content bin-stacked-mode';
+                  stackWrap.style.fontSize = fs + 'px';
+                  var rowsPerWord = snap.rowsPerWord === 3 ? 3 : 2;
+                  for (var si = 0; si < list.length; si += rowsPerWord) {
+                    var wordEl = document.createElement('div');
+                    wordEl.className = 'bin-word-stack';
+                    for (var r = 0; r < rowsPerWord && si + r < list.length; r++) {
+                      var rowEl = document.createElement('div');
+                      rowEl.className = 'bin-row';
+                      rowEl.textContent = String(list[si + r] ?? '');
+                      wordEl.appendChild(rowEl);
+                    }
+                    stackWrap.appendChild(wordEl);
+                  }
+                  prevBox.appendChild(stackWrap);
+                } else if (snap.type === 'linear') {
+                  var linWrap = document.createElement('div');
+                  linWrap.className = 'idle-preview-content';
+                  linWrap.style.fontSize = fs + 'px';
+                  var maxCols = Math.max(1, Math.min(200, parseInt(snap.maxCols, 10) || 8));
+                  for (var li = 0; li < list.length; li += maxCols) {
+                    var seqRow = document.createElement('div');
+                    seqRow.className = 'seq-row';
+                    for (var c = 0; c < maxCols && li + c < list.length; c++) {
+                      var chunkEl = document.createElement('span');
+                      chunkEl.className = 'chunk';
+                      chunkEl.textContent = String(list[li + c] ?? '');
+                      seqRow.appendChild(chunkEl);
+                    }
+                    linWrap.appendChild(seqRow);
+                  }
+                  prevBox.appendChild(linWrap);
+                }
+              }
+            }
+          }
+        } catch (e) {}
 
         // Atajos inferiores y etiquetas <kbd>
         var hk = cfg.hotkeys || {};

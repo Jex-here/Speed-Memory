@@ -111,35 +111,6 @@
       if (typeof listener !== 'function') return () => {};
       changeListeners.add(listener);
       return () => changeListeners.delete(listener);
-    },
-
-    async exportAll() {
-      const config = await this.get('config', null);
-      const panels = await this.get('panels', []);
-      const casillero = await this.get('casillero', null);
-      return JSON.stringify(
-        {
-          app: 'SpeedMemoryPro',
-          version: 2,
-          exportedAt: new Date().toISOString(),
-          config,
-          panels,
-          casillero
-        },
-        null,
-        2
-      );
-    },
-
-    async importAll(jsonText) {
-      const parsed = JSON.parse(jsonText);
-      if (!parsed || parsed.app !== 'SpeedMemoryPro') {
-        throw new Error('Archivo no válido.');
-      }
-      if (parsed.config) await this.set('config', parsed.config);
-      if (Array.isArray(parsed.panels)) await this.set('panels', parsed.panels);
-      if (parsed.casillero) await this.set('casillero', parsed.casillero);
-      return parsed;
     }
   };
 })();

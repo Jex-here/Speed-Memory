@@ -60,15 +60,25 @@
 
   // --- VALIDACIÓN DEFENSIVA ---
   function isPlainObj(v) {
-    return v !== null && typeof v === 'object' && !Array.isArray(v);
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+    if (Object.prototype.toString.call(v) !== '[object Object]') return false;
+    const proto = Object.getPrototypeOf(v);
+    if (proto === null) return true;
+    const ctor = Object.prototype.hasOwnProperty.call(proto, 'constructor') && proto.constructor;
+    return (
+      typeof ctor === 'function' &&
+      Function.prototype.toString.call(ctor) === Function.prototype.toString.call(Object)
+    );
   }
 
   function hasDangerousKeys(obj, depth = 0) {
-    if (depth > 8 || obj === null || typeof obj !== 'object') return false;
+    if (obj === null || typeof obj !== 'object') return false;
+    if (depth > 12) return true;
     if (Array.isArray(obj)) {
       return obj.some((item) => hasDangerousKeys(item, depth + 1));
     }
-    const keys = Object.keys(obj);
+    if (!isPlainObj(obj)) return true;
+    const keys = Object.getOwnPropertyNames(obj);
     for (let i = 0; i < keys.length; i++) {
       if (DANGEROUS_KEYS.has(keys[i])) return true;
       if (hasDangerousKeys(obj[keys[i]], depth + 1)) return true;
@@ -84,10 +94,10 @@
       const it = arr[i];
       if (!isPlainObj(it) || typeof it.code !== 'string') continue;
       const code = it.code.trim().slice(0, 16);
-      if (!code) continue;
+      if (!code || !/^[0-9a-zA-Z_-]+$/.test(code)) continue;
       const entry = { code, ok: Boolean(it.ok) };
       if (typeof it.typed === 'string') {
-        entry.typed = it.typed.slice(0, 16);
+        entry.typed = it.typed.replace(/[<>"'&]/g, '').slice(0, 16);
       }
       out.push(entry);
     }
@@ -133,8 +143,8 @@
         : 2;
       const accuracy = Math.round((hits / total) * 1000) / 10;
       const id =
-        typeof s.id === 'string' && s.id.trim()
-          ? s.id.trim().slice(0, 48)
+        typeof s.id === 'string' && /^[a-zA-Z0-9_.-]{1,48}$/.test(s.id.trim())
+          ? s.id.trim()
           : `s_${ts}_${i}`;
 
       clean.push({
@@ -165,7 +175,8 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function normalizeSearch(str) {

@@ -89,7 +89,155 @@
   }
 
   function cloneSlots(slots) {
-    return (slots || []).map((s) => ({ x: s.x, y: s.y }));
+    return (slots || []).map((s) => ({
+      x: roundCoord(Math.max(0, Math.min(100, Number(s?.x) || 0))),
+      y: roundCoord(Math.max(0, Math.min(100, Number(s?.y) || 0)))
+    }));
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function isPlainJsonObj(val) {
+    if (val === null || typeof val !== 'object' || Array.isArray(val)) return false;
+    if (Object.prototype.toString.call(val) !== '[object Object]') return false;
+    const proto = Object.getPrototypeOf(val);
+    if (proto === null) return true;
+    const ctor = Object.prototype.hasOwnProperty.call(proto, 'constructor') && proto.constructor;
+    return (
+      typeof ctor === 'function' &&
+      Function.prototype.toString.call(ctor) === Function.prototype.toString.call(Object)
+    );
+  }
+
+  function hasUnsafeJsonKeys(obj, depth = 0) {
+    if (obj === null || typeof obj !== 'object') return false;
+    if (depth > 12) return true;
+    if (Array.isArray(obj)) {
+      return obj.some((item) => hasUnsafeJsonKeys(item, depth + 1));
+    }
+    if (!isPlainJsonObj(obj)) return true;
+    const keys = Object.getOwnPropertyNames(obj);
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i] === '__proto__' || keys[i] === 'prototype' || keys[i] === 'constructor') {
+        return true;
+      }
+      if (hasUnsafeJsonKeys(obj[keys[i]], depth + 1)) return true;
+    }
+    return false;
+  }
+
+  function sanitizeSafeId(val) {
+    if (typeof val !== 'string') return null;
+    const trimmed = val.trim();
+    return /^[a-zA-Z0-9_.-]{1,64}$/.test(trimmed) ? trimmed : null;
+  }
+
+  function sanitizeSlotsArray(rawSlots, maxSlots = 200) {
+    if (!Array.isArray(rawSlots) || rawSlots.length === 0) return null;
+    const limit = Math.min(rawSlots.length, maxSlots);
+    const clean = [];
+    for (let i = 0; i < limit; i++) {
+      const s = rawSlots[i];
+      if (!isPlainJsonObj(s)) return null;
+      const x = Number(s.x);
+      const y = Number(s.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      clean.push({
+        x: roundCoord(Math.max(0, Math.min(100, x))),
+        y: roundCoord(Math.max(0, Math.min(100, y)))
+      });
+    }
+    return clean.length > 0 ? clean : null;
+  }
+
+  function sanitizePanelObject(rawPanel, fallbackDisc = 'decimals') {
+    if (!isPlainJsonObj(rawPanel) || rawPanel.isDefault) return null;
+    const cleanSlots = sanitizeSlotsArray(rawPanel.slots, 200);
+    if (!cleanSlots) return null;
+    const disc =
+      rawPanel.discipline === 'binaries'
+        ? 'binaries'
+        : rawPanel.discipline === 'decimals'
+          ? 'decimals'
+          : fallbackDisc;
+    const id =
+      sanitizeSafeId(rawPanel.id) ||
+      `panel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const name =
+      typeof rawPanel.name === 'string' && rawPanel.name.trim()
+        ? rawPanel.name.trim().slice(0, 40)
+        : 'Panel';
+    return {
+      id,
+      name,
+      discipline: disc,
+      slots: cleanSlots
+    };
+  }
+
+  function sanitizeAllowedDecimals(rawArr) {
+    if (!Array.isArray(rawArr)) return [...DEFAULT_CONFIG.allowedDecimals];
+    return Array.from(
+      new Set(
+        rawArr
+          .slice(0, 20)
+          .map(Number)
+          .filter((d) => Number.isInteger(d) && d >= 0 && d <= 9)
+      )
+    ).sort((a, b) => a - b);
+  }
+
+  function sanitizeDecimalGroupsForSize(rawArr, size) {
+    if (!Array.isArray(rawArr)) return null;
+    const regex = new RegExp(`^\\d{${size}}$`);
+    const maxLen = Math.pow(10, size);
+    const seen = new Set();
+    const limit = Math.min(rawArr.length, maxLen * 2);
+    for (let i = 0; i < limit; i++) {
+      const item = rawArr[i];
+      if (typeof item === 'string' && regex.test(item)) {
+        seen.add(item);
+      }
+    }
+    if (seen.size === maxLen) return null;
+    return Array.from(seen).sort();
+  }
+
+  function sanitizeBinaryListForBits(rawArr, bits) {
+    const all = generateAllBinaryStrings(bits);
+    if (!Array.isArray(rawArr)) return all;
+    const regex = new RegExp(`^[01]{${bits}}$`);
+    const allowedSet = new Set();
+    const limit = Math.min(rawArr.length, all.length * 2);
+    for (let i = 0; i < limit; i++) {
+      const item = rawArr[i];
+      if (typeof item === 'string' && regex.test(item)) {
+        allowedSet.add(item);
+      }
+    }
+    return all.filter((b) => allowedSet.has(b));
+  }
+
+  function sanitizeHotkeys(rawHotkeys) {
+    const clean = { ...DEFAULT_HOTKEYS };
+    if (!isPlainJsonObj(rawHotkeys)) return clean;
+    Object.keys(DEFAULT_HOTKEYS).forEach((hk) => {
+      const val = rawHotkeys[hk];
+      if (typeof val === 'string') {
+        const norm = val.trim().toLowerCase();
+        if (norm.length >= 1 && norm.length <= 20 && !/[\u0000-\u001f<>]/.test(norm)) {
+          clean[hk] = norm;
+        }
+      }
+    });
+    return clean;
   }
 
   function sanitizeFilename(name) {
@@ -188,6 +336,8 @@
     editorClipboard: null,
     pasteRepeatCount: 0,
     decGroupsRenderLimit: GROUPS_RENDER_BATCH,
+    lastDecGroupAnchor: null,
+    savedCustomGroupsByDigit: {},
     presetOverwriteMode: false,
     renamingPresetId: null,
     panelOverwriteMode: false,
@@ -599,6 +749,426 @@
     return matchedId;
   }
 
+  function buildCanonicalDefaultProfile(disc, duration = 1) {
+    const base = {
+      mode: DEFAULT_CONFIG.mode,
+      duration,
+      countdown: DEFAULT_CONFIG.countdown,
+      fontSize: DEFAULT_CONFIG.fontSize,
+      zenAnchor: { x: 50, y: 50 },
+      activePresetId: null,
+      freeDraftSlots: null
+    };
+
+    if (disc === 'decimals') {
+      return {
+        ...base,
+        decimalLength: DEFAULT_CONFIG.decimalLength,
+        decimalGrouping: DEFAULT_CONFIG.decimalGrouping,
+        decimalFreeBlockSize: DEFAULT_CONFIG.decimalFreeBlockSize,
+        allowedDecimals: [...DEFAULT_CONFIG.allowedDecimals],
+        allowedDecimalGroupsBySize: { 1: null, 2: null, 3: null },
+        activeDecimalPanelId: null
+      };
+    }
+
+    return {
+      ...base,
+      binaryBitLength: DEFAULT_CONFIG.binaryBitLength,
+      binaryChainCount: DEFAULT_CONFIG.binaryChainCount,
+      binaryLayout: DEFAULT_CONFIG.binaryLayout,
+      allowedBinariesByBits: structuredClone(DEFAULT_CONFIG.allowedBinariesByBits),
+      activeBinaryPanelId: null
+    };
+  }
+
+  function isDefaultAllowedDecimals(arr) {
+    if (!Array.isArray(arr) || arr.length !== 10) return false;
+    const sorted = Array.from(
+      new Set(arr.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 9))
+    ).sort((a, b) => a - b);
+    if (sorted.length !== 10) return false;
+    for (let i = 0; i < 10; i++) {
+      if (sorted[i] !== i) return false;
+    }
+    return true;
+  }
+
+  function isDefaultBinaryList(bits, arr) {
+    const all = generateAllBinaryStrings(bits);
+    if (!Array.isArray(arr) || arr.length !== all.length) return false;
+    const set = new Set(arr);
+    if (set.size !== all.length) return false;
+    for (let i = 0; i < all.length; i++) {
+      if (!set.has(all[i])) return false;
+    }
+    return true;
+  }
+
+  function isDefaultZenAnchor(anchor) {
+    const norm = normalizeZenAnchor(anchor);
+    return norm.x === 50 && norm.y === 50;
+  }
+
+  function compactAllowedDecimalGroups(map) {
+    if (!map || typeof map !== 'object') return null;
+    const out = {};
+    VALID_GROUP_SIZES.forEach((size) => {
+      if (Array.isArray(map[size])) {
+        const all = generateAllDecimalGroups(size);
+        const set = new Set(map[size]);
+        if (set.size !== all.length) {
+          out[size] = [...map[size]];
+        }
+      }
+    });
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  function compactAllowedBinaries(map) {
+    if (!map || typeof map !== 'object') return null;
+    const out = {};
+    [2, 3, 4, 5].forEach((bits) => {
+      const val = map[bits];
+      if (Array.isArray(val) && !isDefaultBinaryList(bits, val)) {
+        out[bits] = [...val];
+      }
+    });
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  function compactDisciplineProfile(profile, disc, defaultDuration = 1, { includePresetId = true } = {}) {
+    if (!profile || typeof profile !== 'object') return null;
+    const def = buildCanonicalDefaultProfile(disc, defaultDuration);
+    const out = {};
+
+    if ((profile.mode === 'slow' || profile.mode === 'fast') && profile.mode !== def.mode) {
+      out.mode = profile.mode;
+    }
+    if (Number.isFinite(Number(profile.duration)) && Number(profile.duration) !== defaultDuration) {
+      out.duration = Math.round(Math.min(60, Math.max(0.1, Number(profile.duration))) * 10) / 10;
+    }
+    if (
+      Number.isFinite(Number(profile.countdown)) &&
+      Number(profile.countdown) !== def.countdown
+    ) {
+      out.countdown = Math.round(Math.min(3, Math.max(0, Number(profile.countdown))) * 10) / 10;
+    }
+    if (Number.isFinite(Number(profile.fontSize)) && Number(profile.fontSize) !== def.fontSize) {
+      out.fontSize = Math.min(120, Math.max(28, Number(profile.fontSize)));
+    }
+    if (profile.zenAnchor && !isDefaultZenAnchor(profile.zenAnchor)) {
+      out.zenAnchor = normalizeZenAnchor(profile.zenAnchor);
+    }
+    if (includePresetId && profile.activePresetId) {
+      out.activePresetId = profile.activePresetId;
+    }
+
+    if (disc === 'decimals') {
+      if (
+        Number.isFinite(Number(profile.decimalLength)) &&
+        parseInt(profile.decimalLength, 10) !== def.decimalLength
+      ) {
+        out.decimalLength = Math.min(200, Math.max(1, parseInt(profile.decimalLength, 10)));
+      }
+      if (
+        ['2', '3', 'free'].includes(profile.decimalGrouping) &&
+        profile.decimalGrouping !== def.decimalGrouping
+      ) {
+        out.decimalGrouping = profile.decimalGrouping;
+      }
+      if (
+        [1, 2, 3].includes(Number(profile.decimalFreeBlockSize)) &&
+        Number(profile.decimalFreeBlockSize) !== def.decimalFreeBlockSize
+      ) {
+        out.decimalFreeBlockSize = Number(profile.decimalFreeBlockSize);
+      }
+      if (Array.isArray(profile.allowedDecimals) && !isDefaultAllowedDecimals(profile.allowedDecimals)) {
+        out.allowedDecimals = [...profile.allowedDecimals];
+      }
+      const compGroups = compactAllowedDecimalGroups(profile.allowedDecimalGroupsBySize);
+      if (compGroups) {
+        out.allowedDecimalGroupsBySize = compGroups;
+      }
+      if (profile.activeDecimalPanelId) {
+        out.activeDecimalPanelId = profile.activeDecimalPanelId;
+      }
+      if (Array.isArray(profile.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
+        const matched = profile.activeDecimalPanelId
+          ? panels.find((p) => p.id === profile.activeDecimalPanelId)
+          : null;
+        const draftSig = JSON.stringify(cloneSlots(profile.freeDraftSlots));
+        const panelSig = matched ? JSON.stringify(cloneSlots(matched.slots)) : '';
+        if (!matched || draftSig !== panelSig) {
+          out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
+        }
+      }
+    } else {
+      if (
+        [2, 3, 4, 5].includes(Number(profile.binaryBitLength)) &&
+        Number(profile.binaryBitLength) !== def.binaryBitLength
+      ) {
+        out.binaryBitLength = Number(profile.binaryBitLength);
+      }
+      if (
+        Number.isFinite(Number(profile.binaryChainCount)) &&
+        parseInt(profile.binaryChainCount, 10) !== def.binaryChainCount
+      ) {
+        out.binaryChainCount = Math.min(80, Math.max(1, parseInt(profile.binaryChainCount, 10)));
+      }
+      if (
+        ['stack2', 'stack3', 'inline', 'free'].includes(profile.binaryLayout) &&
+        profile.binaryLayout !== def.binaryLayout
+      ) {
+        out.binaryLayout = profile.binaryLayout;
+      }
+      const compBin = compactAllowedBinaries(profile.allowedBinariesByBits);
+      if (compBin) {
+        out.allowedBinariesByBits = compBin;
+      }
+      if (profile.activeBinaryPanelId) {
+        out.activeBinaryPanelId = profile.activeBinaryPanelId;
+      }
+      if (Array.isArray(profile.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
+        const matched = profile.activeBinaryPanelId
+          ? panels.find((p) => p.id === profile.activeBinaryPanelId)
+          : null;
+        const draftSig = JSON.stringify(cloneSlots(profile.freeDraftSlots));
+        const panelSig = matched ? JSON.stringify(cloneSlots(matched.slots)) : '';
+        if (!matched || draftSig !== panelSig) {
+          out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
+        }
+      }
+    }
+
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  function expandDisciplineProfile(profile, disc, fallbackDuration = 1) {
+    if (!isPlainJsonObj(profile)) return null;
+    const dur = Number.isFinite(Number(profile.duration))
+      ? Math.round(Math.min(60, Math.max(0.1, Number(profile.duration))) * 10) / 10
+      : fallbackDuration;
+    const def = buildCanonicalDefaultProfile(disc, dur);
+    const countdown = Number.isFinite(Number(profile.countdown))
+      ? Math.round(Math.min(3, Math.max(0, Number(profile.countdown))) * 10) / 10
+      : def.countdown;
+    const fontSize = Number.isFinite(Number(profile.fontSize))
+      ? Math.min(120, Math.max(28, Math.round(Number(profile.fontSize))))
+      : def.fontSize;
+
+    const expanded = {
+      mode: profile.mode === 'fast' ? 'fast' : 'slow',
+      duration: dur,
+      countdown,
+      fontSize,
+      zenAnchor: normalizeZenAnchor(profile.zenAnchor ?? def.zenAnchor),
+      activePresetId: sanitizeSafeId(profile.activePresetId),
+      freeDraftSlots: sanitizeSlotsArray(profile.freeDraftSlots, 200)
+    };
+
+    if (disc === 'decimals') {
+      expanded.decimalLength = Number.isFinite(Number(profile.decimalLength))
+        ? Math.min(200, Math.max(1, parseInt(profile.decimalLength, 10)))
+        : def.decimalLength;
+      expanded.decimalGrouping = ['2', '3', 'free'].includes(profile.decimalGrouping)
+        ? profile.decimalGrouping
+        : def.decimalGrouping;
+      expanded.decimalFreeBlockSize = [1, 2, 3].includes(Number(profile.decimalFreeBlockSize))
+        ? Number(profile.decimalFreeBlockSize)
+        : def.decimalFreeBlockSize;
+      expanded.allowedDecimals = Array.isArray(profile.allowedDecimals)
+        ? sanitizeAllowedDecimals(profile.allowedDecimals)
+        : [...def.allowedDecimals];
+      expanded.allowedDecimalGroupsBySize = {
+        1: sanitizeDecimalGroupsForSize(profile.allowedDecimalGroupsBySize?.[1], 1),
+        2: sanitizeDecimalGroupsForSize(profile.allowedDecimalGroupsBySize?.[2], 2),
+        3: sanitizeDecimalGroupsForSize(profile.allowedDecimalGroupsBySize?.[3], 3)
+      };
+      expanded.activeDecimalPanelId = sanitizeSafeId(profile.activeDecimalPanelId);
+    } else {
+      expanded.binaryBitLength = [2, 3, 4, 5].includes(Number(profile.binaryBitLength))
+        ? Number(profile.binaryBitLength)
+        : def.binaryBitLength;
+      expanded.binaryChainCount = Number.isFinite(Number(profile.binaryChainCount))
+        ? Math.min(80, Math.max(1, parseInt(profile.binaryChainCount, 10)))
+        : def.binaryChainCount;
+      expanded.binaryLayout = ['stack2', 'stack3', 'inline', 'free'].includes(profile.binaryLayout)
+        ? profile.binaryLayout
+        : def.binaryLayout;
+      expanded.allowedBinariesByBits = {
+        2: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[2], 2),
+        3: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[3], 3),
+        4: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[4], 4),
+        5: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[5], 5)
+      };
+      expanded.activeBinaryPanelId = sanitizeSafeId(profile.activeBinaryPanelId);
+    }
+
+    return expanded;
+  }
+
+  function compactConfigForExport(cfg) {
+    const out = {};
+
+    const scalarKeys = [
+      'discipline',
+      'mode',
+      'duration',
+      'countdown',
+      'fontSize',
+      'theme',
+      'startTrigger',
+      'showPreview',
+      'decimalLength',
+      'decimalGrouping',
+      'decimalFreeBlockSize',
+      'activeDecimalPanelId',
+      'binaryBitLength',
+      'binaryChainCount',
+      'binaryLayout',
+      'activeBinaryPanelId',
+      'snapToGrid',
+      'gridSnapStep'
+    ];
+    scalarKeys.forEach((k) => {
+      if (cfg[k] !== DEFAULT_CONFIG[k]) {
+        out[k] = cfg[k];
+      }
+    });
+
+    const hotkeysDiff = {};
+    Object.keys(DEFAULT_HOTKEYS).forEach((hk) => {
+      if (cfg.hotkeys?.[hk] && cfg.hotkeys[hk] !== DEFAULT_HOTKEYS[hk]) {
+        hotkeysDiff[hk] = cfg.hotkeys[hk];
+      }
+    });
+    if (Object.keys(hotkeysDiff).length > 0) {
+      out.hotkeys = hotkeysDiff;
+    }
+
+    if (Array.isArray(cfg.allowedDecimals) && !isDefaultAllowedDecimals(cfg.allowedDecimals)) {
+      out.allowedDecimals = [...cfg.allowedDecimals];
+    }
+
+    const compDecGroups = compactAllowedDecimalGroups(cfg.allowedDecimalGroupsBySize);
+    if (compDecGroups) {
+      out.allowedDecimalGroupsBySize = compDecGroups;
+    }
+
+    const compBinaries = compactAllowedBinaries(cfg.allowedBinariesByBits);
+    if (compBinaries) {
+      out.allowedBinariesByBits = compBinaries;
+    }
+
+    const fallbackDecSlot =
+      cfg.duration === 1 ? '1' : cfg.duration === 4 ? '4' : 'custom';
+    const slotsDiff = {};
+    const decSlot = cfg.activeTimeSlotByDiscipline?.decimals || fallbackDecSlot;
+    if (decSlot !== fallbackDecSlot) slotsDiff.decimals = decSlot;
+    const binSlot = cfg.activeTimeSlotByDiscipline?.binaries || '1';
+    if (binSlot !== '1') slotsDiff.binaries = binSlot;
+    if (Object.keys(slotsDiff).length > 0) {
+      out.activeTimeSlotByDiscipline = slotsDiff;
+    }
+
+    const presetsDiff = {};
+    ['decimals', 'binaries'].forEach((disc) => {
+      if (cfg.activePresetIdByDiscipline?.[disc]) {
+        presetsDiff[disc] = cfg.activePresetIdByDiscipline[disc];
+      }
+    });
+    if (Object.keys(presetsDiff).length > 0) {
+      out.activePresetIdByDiscipline = presetsDiff;
+    }
+
+    const freeDraftDiff = {};
+    ['decimals', 'binaries'].forEach((disc) => {
+      const draft = cfg.freeDraftSlotsByDiscipline?.[disc];
+      if (Array.isArray(draft) && draft.length > 0) {
+        const activeId =
+          disc === 'decimals' ? cfg.activeDecimalPanelId : cfg.activeBinaryPanelId;
+        const matched = activeId ? panels.find((p) => p.id === activeId) : null;
+        const draftSig = JSON.stringify(cloneSlots(draft));
+        const panelSig = matched ? JSON.stringify(cloneSlots(matched.slots)) : '';
+        if (!matched || draftSig !== panelSig) {
+          freeDraftDiff[disc] = cloneSlots(draft);
+        }
+      }
+    });
+    if (Object.keys(freeDraftDiff).length > 0) {
+      out.freeDraftSlotsByDiscipline = freeDraftDiff;
+    }
+
+    const activeDisc = cfg.discipline || 'decimals';
+    const activeSlot = getActiveTimeSlot(activeDisc);
+    const tpOut = {};
+    ['decimals', 'binaries'].forEach((disc) => {
+      const discProfiles = cfg.timeProfiles?.[disc];
+      if (!discProfiles || typeof discProfiles !== 'object') return;
+      const discOut = {};
+      ['1', '4', 'custom'].forEach((slot) => {
+        if (disc === activeDisc && slot === activeSlot) return;
+        const prof = discProfiles[slot];
+        if (!prof || typeof prof !== 'object') return;
+        const slotDefaultDur = slot === '4' ? 4 : 1;
+        let comp = compactDisciplineProfile(prof, disc, slotDefaultDur);
+        if (
+          !comp &&
+          disc === activeDisc &&
+          (cfg.fontSize !== DEFAULT_CONFIG.fontSize || cfg.countdown !== DEFAULT_CONFIG.countdown)
+        ) {
+          comp = {};
+          if (cfg.fontSize !== DEFAULT_CONFIG.fontSize) comp.fontSize = DEFAULT_CONFIG.fontSize;
+          if (cfg.countdown !== DEFAULT_CONFIG.countdown) comp.countdown = DEFAULT_CONFIG.countdown;
+        }
+        if (comp) discOut[slot] = comp;
+      });
+      if (Object.keys(discOut).length > 0) {
+        tpOut[disc] = discOut;
+      }
+    });
+    if (Object.keys(tpOut).length > 0) {
+      out.timeProfiles = tpOut;
+    }
+
+    if (!isDefaultZenAnchor(cfg.zenAnchor)) {
+      out.zenAnchor = normalizeZenAnchor(cfg.zenAnchor);
+    }
+
+    return out;
+  }
+
+  function compactPresetsForExport(presetsObj) {
+    if (!presetsObj || typeof presetsObj !== 'object') return null;
+    const out = {};
+    Object.keys(presetsObj).forEach((disc) => {
+      const list = presetsObj[disc];
+      if (!Array.isArray(list) || list.length === 0) return;
+      out[disc] = list.map((p) => {
+        const entry = {
+          id: p.id,
+          name: p.name,
+          discipline: p.discipline || disc,
+          savedAt: p.savedAt,
+          profile:
+            compactDisciplineProfile(p.profile, p.discipline || disc, 1, {
+              includePresetId: false
+            }) || {}
+        };
+        if (p.panel && Array.isArray(p.panel.slots) && p.panel.slots.length > 0) {
+          entry.panel = {
+            id: p.panel.id,
+            name: p.panel.name,
+            slots: cloneSlots(p.panel.slots)
+          };
+        }
+        return entry;
+      });
+    });
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
   function buildDefaultDisciplineProfile(disc, duration) {
     const base = {
       mode: DEFAULT_CONFIG.mode,
@@ -680,7 +1250,7 @@
   }
 
   function applyDisciplineProfile(profile, disc = config.discipline) {
-    if (!profile || typeof profile !== 'object') return;
+    if (!isPlainJsonObj(profile)) return;
 
     if (profile.mode === 'slow' || profile.mode === 'fast') {
       config.mode = profile.mode;
@@ -692,7 +1262,7 @@
       config.countdown = Math.round(Math.min(3, Math.max(0, Number(profile.countdown))) * 10) / 10;
     }
     if (Number.isFinite(Number(profile.fontSize))) {
-      config.fontSize = Math.min(120, Math.max(28, Number(profile.fontSize)));
+      config.fontSize = Math.min(120, Math.max(28, Math.round(Number(profile.fontSize))));
     }
     config.zenAnchor = normalizeZenAnchor(profile.zenAnchor);
 
@@ -700,7 +1270,7 @@
       if (!config.activePresetIdByDiscipline) {
         config.activePresetIdByDiscipline = { decimals: null, binaries: null };
       }
-      config.activePresetIdByDiscipline[disc] = profile.activePresetId || null;
+      config.activePresetIdByDiscipline[disc] = sanitizeSafeId(profile.activePresetId);
     }
 
     if (disc === 'decimals') {
@@ -714,34 +1284,24 @@
         config.decimalFreeBlockSize = Number(profile.decimalFreeBlockSize);
       }
       if (Array.isArray(profile.allowedDecimals)) {
-        config.allowedDecimals = profile.allowedDecimals
-          .map(Number)
-          .filter((d) => Number.isInteger(d) && d >= 0 && d <= 9);
+        config.allowedDecimals = sanitizeAllowedDecimals(profile.allowedDecimals);
       }
-      if (
-        profile.allowedDecimalGroupsBySize &&
-        typeof profile.allowedDecimalGroupsBySize === 'object'
-      ) {
+      if (isPlainJsonObj(profile.allowedDecimalGroupsBySize)) {
         config.allowedDecimalGroupsBySize = {
-          1: Array.isArray(profile.allowedDecimalGroupsBySize[1])
-            ? [...profile.allowedDecimalGroupsBySize[1]]
-            : null,
-          2: Array.isArray(profile.allowedDecimalGroupsBySize[2])
-            ? [...profile.allowedDecimalGroupsBySize[2]]
-            : null,
-          3: Array.isArray(profile.allowedDecimalGroupsBySize[3])
-            ? [...profile.allowedDecimalGroupsBySize[3]]
-            : null
+          1: sanitizeDecimalGroupsForSize(profile.allowedDecimalGroupsBySize[1], 1),
+          2: sanitizeDecimalGroupsForSize(profile.allowedDecimalGroupsBySize[2], 2),
+          3: sanitizeDecimalGroupsForSize(profile.allowedDecimalGroupsBySize[3], 3)
         };
       }
       if ('activeDecimalPanelId' in profile) {
-        config.activeDecimalPanelId = profile.activeDecimalPanelId || null;
+        config.activeDecimalPanelId = sanitizeSafeId(profile.activeDecimalPanelId);
       }
       if (!config.freeDraftSlotsByDiscipline) {
         config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
       }
-      if (Array.isArray(profile.freeDraftSlots)) {
-        config.freeDraftSlotsByDiscipline.decimals = cloneSlots(profile.freeDraftSlots);
+      const cleanDraft = sanitizeSlotsArray(profile.freeDraftSlots, 200);
+      if (cleanDraft) {
+        config.freeDraftSlotsByDiscipline.decimals = cleanDraft;
       } else {
         const matched = getActivePanel('decimals');
         config.freeDraftSlotsByDiscipline.decimals = matched ? cloneSlots(matched.slots) : null;
@@ -756,20 +1316,23 @@
       if (['stack2', 'stack3', 'inline', 'free'].includes(profile.binaryLayout)) {
         config.binaryLayout = profile.binaryLayout;
       }
-      if (profile.allowedBinariesByBits && typeof profile.allowedBinariesByBits === 'object') {
+      if (isPlainJsonObj(profile.allowedBinariesByBits)) {
         config.allowedBinariesByBits = {
-          ...structuredClone(DEFAULT_CONFIG.allowedBinariesByBits),
-          ...structuredClone(profile.allowedBinariesByBits)
+          2: sanitizeBinaryListForBits(profile.allowedBinariesByBits[2], 2),
+          3: sanitizeBinaryListForBits(profile.allowedBinariesByBits[3], 3),
+          4: sanitizeBinaryListForBits(profile.allowedBinariesByBits[4], 4),
+          5: sanitizeBinaryListForBits(profile.allowedBinariesByBits[5], 5)
         };
       }
       if ('activeBinaryPanelId' in profile) {
-        config.activeBinaryPanelId = profile.activeBinaryPanelId || null;
+        config.activeBinaryPanelId = sanitizeSafeId(profile.activeBinaryPanelId);
       }
       if (!config.freeDraftSlotsByDiscipline) {
         config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
       }
-      if (Array.isArray(profile.freeDraftSlots)) {
-        config.freeDraftSlotsByDiscipline.binaries = cloneSlots(profile.freeDraftSlots);
+      const cleanDraft = sanitizeSlotsArray(profile.freeDraftSlots, 200);
+      if (cleanDraft) {
+        config.freeDraftSlotsByDiscipline.binaries = cleanDraft;
       } else {
         const matched = getActivePanel('binaries');
         config.freeDraftSlotsByDiscipline.binaries = matched ? cloneSlots(matched.slots) : null;
@@ -866,7 +1429,7 @@
       const raw = localStorage.getItem(BOOT_CACHE_KEY);
       if (!raw) return false;
       const cached = JSON.parse(raw);
-      if (!cached || typeof cached !== 'object') return false;
+      if (!isPlainJsonObj(cached) || hasUnsafeJsonKeys(cached)) return false;
 
       config = mergeConfig(cached.config);
       panels = mergePanels(cached.panels);
@@ -898,102 +1461,186 @@
   }
 
   function mergeConfig(saved) {
-    if (!saved) return structuredClone(DEFAULT_CONFIG);
-    const merged = { ...structuredClone(DEFAULT_CONFIG), ...saved };
+    const merged = structuredClone(DEFAULT_CONFIG);
+    if (!isPlainJsonObj(saved)) return merged;
 
     // Mientras Binarios esté desactivado, forzar Decimales
     merged.discipline = 'decimals';
+    merged.mode = saved.mode === 'fast' ? 'fast' : 'slow';
 
-    if (!['2', '3', 'free'].includes(merged.decimalGrouping)) {
-      merged.decimalGrouping = '2';
-    }
-    if (![1, 2, 3].includes(Number(merged.decimalFreeBlockSize))) {
-      merged.decimalFreeBlockSize = 2;
-    }
+    const durVal = Number(saved.duration);
+    merged.duration = Number.isFinite(durVal)
+      ? Math.round(Math.min(60, Math.max(0.1, durVal)) * 10) / 10
+      : DEFAULT_CONFIG.duration;
 
-    merged.allowedBinariesByBits = {
-      ...structuredClone(DEFAULT_CONFIG.allowedBinariesByBits),
-      ...(saved.allowedBinariesByBits || {})
-    };
+    const delayVal = Number(saved.countdown);
+    merged.countdown = Number.isFinite(delayVal)
+      ? Math.round(Math.min(3, Math.max(0, delayVal)) * 10) / 10
+      : DEFAULT_CONFIG.countdown;
+
+    const fsVal = Number(saved.fontSize);
+    merged.fontSize = Number.isFinite(fsVal)
+      ? Math.min(120, Math.max(28, Math.round(fsVal)))
+      : DEFAULT_CONFIG.fontSize;
+
+    merged.theme = saved.theme === 'light' ? 'light' : 'dark';
+    merged.startTrigger = saved.startTrigger === 'keyup' ? 'keyup' : 'keydown';
+    merged.showPreview =
+      saved.showPreview === undefined ? DEFAULT_CONFIG.showPreview : Boolean(saved.showPreview);
+    merged.hotkeys = sanitizeHotkeys(saved.hotkeys);
+
+    const decLen = parseInt(saved.decimalLength, 10);
+    merged.decimalLength = Number.isFinite(decLen)
+      ? Math.min(200, Math.max(1, decLen))
+      : DEFAULT_CONFIG.decimalLength;
+    merged.decimalGrouping = ['2', '3', 'free'].includes(saved.decimalGrouping)
+      ? saved.decimalGrouping
+      : DEFAULT_CONFIG.decimalGrouping;
+    merged.decimalFreeBlockSize = [1, 2, 3].includes(Number(saved.decimalFreeBlockSize))
+      ? Number(saved.decimalFreeBlockSize)
+      : DEFAULT_CONFIG.decimalFreeBlockSize;
+    merged.allowedDecimals = Array.isArray(saved.allowedDecimals)
+      ? sanitizeAllowedDecimals(saved.allowedDecimals)
+      : [...DEFAULT_CONFIG.allowedDecimals];
     merged.allowedDecimalGroupsBySize = {
-      1: Array.isArray(saved.allowedDecimalGroupsBySize?.[1])
-        ? saved.allowedDecimalGroupsBySize[1]
-        : null,
-      2: Array.isArray(saved.allowedDecimalGroupsBySize?.[2])
-        ? saved.allowedDecimalGroupsBySize[2]
-        : null,
-      3: Array.isArray(saved.allowedDecimalGroupsBySize?.[3])
-        ? saved.allowedDecimalGroupsBySize[3]
-        : null
+      1: sanitizeDecimalGroupsForSize(saved.allowedDecimalGroupsBySize?.[1], 1),
+      2: sanitizeDecimalGroupsForSize(saved.allowedDecimalGroupsBySize?.[2], 2),
+      3: sanitizeDecimalGroupsForSize(saved.allowedDecimalGroupsBySize?.[3], 3)
     };
-    merged.hotkeys = {
-      ...DEFAULT_HOTKEYS,
-      ...(saved.hotkeys || {})
+    merged.activeDecimalPanelId = sanitizeSafeId(saved.activeDecimalPanelId);
+
+    merged.binaryBitLength = [2, 3, 4, 5].includes(Number(saved.binaryBitLength))
+      ? Number(saved.binaryBitLength)
+      : DEFAULT_CONFIG.binaryBitLength;
+    const binChains = parseInt(saved.binaryChainCount, 10);
+    merged.binaryChainCount = Number.isFinite(binChains)
+      ? Math.min(80, Math.max(1, binChains))
+      : DEFAULT_CONFIG.binaryChainCount;
+    merged.binaryLayout = ['stack2', 'stack3', 'inline', 'free'].includes(saved.binaryLayout)
+      ? saved.binaryLayout
+      : DEFAULT_CONFIG.binaryLayout;
+    merged.allowedBinariesByBits = {
+      2: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[2], 2),
+      3: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[3], 3),
+      4: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[4], 4),
+      5: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[5], 5)
     };
+    merged.activeBinaryPanelId = sanitizeSafeId(saved.activeBinaryPanelId);
+
+    const fallbackDecSlot =
+      merged.duration === 1 ? '1' : merged.duration === 4 ? '4' : 'custom';
     merged.activeTimeSlotByDiscipline = {
       decimals: ['1', '4', 'custom'].includes(saved.activeTimeSlotByDiscipline?.decimals)
         ? saved.activeTimeSlotByDiscipline.decimals
-        : saved.duration === 1
-          ? '1'
-          : saved.duration === 4
-            ? '4'
-            : 'custom',
+        : fallbackDecSlot,
       binaries: ['1', '4', 'custom'].includes(saved.activeTimeSlotByDiscipline?.binaries)
         ? saved.activeTimeSlotByDiscipline.binaries
-        : saved.duration === 1
-          ? '1'
-          : saved.duration === 4
-            ? '4'
-            : 'custom'
+        : '1'
     };
     merged.activePresetIdByDiscipline = {
-      decimals: saved.activePresetIdByDiscipline?.decimals || null,
-      binaries: saved.activePresetIdByDiscipline?.binaries || null
+      decimals: sanitizeSafeId(saved.activePresetIdByDiscipline?.decimals),
+      binaries: sanitizeSafeId(saved.activePresetIdByDiscipline?.binaries)
     };
     merged.timeProfiles = {
       decimals: {
-        '1': saved.timeProfiles?.decimals?.['1'] || null,
-        '4': saved.timeProfiles?.decimals?.['4'] || null,
-        custom: saved.timeProfiles?.decimals?.custom || null
+        '1': isPlainJsonObj(saved.timeProfiles?.decimals?.['1'])
+          ? expandDisciplineProfile(saved.timeProfiles.decimals['1'], 'decimals', 1)
+          : null,
+        '4': isPlainJsonObj(saved.timeProfiles?.decimals?.['4'])
+          ? expandDisciplineProfile(saved.timeProfiles.decimals['4'], 'decimals', 4)
+          : null,
+        custom: isPlainJsonObj(saved.timeProfiles?.decimals?.custom)
+          ? expandDisciplineProfile(saved.timeProfiles.decimals.custom, 'decimals', 1)
+          : null
       },
       binaries: {
-        '1': saved.timeProfiles?.binaries?.['1'] || null,
-        '4': saved.timeProfiles?.binaries?.['4'] || null,
-        custom: saved.timeProfiles?.binaries?.custom || null
+        '1': isPlainJsonObj(saved.timeProfiles?.binaries?.['1'])
+          ? expandDisciplineProfile(saved.timeProfiles.binaries['1'], 'binaries', 1)
+          : null,
+        '4': isPlainJsonObj(saved.timeProfiles?.binaries?.['4'])
+          ? expandDisciplineProfile(saved.timeProfiles.binaries['4'], 'binaries', 4)
+          : null,
+        custom: isPlainJsonObj(saved.timeProfiles?.binaries?.custom)
+          ? expandDisciplineProfile(saved.timeProfiles.binaries.custom, 'binaries', 1)
+          : null
       }
     };
-    if (merged.theme !== 'dark' && merged.theme !== 'light') {
-      merged.theme = 'dark';
-    }
-    if (merged.startTrigger !== 'keydown' && merged.startTrigger !== 'keyup') {
-      merged.startTrigger = 'keydown';
-    }
-    const delayVal = Number(merged.countdown);
-    merged.countdown = Number.isFinite(delayVal)
-      ? Math.round(Math.min(3, Math.max(0, delayVal)) * 10) / 10
-      : 1;
 
-    merged.zenAnchor = normalizeZenAnchor(merged.zenAnchor);
+    merged.snapToGrid =
+      saved.snapToGrid === undefined ? DEFAULT_CONFIG.snapToGrid : Boolean(saved.snapToGrid);
+    const snapStep = Number(saved.gridSnapStep);
+    merged.gridSnapStep = Number.isFinite(snapStep)
+      ? Math.min(10, Math.max(0.1, snapStep))
+      : DEFAULT_CONFIG.gridSnapStep;
+    merged.zenAnchor = normalizeZenAnchor(saved.zenAnchor);
     merged.freeDraftSlotsByDiscipline = {
-      decimals: Array.isArray(saved.freeDraftSlotsByDiscipline?.decimals)
-        ? cloneSlots(saved.freeDraftSlotsByDiscipline.decimals)
-        : null,
-      binaries: Array.isArray(saved.freeDraftSlotsByDiscipline?.binaries)
-        ? cloneSlots(saved.freeDraftSlotsByDiscipline.binaries)
-        : null
+      decimals: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.decimals, 200),
+      binaries: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.binaries, 200)
     };
     return merged;
   }
 
   function mergePanels(savedPanels) {
     if (!Array.isArray(savedPanels)) return [];
-    return savedPanels.filter((p) => p && !p.isDefault);
+    const clean = [];
+    const seenIds = new Set();
+    const limit = Math.min(savedPanels.length, 200);
+    for (let i = 0; i < limit; i++) {
+      const sanitized = sanitizePanelObject(savedPanels[i], 'decimals');
+      if (sanitized && !seenIds.has(sanitized.id)) {
+        seenIds.add(sanitized.id);
+        clean.push(sanitized);
+      }
+    }
+    return clean;
   }
 
   function mergeInternalPresets(saved) {
+    const normalizeList = (list, disc) => {
+      if (!Array.isArray(list)) return [];
+      const clean = [];
+      const seenIds = new Set();
+      const limit = Math.min(list.length, 200);
+      for (let i = 0; i < limit; i++) {
+        const p = list[i];
+        if (!isPlainJsonObj(p)) continue;
+        const targetDisc =
+          p.discipline === 'binaries'
+            ? 'binaries'
+            : p.discipline === 'decimals'
+              ? 'decimals'
+              : disc;
+        const id =
+          sanitizeSafeId(p.id) ||
+          `preset_${Date.now()}_${i}`;
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+        const name =
+          typeof p.name === 'string' && p.name.trim()
+            ? p.name.trim().slice(0, 40)
+            : `Configuración ${clean.length + 1}`;
+        const savedAt =
+          typeof p.savedAt === 'string' && p.savedAt.length <= 40
+            ? p.savedAt
+            : new Date().toISOString();
+        const profile = isPlainJsonObj(p.profile)
+          ? expandDisciplineProfile(p.profile, targetDisc, p.profile.duration ?? 1)
+          : buildCanonicalDefaultProfile(targetDisc, 1);
+        const panel = sanitizePanelObject(p.panel, targetDisc);
+        clean.push({
+          id,
+          name,
+          discipline: targetDisc,
+          savedAt,
+          profile,
+          panel
+        });
+      }
+      return clean;
+    };
     return {
-      decimals: Array.isArray(saved?.decimals) ? saved.decimals : [],
-      binaries: Array.isArray(saved?.binaries) ? saved.binaries : []
+      decimals: normalizeList(saved?.decimals, 'decimals'),
+      binaries: normalizeList(saved?.binaries, 'binaries')
     };
   }
 
@@ -1040,13 +1687,21 @@
   }
 
   function exportSinglePresetFile(preset) {
+    const disc = preset.discipline || config.discipline;
     const payload = {
       name: preset.name,
-      discipline: preset.discipline || config.discipline,
+      discipline: disc,
       savedAt: preset.savedAt || new Date().toISOString(),
-      profile: preset.profile,
-      panel: preset.panel || null
+      profile:
+        compactDisciplineProfile(preset.profile, disc, 1, { includePresetId: false }) || {}
     };
+    if (preset.panel && Array.isArray(preset.panel.slots) && preset.panel.slots.length > 0) {
+      payload.panel = {
+        id: preset.panel.id,
+        name: preset.panel.name,
+        slots: cloneSlots(preset.panel.slots)
+      };
+    }
     const safeName = sanitizeFilename(preset.name) || 'configuracion';
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1058,27 +1713,28 @@
   }
 
   function applyLoadedPresetObject(rawData, presetId = null, shouldClose = true) {
-    if (!rawData || typeof rawData !== 'object') return;
+    if (!isPlainJsonObj(rawData) || hasUnsafeJsonKeys(rawData)) return;
     const disc = config.discipline;
 
     // Guardar la ranura saliente antes de aplicar el ajuste cargado
     saveCurrentIntoActiveTimeSlot(disc);
 
-    let profile = rawData;
-    if (rawData.profile && typeof rawData.profile === 'object') {
-      profile = rawData.profile;
-    } else if (rawData.config && typeof rawData.config === 'object') {
-      profile = rawData.config;
+    let rawProfile = rawData;
+    if (isPlainJsonObj(rawData.profile)) {
+      rawProfile = rawData.profile;
+    } else if (isPlainJsonObj(rawData.config)) {
+      rawProfile = rawData.config;
     }
+    const profile = expandDisciplineProfile(rawProfile, disc, rawProfile?.duration ?? 1);
+    if (!profile) return;
 
-    if (rawData.panel && rawData.panel.id && Array.isArray(rawData.panel.slots)) {
-      const exists = panels.some((p) => p.id === rawData.panel.id);
-      if (!exists) {
+    const cleanPanel = sanitizePanelObject(rawData.panel, disc);
+    if (cleanPanel) {
+      const exists = panels.some((p) => p.id === cleanPanel.id);
+      if (!exists && panels.length < 200) {
         panels.push({
-          id: rawData.panel.id,
-          name: rawData.panel.name || 'Panel importado',
-          discipline: disc,
-          slots: cloneSlots(rawData.panel.slots)
+          ...cleanPanel,
+          discipline: disc
         });
         persistPanels();
       }
@@ -1398,8 +2054,13 @@
 
   function updateDecimalGroupsButtonState() {
     const isOpen = !els.decGroupsPopover.classList.contains('hidden');
+    const hasCustomFilter = getCustomDecimalGroupPool() !== null;
     els.btnDecGroupsSettings.textContent = 'Ajustes';
     els.btnDecGroupsSettings.classList.toggle('active', isOpen);
+    els.btnDecGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
+    els.btnDecGroupsSettings.title = hasCustomFilter
+      ? 'Filtro personalizado de agrupaciones activo'
+      : 'Elegir agrupaciones específicas permitidas';
   }
 
   function closeDecGroupsPopover() {
@@ -1427,12 +2088,18 @@
     const size = getCurrentDecimalGroupSize();
     const allGroups = generateAllDecimalGroups(size);
     const customPool = getCustomDecimalGroupPool(size);
-    const activeSet = customPool === null ? null : new Set(customPool);
+    const digitSet = new Set(config.allowedDecimals);
+    const activeSet =
+      customPool === null
+        ? digitSet.size === 10
+          ? null
+          : new Set(allGroups.filter((g) => g.split('').every((ch) => digitSet.has(Number(ch)))))
+        : new Set(customPool);
     const activeCount = activeSet === null ? allGroups.length : activeSet.size;
     const query = els.inputDecGroupsSearch.value.trim();
 
     els.decGroupsTitle.textContent = size === 1 ? 'Dígitos' : `Agrupaciones de ${size}`;
-    els.decGroupsCount.textContent = `(${activeCount} / ${allGroups.length} seleccionadas)`;
+    els.decGroupsCount.textContent = `(${activeCount}/${allGroups.length})`;
 
     const filtered = query ? allGroups.filter((g) => g.includes(query)) : allGroups;
     const visible = filtered.slice(0, runtime.decGroupsRenderLimit);
@@ -1446,9 +2113,9 @@
       btn.type = 'button';
       btn.className = `dec-group-chip ${isActive ? 'active' : ''}`;
       btn.textContent = grp;
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
         abortTrainingToIdle();
-        toggleDecimalGroupItem(grp, size, allGroups);
+        toggleDecimalGroupItem(grp, size, allGroups, e.shiftKey);
       });
       frag.appendChild(btn);
     });
@@ -1458,12 +2125,44 @@
     updateDecimalGroupsButtonState();
   }
 
-  function toggleDecimalGroupItem(grp, size, allGroups) {
+  function toggleDecimalGroupItem(grp, size, allGroups, useShift = false) {
     const current = getCustomDecimalGroupPool(size);
-    const nextSet = new Set(current === null ? allGroups : current);
+    const digitSet = new Set(config.allowedDecimals);
+    const initialList =
+      current === null
+        ? digitSet.size === 10
+          ? allGroups
+          : allGroups.filter((g) => g.split('').every((ch) => digitSet.has(Number(ch))))
+        : current;
+    const nextSet = new Set(initialList);
+    const anchor = runtime.lastDecGroupAnchor;
+    delete runtime.savedCustomGroupsByDigit;
+    runtime.savedCustomGroupsByDigit = {};
 
-    if (nextSet.has(grp)) nextSet.delete(grp);
-    else nextSet.add(grp);
+    if (useShift && anchor && anchor.size === size) {
+      const idxA = allGroups.indexOf(anchor.code);
+      const idxB = allGroups.indexOf(grp);
+      if (idxA !== -1 && idxB !== -1) {
+        const start = Math.min(idxA, idxB);
+        const end = Math.max(idxA, idxB);
+        const targetActive = anchor.active;
+        for (let i = start; i <= end; i++) {
+          if (targetActive) nextSet.add(allGroups[i]);
+          else nextSet.delete(allGroups[i]);
+        }
+        runtime.lastDecGroupAnchor = { size, code: grp, active: targetActive };
+      } else {
+        const willAdd = !nextSet.has(grp);
+        if (willAdd) nextSet.add(grp);
+        else nextSet.delete(grp);
+        runtime.lastDecGroupAnchor = { size, code: grp, active: willAdd };
+      }
+    } else {
+      const willAdd = !nextSet.has(grp);
+      if (willAdd) nextSet.add(grp);
+      else nextSet.delete(grp);
+      runtime.lastDecGroupAnchor = { size, code: grp, active: willAdd };
+    }
 
     if (nextSet.size === allGroups.length) {
       config.allowedDecimalGroupsBySize[size] = null;
@@ -1641,7 +2340,7 @@
     const { refW, refH } = getStageReferenceDimensions();
     const fontSize = getEffectiveFontSize(config.fontSize, false);
 
-    const blockWidthPx = charsPerSlot * 0.64 * fontSize;
+    const blockWidthPx = charsPerSlot * 0.6 * fontSize;
     const gapXPx = 0.65 * fontSize;
     const stepXPx = blockWidthPx + gapXPx;
 
@@ -1650,7 +2349,7 @@
 
     const stepXPct = (stepXPx / refW) * 100;
     const stepYPx = (1.2 + 0.55) * fontSize;
-    const stepYPct = Math.max(6.5, Math.min(20, (stepYPx / refH) * 100));
+    const stepYPct = Math.max(6.5, Math.min(28, (stepYPx / refH) * 100));
 
     return { maxCols, stepXPct, stepYPct };
   }
@@ -1680,12 +2379,26 @@
     return slots;
   }
 
+  function buildPositionedItemsHTML(items, slots) {
+    const safeCoords = [];
+    const html = items
+      .map((text, idx) => {
+        const pos = slots[idx];
+        const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos?.x) || 0)));
+        const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos?.y) || 0)));
+        safeCoords.push({ x: safeX, y: safeY });
+        return `<div class="free-item" style="left:${safeX}%; top:${safeY}%;">${escapeHtml(text)}</div>`;
+      })
+      .join('');
+    return { html, safeCoords };
+  }
+
   function renderLinearRowChunksHTML(items, charsPerSlot = getCurrentCharsPerItem()) {
     const { maxCols } = getUniformGridMetrics(charsPerSlot);
     let html = '';
     for (let i = 0; i < items.length; i += maxCols) {
       const rowItems = items.slice(i, i + maxCols);
-      html += `<div class="seq-row">${rowItems.map((chunk) => `<span class="chunk">${chunk}</span>`).join('')}</div>`;
+      html += `<div class="seq-row">${rowItems.map((chunk) => `<span class="chunk">${escapeHtml(chunk)}</span>`).join('')}</div>`;
     }
     return html;
   }
@@ -1844,28 +2557,40 @@
     }
   }
 
+  const PREVIEW_CACHE_KEY = 'speed_memory_preview_v2';
+
+  function writePreviewCache(snapshot) {
+    try {
+      localStorage.setItem(PREVIEW_CACHE_KEY, JSON.stringify(snapshot));
+    } catch {}
+  }
+
   function renderIdlePreview() {
     updatePreviewToggleUI();
     const box = els.idlePreviewBox;
     if (!box || !config.showPreview) return;
 
-    const setPreviewHtml = (html) => {
+    const setPreviewHtml = (html, snapshot) => {
       box.innerHTML = html;
-      try {
-        localStorage.setItem('speed_memory_preview_html', html);
-      } catch {}
+      if (snapshot) writePreviewCache(snapshot);
     };
 
     if (isFreeModeActive() && !getWorkingFreeSlots()) {
-      setPreviewHtml(
-        '<span class="idle-preview-empty">Sin configuración personalizada de panel libre</span>'
-      );
+      const msg = 'Sin configuración personalizada de panel libre';
+      setPreviewHtml(`<span class="idle-preview-empty">${msg}</span>`, {
+        type: 'empty',
+        text: msg
+      });
       return;
     }
 
     const items = generatePreviewItems();
     if (items.length === 0) {
-      setPreviewHtml('<span class="idle-preview-empty">Sin elementos seleccionados</span>');
+      const msg = 'Sin elementos seleccionados';
+      setPreviewHtml(`<span class="idle-preview-empty">${msg}</span>`, {
+        type: 'empty',
+        text: msg
+      });
       return;
     }
 
@@ -1873,37 +2598,39 @@
     const { refW } = getStageReferenceDimensions();
     const scaledSize = Math.max(7, Math.round(config.fontSize * (boxWidth / refW) * 10) / 10);
 
-    if (isFreeModeActive()) {
-      const slots = getWorkingFreeSlots(config.discipline, items.length);
+    if (isFreeModeActive() || config.discipline === 'decimals') {
+      const slots = isFreeModeActive()
+        ? getWorkingFreeSlots(config.discipline, items.length)
+        : buildCompactRowSlots(items.length, getCurrentDecimalGroupSize());
       if (!slots) return;
-      const htmlItems = items
-        .map((text, idx) => {
-          const pos = slots[idx];
-          return `<div class="free-item" style="left:${pos.x}%; top:${pos.y}%;">${text}</div>`;
-        })
-        .join('');
+      const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(items, slots);
       setPreviewHtml(
-        `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`
+        `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`,
+        { type: 'free', scaledSize, items, slots: safeCoords }
       );
       return;
     }
 
     let innerHTML = '';
     let extraClass = '';
-    if (config.discipline === 'decimals') {
-      innerHTML = renderLinearRowChunksHTML(items);
-    } else if (config.binaryLayout === 'stack2') {
+    let snapshot;
+    if (config.binaryLayout === 'stack2') {
       innerHTML = renderStackedHTML(items, 2);
       extraClass = ' bin-stacked-mode';
+      snapshot = { type: 'stacked', scaledSize, rowsPerWord: 2, items };
     } else if (config.binaryLayout === 'stack3') {
       innerHTML = renderStackedHTML(items, 3);
       extraClass = ' bin-stacked-mode';
+      snapshot = { type: 'stacked', scaledSize, rowsPerWord: 3, items };
     } else {
+      const { maxCols } = getUniformGridMetrics(getCurrentCharsPerItem());
       innerHTML = renderLinearRowChunksHTML(items);
+      snapshot = { type: 'linear', scaledSize, maxCols, items };
     }
 
     setPreviewHtml(
-      `<div class="idle-preview-content${extraClass}" style="font-size:${scaledSize}px;">${innerHTML}</div>`
+      `<div class="idle-preview-content${extraClass}" style="font-size:${scaledSize}px;">${innerHTML}</div>`,
+      snapshot
     );
   }
 
@@ -2185,6 +2912,9 @@
     if (!els.decGroupsPopover.classList.contains('hidden')) {
       renderDecGroupsPopover();
     }
+    if (!els.decGroupsPopover.classList.contains('hidden')) {
+      renderDecGroupsPopover();
+    }
     if (!els.presetsPopover.classList.contains('hidden') && !runtime.renamingPresetId) {
       renderPresetsPopover();
     }
@@ -2218,16 +2948,34 @@
     }
   }
 
+  function isDigitPartialInCustomMode(digit) {
+    const size = getCurrentDecimalGroupSize();
+    const customPool = getCustomDecimalGroupPool(size);
+    if (customPool === null) return false;
+    const dStr = String(digit);
+    if (!config.allowedDecimals.includes(digit)) return false;
+    const allGroups = generateAllDecimalGroups(size);
+    const totalWithDigit = allGroups.filter((g) => g.includes(dStr)).length;
+    const presentCount = customPool.filter((g) => g.includes(dStr)).length;
+    return presentCount > 0 && presentCount < totalWithDigit;
+  }
+
   function renderDecimalPool() {
     const activeSet = new Set(config.allowedDecimals);
     els.decPoolContainer.innerHTML = '';
 
     for (let d = 0; d <= 9; d++) {
+      const isActive = activeSet.has(d);
+      const isPartial = isActive && isDigitPartialInCustomMode(d);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `digit-toggle ${activeSet.has(d) ? 'active' : ''}`;
+      btn.className = `digit-toggle${isActive ? ' active' : ''}${isPartial ? ' partial' : ''}`;
       btn.textContent = d;
-      btn.addEventListener('click', () => {
+      if (isPartial) {
+        btn.title = 'Dígito activo con filtro personalizado en Ajustes';
+      }
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
         abortTrainingToIdle();
         toggleDigitAndSyncGroups(d);
       });
@@ -2238,29 +2986,65 @@
   function toggleDigitAndSyncGroups(digit) {
     const dStr = String(digit);
     const digitSet = new Set(config.allowedDecimals);
-    const willEnable = !digitSet.has(digit);
+    const activeSize = getCurrentDecimalGroupSize();
+    const activeCustomPool = getCustomDecimalGroupPool(activeSize);
 
-    if (willEnable) {
-      digitSet.add(digit);
-    } else {
-      digitSet.delete(digit);
+    // En modo simple (sin filtro personalizado en Ajustes), alterna solo el dígito manteniendo null
+    if (activeCustomPool === null) {
+      if (digitSet.has(digit)) digitSet.delete(digit);
+      else digitSet.add(digit);
+      config.allowedDecimals = Array.from(digitSet).sort((a, b) => a - b);
+      showWarning('');
+      persistConfig();
+      syncUI();
+      return;
     }
-    config.allowedDecimals = Array.from(digitSet).sort((a, b) => a - b);
+
+    // En modo personalizado: ciclo Desactivado -> Personalizado (difuminado) -> Todos los posibles con ese dígito (azul) -> Desactivado
+    const allActiveGroups = generateAllDecimalGroups(activeSize);
+    const totalWithD = allActiveGroups.filter((g) => g.includes(dStr)).length;
+    const presentNow = activeCustomPool.filter((g) => g.includes(dStr));
+
+    let nextDigitAction; // 'off' | 'custom' | 'full'
+    if (presentNow.length === 0) {
+      nextDigitAction = 'custom';
+    } else if (presentNow.length < totalWithD) {
+      runtime.savedCustomGroupsByDigit[`${activeSize}:${digit}`] = [...presentNow];
+      nextDigitAction = 'full';
+    } else {
+      nextDigitAction = 'off';
+    }
+
+    if (nextDigitAction !== 'off') {
+      digitSet.add(digit);
+    }
 
     VALID_GROUP_SIZES.forEach((size) => {
       const allGroups = generateAllDecimalGroups(size);
       const current = getCustomDecimalGroupPool(size);
-      const nextSet = new Set(current === null ? allGroups : current);
+      if (current === null) return;
+      const nextSet = new Set(current);
 
-      if (!willEnable) {
+      if (nextDigitAction === 'off') {
         allGroups.forEach((grp) => {
           if (grp.includes(dStr)) nextSet.delete(grp);
         });
+      } else if (nextDigitAction === 'custom') {
+        const savedSubset =
+          size === activeSize ? runtime.savedCustomGroupsByDigit?.[`${size}:${digit}`] : null;
+        if (Array.isArray(savedSubset) && savedSubset.length > 0) {
+          savedSubset.forEach((grp) => {
+            if (grp.split('').every((ch) => digitSet.has(Number(ch)))) nextSet.add(grp);
+          });
+        } else {
+          allGroups.forEach((grp) => {
+            if (!grp.includes(dStr)) return;
+            if (grp.split('').every((ch) => digitSet.has(Number(ch)))) nextSet.add(grp);
+          });
+        }
       } else {
         allGroups.forEach((grp) => {
-          if (!grp.includes(dStr)) return;
-          const allDigitsAllowed = grp.split('').every((ch) => digitSet.has(Number(ch)));
-          if (allDigitsAllowed) nextSet.add(grp);
+          if (grp.includes(dStr)) nextSet.add(grp);
         });
       }
 
@@ -2271,6 +3055,7 @@
       }
     });
 
+    syncAllowedDigitsFromCurrentGroups();
     showWarning('');
     persistConfig();
     syncUI();
@@ -2309,7 +3094,7 @@
     for (let i = 0; i < items.length; i += rowsPerWord) {
       html += '<div class="bin-word-stack">';
       for (let r = 0; r < rowsPerWord && i + r < items.length; r++) {
-        html += `<div class="bin-row">${items[i + r]}</div>`;
+        html += `<div class="bin-row">${escapeHtml(items[i + r])}</div>`;
       }
       html += '</div>';
     }
@@ -2321,21 +3106,13 @@
     el.style.fontSize = `${getEffectiveFontSize(config.fontSize, isFreeModeActive())}px`;
     el.classList.remove('free-mode', 'bin-stacked-mode');
 
-    if (isFreeModeActive()) {
-      const slots = getWorkingFreeSlots(config.discipline, items.length);
+    if (isFreeModeActive() || config.discipline === 'decimals') {
+      const slots = isFreeModeActive()
+        ? getWorkingFreeSlots(config.discipline, items.length)
+        : buildCompactRowSlots(items.length, getCurrentDecimalGroupSize());
       if (!slots) return;
       el.classList.add('free-mode');
-      el.innerHTML = items
-        .map((text, idx) => {
-          const pos = slots[idx];
-          return `<div class="free-item" style="left:${pos.x}%; top:${pos.y}%;">${text}</div>`;
-        })
-        .join('');
-      return;
-    }
-
-    if (config.discipline === 'decimals') {
-      el.innerHTML = renderLinearRowChunksHTML(items);
+      el.innerHTML = buildPositionedItemsHTML(items, slots).html;
       return;
     }
 
@@ -2612,9 +3389,9 @@
         const expChar = itemStr[i];
         const typChar = typed[cursor++];
         if (typChar === expChar) {
-          groupHtml += `<div class="diff-cell ok"><span class="expected">${expChar}</span><span class="typed">✓</span></div>`;
+          groupHtml += `<div class="diff-cell ok"><span class="expected">${escapeHtml(expChar)}</span><span class="typed">✓</span></div>`;
         } else {
-          groupHtml += `<div class="diff-cell err"><span class="expected">${expChar}</span><span class="typed">${typChar ?? '—'}</span></div>`;
+          groupHtml += `<div class="diff-cell err"><span class="expected">${escapeHtml(expChar)}</span><span class="typed">${escapeHtml(typChar ?? '—')}</span></div>`;
         }
       }
       groupHtml += '</div>';
@@ -2687,7 +3464,9 @@
       html = `<div class="history-spatial-preview" style="font-size:${previewSize}px;">`;
       att.items.forEach((text, idx) => {
         const pos = att.slots[idx];
-        html += `<div class="history-spatial-item" style="left:${pos.x}%; top:${pos.y}%;">${text}</div>`;
+        const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos?.x) || 0)));
+        const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos?.y) || 0)));
+        html += `<div class="history-spatial-item" style="left:${safeX}%; top:${safeY}%;">${escapeHtml(text)}</div>`;
       });
       html += '</div>';
     } else if (
@@ -2697,7 +3476,7 @@
       const rows = att.binaryLayout === 'stack2' ? 2 : 3;
       html = `<div class="history-linear-box">${renderStackedHTML(att.items, rows)}</div>`;
     } else {
-      html = `<div class="history-linear-box">${att.items.map((t) => `<span class="chunk">${t}</span>`).join('')}</div>`;
+      html = `<div class="history-linear-box">${att.items.map((t) => `<span class="chunk">${escapeHtml(t)}</span>`).join('')}</div>`;
     }
 
     els.historyDisplay.innerHTML = html;
@@ -2913,7 +3692,7 @@
       btn.type = 'button';
       btn.className = 'ctx-menu-item';
       btn.disabled = Boolean(item.disabled);
-      btn.innerHTML = `<span>${item.label}</span>${item.shortcut ? `<kbd>${item.shortcut}</kbd>` : ''}`;
+      btn.innerHTML = `<span>${escapeHtml(item.label)}</span>${item.shortcut ? `<kbd>${escapeHtml(item.shortcut)}</kbd>` : ''}`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         hideEditorContextMenu();
@@ -3634,7 +4413,7 @@
       item.style.left = `${slot.x}%`;
       item.style.top = `${slot.y}%`;
       item.style.fontSize = `${previewFontSize}px`;
-      item.innerHTML = `<span class="slot-index">#${idx + 1}</span><span>${getSampleTextForSlot(idx)}</span>`;
+      item.innerHTML = `<span class="slot-index">#${idx + 1}</span><span>${escapeHtml(getSampleTextForSlot(idx))}</span>`;
 
       attachDragHandlers(item, idx);
       item.addEventListener('contextmenu', (e) => openSlotContextMenu(e, idx));
@@ -4137,7 +4916,13 @@
     const file = e.target.files[0];
     if (!file) return;
     try {
+      if (file.size > 2 * 1024 * 1024) {
+        throw new Error('Archivo demasiado grande.');
+      }
       const parsed = JSON.parse(await file.text());
+      if (!isPlainJsonObj(parsed) || hasUnsafeJsonKeys(parsed)) {
+        throw new Error('Archivo no válido.');
+      }
       const disc = config.discipline;
       const fallbackName = file.name.replace(/\.json$/i, '').slice(0, 40) || 'Importado';
       const presetName =
@@ -4157,6 +4942,9 @@
         savedId = internalPresets[disc][existingIdx].id;
         internalPresets[disc][existingIdx] = { id: savedId, ...payload };
       } else {
+        if (internalPresets[disc].length >= 200) {
+          throw new Error('Límite de configuraciones alcanzado.');
+        }
         savedId = `preset_${Date.now()}`;
         internalPresets[disc].push({ id: savedId, ...payload });
       }
@@ -4165,8 +4953,8 @@
       await persistConfig();
       showPresetsNote('');
       renderPresetsPopover();
-    } catch {
-      showPresetsNote('Archivo .json no válido.');
+    } catch (err) {
+      showPresetsNote(err?.message || 'Archivo .json no válido.');
     } finally {
       els.inputImportSinglePreset.value = '';
     }
@@ -4189,6 +4977,7 @@
 
   els.btnDecGroupsAll.addEventListener('click', () => {
     abortTrainingToIdle();
+    runtime.lastDecGroupAnchor = null;
     const size = getCurrentDecimalGroupSize();
     config.allowedDecimalGroupsBySize[size] = null;
     syncAllowedDigitsFromCurrentGroups();
@@ -4201,6 +4990,7 @@
 
   els.btnDecGroupsNone.addEventListener('click', () => {
     abortTrainingToIdle();
+    runtime.lastDecGroupAnchor = null;
     const size = getCurrentDecimalGroupSize();
     config.allowedDecimalGroupsBySize[size] = [];
     syncAllowedDigitsFromCurrentGroups();
@@ -4573,6 +5363,66 @@
     });
   }
 
+  function bindTouchVerticalScrubber(inputEl, stepFn) {
+    let startY = 0;
+    let lastY = 0;
+    let accumY = 0;
+    let dragging = false;
+    const DRAG_THRESHOLD_PX = 8;
+    const STEP_PX = 16;
+
+    inputEl.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 1) return;
+        startY = e.touches[0].clientY;
+        lastY = startY;
+        accumY = 0;
+        dragging = false;
+      },
+      { passive: true }
+    );
+
+    inputEl.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length !== 1) return;
+        const y = e.touches[0].clientY;
+        if (!dragging) {
+          if (Math.abs(y - startY) < DRAG_THRESHOLD_PX) return;
+          dragging = true;
+          inputEl.blur();
+        }
+        e.preventDefault();
+        accumY += y - lastY;
+        lastY = y;
+
+        // Deslizar hacia arriba (accumY < 0) -> baja el número; hacia abajo (accumY > 0) -> sube
+        while (Math.abs(accumY) >= STEP_PX) {
+          if (accumY < 0) {
+            stepFn(-1);
+            accumY += STEP_PX;
+          } else {
+            stepFn(1);
+            accumY -= STEP_PX;
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    const endTouch = (e) => {
+      if (dragging && e.cancelable) {
+        e.preventDefault();
+      }
+      dragging = false;
+      accumY = 0;
+    };
+
+    inputEl.addEventListener('touchend', endTouch, { passive: false });
+    inputEl.addEventListener('touchcancel', endTouch, { passive: false });
+  }
+
   function setupNumberInputControls(inputEl, stepFn) {
     inputEl.addEventListener('keydown', (e) => {
       if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
@@ -4596,6 +5446,8 @@
       },
       { passive: false }
     );
+
+    bindTouchVerticalScrubber(inputEl, stepFn);
   }
 
   // Decimales
@@ -4662,8 +5514,11 @@
     });
   });
 
-  els.btnDecPoolAll.addEventListener('click', () => {
+  els.btnDecPoolAll.addEventListener('click', (e) => {
+    e.stopPropagation();
     abortTrainingToIdle();
+    runtime.lastDecGroupAnchor = null;
+    runtime.savedCustomGroupsByDigit = {};
     config.allowedDecimals = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
     VALID_GROUP_SIZES.forEach((size) => {
       config.allowedDecimalGroupsBySize[size] = null;
@@ -4673,11 +5528,14 @@
     syncUI();
   });
 
-  els.btnDecPoolNone.addEventListener('click', () => {
+  els.btnDecPoolNone.addEventListener('click', (e) => {
+    e.stopPropagation();
     abortTrainingToIdle();
+    runtime.lastDecGroupAnchor = null;
+    runtime.savedCustomGroupsByDigit = {};
     config.allowedDecimals = [];
     VALID_GROUP_SIZES.forEach((size) => {
-      config.allowedDecimalGroupsBySize[size] = [];
+      config.allowedDecimalGroupsBySize[size] = null;
     });
     persistConfig();
     syncUI();
@@ -5045,6 +5903,9 @@
           savedId = existing.id;
           existing.slots = cloneSlots(cleanSlots);
         } else {
+          if (panels.length >= 200) {
+            throw new Error('Límite de paneles alcanzado.');
+          }
           savedId = `panel_${Date.now()}`;
           panels.push({
             id: savedId,
@@ -5088,46 +5949,43 @@
     persistConfig();
   });
 
-  // Validación defensiva de copias de seguridad completas
-  function isPlainJsonObj(val) {
-    return val !== null && typeof val === 'object' && !Array.isArray(val);
-  }
-
-  function hasUnsafeJsonKeys(obj, depth = 0) {
-    if (depth > 10 || obj === null || typeof obj !== 'object') return false;
-    if (Array.isArray(obj)) {
-      return obj.some((item) => hasUnsafeJsonKeys(item, depth + 1));
-    }
-    const keys = Object.keys(obj);
-    for (let i = 0; i < keys.length; i++) {
-      if (keys[i] === '__proto__' || keys[i] === 'prototype' || keys[i] === 'constructor') {
-        return true;
-      }
-      if (hasUnsafeJsonKeys(obj[keys[i]], depth + 1)) return true;
-    }
-    return false;
-  }
-
-  // Instantánea completa y validación defensiva para copias de seguridad (.json)
+  // Instantánea compacta (omite valores por defecto y disciplinas intactas) y validación defensiva
   async function buildFullBackupPayload() {
     saveCurrentIntoActiveTimeSlot(config.discipline);
     const casilleroData =
-      typeof window.CasilleroManager.getData === 'function'
-        ? window.CasilleroManager.getData()
-        : await window.SpeedMemoryDB.get('casillero', null);
+      typeof window.CasilleroManager.getExportData === 'function'
+        ? window.CasilleroManager.getExportData()
+        : typeof window.CasilleroManager.getData === 'function'
+          ? window.CasilleroManager.getData()
+          : await window.SpeedMemoryDB.get('casillero', null);
     const statsData =
       typeof window.StatsManager?.getData === 'function'
         ? window.StatsManager.getData()
         : await window.SpeedMemoryDB.get('stats', []);
 
-    return {
+    const payload = {
       schemaVersion: 2,
-      config: structuredClone(config),
-      panels: structuredClone(panels),
-      configPresets: structuredClone(internalPresets),
-      casillero: casilleroData,
-      stats: Array.isArray(statsData) ? statsData : []
+      config: compactConfigForExport(config)
     };
+
+    if (Array.isArray(panels) && panels.length > 0) {
+      payload.panels = structuredClone(panels);
+    }
+
+    const compactPresets = compactPresetsForExport(internalPresets);
+    if (compactPresets) {
+      payload.configPresets = compactPresets;
+    }
+
+    if (casilleroData) {
+      payload.casillero = casilleroData;
+    }
+
+    if (Array.isArray(statsData) && statsData.length > 0) {
+      payload.stats = statsData;
+    }
+
+    return payload;
   }
 
   function mergeStatsArrays(existing, incoming) {
@@ -5154,11 +6012,14 @@
       );
     }
 
-    if (!Array.isArray(parsed.panels) || !isPlainJsonObj(parsed.configPresets)) {
+    if (
+      (parsed.panels !== undefined && !Array.isArray(parsed.panels)) ||
+      (parsed.configPresets !== undefined && !isPlainJsonObj(parsed.configPresets))
+    ) {
       throw new Error('Estructura de copia incompleta o incompatible.');
     }
 
-    // Validar estrictamente el casillero antes de tocar nada
+    // Validar estrictamente el casillero antes de tocar nada (si se omitió, restaura el casillero por defecto)
     let validatedCasillero = null;
     if (parsed.casillero !== undefined && parsed.casillero !== null) {
       if (typeof window.CasilleroManager.validateFullCasillero === 'function') {
@@ -5169,6 +6030,8 @@
           );
         }
       }
+    } else if (typeof window.CasilleroManager.createDefaultData === 'function') {
+      validatedCasillero = window.CasilleroManager.createDefaultData();
     }
 
     // Validar estrictamente las estadísticas si vienen incluidas (se combinan sin borrar las locales)
@@ -5195,6 +6058,7 @@
     config = nextConfig;
     panels = nextPanels;
     internalPresets = nextPresets;
+    saveCurrentIntoActiveTimeSlot(config.discipline);
     reconcileSlotPresets();
     runtime.draftSlots = null;
     runtime.presetOverwriteMode = false;
@@ -5272,12 +6136,12 @@
       type: 'speed-memory-backup',
       schemaVersion: payload.schemaVersion,
       exportedAt: new Date().toISOString(),
-      config: payload.config,
-      panels: payload.panels,
-      configPresets: payload.configPresets,
-      casillero: payload.casillero,
-      stats: payload.stats
+      config: payload.config
     };
+    if (payload.panels) fullBackup.panels = payload.panels;
+    if (payload.configPresets) fullBackup.configPresets = payload.configPresets;
+    if (payload.casillero) fullBackup.casillero = payload.casillero;
+    if (payload.stats) fullBackup.stats = payload.stats;
 
     const json = JSON.stringify(fullBackup, null, 2);
     const blob = new Blob([json], { type: 'application/json' });

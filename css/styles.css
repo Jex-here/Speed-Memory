@@ -560,6 +560,11 @@ input[type="range"] {
   border-color: var(--accent);
 }
 
+.digit-toggle.active.partial {
+  opacity: 0.52;
+  border-style: dashed;
+}
+
 .binary-pool-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1087,6 +1092,8 @@ kbd {
   white-space: nowrap;
   font-family: var(--mono);
   font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
   color: #ffffff;
 }
 
@@ -1494,6 +1501,11 @@ kbd {
   border-color: var(--accent);
 }
 
+.cas-simple-input::placeholder {
+  color: var(--muted);
+  opacity: 0.35;
+}
+
 .cas-simple-card.conflict .cas-simple-input {
   border-color: color-mix(in srgb, var(--warning) 60%, var(--border));
 }
@@ -1681,7 +1693,7 @@ kbd {
   min-height: 0;
   overflow-y: auto;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-content: start;
   gap: 6px;
   padding-right: 4px;
@@ -2152,7 +2164,8 @@ body.zen-active #view-idle .shortcuts-help {
 }
 
 .pool-settings-btn:hover,
-.pool-settings-btn.active {
+.pool-settings-btn.active,
+.pool-settings-btn.has-custom-filter {
   border-color: var(--accent) !important;
   color: var(--accent) !important;
   background: rgba(56, 189, 248, 0.14) !important;
@@ -2225,6 +2238,7 @@ body.zen-active #view-idle .shortcuts-help {
   font-weight: 700;
   text-align: center;
   cursor: pointer;
+  user-select: none;
   transition: 0.1s;
 }
 
@@ -3337,6 +3351,11 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   .cas-tile {
     padding: 4px 6px;
     gap: 5px;
+  }
+
+  #input-dec-length,
+  #input-bin-chains {
+    touch-action: pan-x;
   }
 
   /* Adaptación al Modo Día en móvil */

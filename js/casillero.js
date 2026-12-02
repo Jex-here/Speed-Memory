@@ -17,15 +17,25 @@
   };
 
   function isPlainObject(val) {
-    return val !== null && typeof val === 'object' && !Array.isArray(val);
+    if (val === null || typeof val !== 'object' || Array.isArray(val)) return false;
+    if (Object.prototype.toString.call(val) !== '[object Object]') return false;
+    const proto = Object.getPrototypeOf(val);
+    if (proto === null) return true;
+    const ctor = Object.prototype.hasOwnProperty.call(proto, 'constructor') && proto.constructor;
+    return (
+      typeof ctor === 'function' &&
+      Function.prototype.toString.call(ctor) === Function.prototype.toString.call(Object)
+    );
   }
 
   function hasDangerousKeys(obj, depth = 0) {
-    if (depth > 8 || obj === null || typeof obj !== 'object') return false;
+    if (obj === null || typeof obj !== 'object') return false;
+    if (depth > 12) return true;
     if (Array.isArray(obj)) {
       return obj.some((item) => hasDangerousKeys(item, depth + 1));
     }
-    const keys = Object.keys(obj);
+    if (!isPlainObject(obj)) return true;
+    const keys = Object.getOwnPropertyNames(obj);
     for (let i = 0; i < keys.length; i++) {
       if (DANGEROUS_KEYS.has(keys[i])) return true;
       if (hasDangerousKeys(obj[keys[i]], depth + 1)) return true;
@@ -161,59 +171,67 @@
     return out;
   }
 
-  // --- VALIDACIÓN ESTRICTA PARA IMPORTACIONES ---
+  // --- VALIDACIÓN ESTRICTA PARA IMPORTACIONES (ADMITE FORMATO COMPACTO Y COMPLETO) ---
   function validateDecimalsPayload(raw) {
     if (!isPlainObject(raw) || hasDangerousKeys(raw)) return null;
-    if (raw.mode !== 'simple' && raw.mode !== 'advanced') return null;
-    if (!isPlainObject(raw.simpleLetters)) return null;
-    if (!isPlainObject(raw.advancedOverrides)) return null;
-    if (!isPlainObject(raw.words)) return null;
+
+    const mode = raw.mode === undefined ? 'simple' : raw.mode;
+    if (mode !== 'simple' && mode !== 'advanced') return null;
 
     const cleanSimple = createEmptyDecimalSimpleMap();
-    const simpleKeys = Object.keys(raw.simpleLetters);
-    for (let i = 0; i < simpleKeys.length; i++) {
-      const k = simpleKeys[i];
-      if (!/^[0-9]$/.test(k)) return null;
-      const val = raw.simpleLetters[k];
-      if (typeof val !== 'string' || val.length > 60) return null;
-      cleanSimple[k] = formatTokenList(val);
+    if (raw.simpleLetters !== undefined) {
+      if (!isPlainObject(raw.simpleLetters)) return null;
+      const simpleKeys = Object.keys(raw.simpleLetters);
+      for (let i = 0; i < simpleKeys.length; i++) {
+        const k = simpleKeys[i];
+        if (!/^[0-9]$/.test(k)) return null;
+        const val = raw.simpleLetters[k];
+        if (typeof val !== 'string' || val.length > 60) return null;
+        cleanSimple[k] = formatTokenList(val);
+      }
     }
 
     const cleanOverrides = {};
-    const ovKeys = Object.keys(raw.advancedOverrides);
-    for (let i = 0; i < ovKeys.length; i++) {
-      const k = ovKeys[i];
-      if (!/^[0-9]$/.test(k)) return null;
-      const arr = raw.advancedOverrides[k];
-      if (!Array.isArray(arr) || arr.length > 12) return null;
-      const tokens = [];
-      const seen = new Set();
-      for (let j = 0; j < arr.length; j++) {
-        if (typeof arr[j] !== 'string' || arr[j].length > 12) return null;
-        const parsed = parseTokenList(arr[j]);
-        parsed.forEach((tok) => {
-          if (!seen.has(tok)) {
-            seen.add(tok);
-            tokens.push(tok);
-          }
-        });
+    if (raw.advancedOverrides !== undefined) {
+      if (!isPlainObject(raw.advancedOverrides)) return null;
+      const ovKeys = Object.keys(raw.advancedOverrides);
+      for (let i = 0; i < ovKeys.length; i++) {
+        const k = ovKeys[i];
+        if (!/^[0-9]$/.test(k)) return null;
+        const arr = raw.advancedOverrides[k];
+        if (!Array.isArray(arr) || arr.length > 12) return null;
+        const tokens = [];
+        const seen = new Set();
+        for (let j = 0; j < arr.length; j++) {
+          if (typeof arr[j] !== 'string' || arr[j].length > 12) return null;
+          const parsed = parseTokenList(arr[j]);
+          parsed.forEach((tok) => {
+            if (!seen.has(tok)) {
+              seen.add(tok);
+              tokens.push(tok);
+            }
+          });
+        }
+        if (tokens.length > 0) cleanOverrides[k] = tokens;
       }
-      if (tokens.length > 0) cleanOverrides[k] = tokens;
     }
 
     const cleanWords = {};
-    const wordKeys = Object.keys(raw.words);
-    if (wordKeys.length > 1110) return null;
-    for (let i = 0; i < wordKeys.length; i++) {
-      const code = wordKeys[i];
-      if (!/^\d{1,3}$/.test(code)) return null;
-      const w = raw.words[code];
-      if (typeof w !== 'string' || w.length > 60) return null;
-      if (w.trim()) cleanWords[code] = w.trim();
+    if (raw.words !== undefined) {
+      if (!isPlainObject(raw.words)) return null;
+      const wordKeys = Object.keys(raw.words);
+      if (wordKeys.length > 1110) return null;
+      for (let i = 0; i < wordKeys.length; i++) {
+        const code = wordKeys[i];
+        if (!/^\d{1,3}$/.test(code)) return null;
+        const w = raw.words[code];
+        if (typeof w !== 'string' || w.length > 60) return null;
+        if (w.trim()) cleanWords[code] = w.trim();
+      }
     }
 
     return {
-      mode: raw.mode,
+      mode,
       simpleLetters: cleanSimple,
       advancedOverrides: cleanOverrides,
       words: cleanWords
@@ -222,36 +240,42 @@
 
   function validateBinariesPayload(raw) {
     if (!isPlainObject(raw) || hasDangerousKeys(raw)) return null;
-    if (raw.mode !== 'simple' && raw.mode !== 'advanced') return null;
-    if (!isPlainObject(raw.simpleLettersByBits)) return null;
-    if (!isPlainObject(raw.wordsByBits)) return null;
+
+    const mode = raw.mode === undefined ? 'simple' : raw.mode;
+    if (mode !== 'simple' && mode !== 'advanced') return null;
 
     const clean = createDefaultBinaries();
-    clean.mode = raw.mode;
+    clean.mode = mode;
 
     const validBits = ['2', '3', '4', '5'];
-    for (const key of Object.keys(raw.simpleLettersByBits)) {
-      if (!validBits.includes(key)) return null;
-      const map = raw.simpleLettersByBits[key];
-      if (!isPlainObject(map)) return null;
-      const bits = Number(key);
-      const binRegex = new RegExp(`^[01]{${bits}}$`);
-      for (const [code, val] of Object.entries(map)) {
-        if (!binRegex.test(code) || typeof val !== 'string' || val.length > 40) return null;
-        const formatted = formatTokenList(val);
-        if (formatted) clean.simpleLettersByBits[bits][code] = formatted;
+    if (raw.simpleLettersByBits !== undefined) {
+      if (!isPlainObject(raw.simpleLettersByBits)) return null;
+      for (const key of Object.keys(raw.simpleLettersByBits)) {
+        if (!validBits.includes(key)) return null;
+        const map = raw.simpleLettersByBits[key];
+        if (!isPlainObject(map)) return null;
+        const bits = Number(key);
+        const binRegex = new RegExp(`^[01]{${bits}}$`);
+        for (const [code, val] of Object.entries(map)) {
+          if (!binRegex.test(code) || typeof val !== 'string' || val.length > 40) return null;
+          const formatted = formatTokenList(val);
+          if (formatted) clean.simpleLettersByBits[bits][code] = formatted;
+        }
       }
     }
 
-    for (const key of Object.keys(raw.wordsByBits)) {
-      if (!validBits.includes(key)) return null;
-      const map = raw.wordsByBits[key];
-      if (!isPlainObject(map)) return null;
-      const bits = Number(key);
-      const binRegex = new RegExp(`^[01]{${bits}}$`);
-      for (const [code, val] of Object.entries(map)) {
-        if (!binRegex.test(code) || typeof val !== 'string' || val.length > 60) return null;
-        if (val.trim()) clean.wordsByBits[bits][code] = val.trim();
+    if (raw.wordsByBits !== undefined) {
+      if (!isPlainObject(raw.wordsByBits)) return null;
+      for (const key of Object.keys(raw.wordsByBits)) {
+        if (!validBits.includes(key)) return null;
+        const map = raw.wordsByBits[key];
+        if (!isPlainObject(map)) return null;
+        const bits = Number(key);
+        const binRegex = new RegExp(`^[01]{${bits}}$`);
+        for (const [code, val] of Object.entries(map)) {
+          if (!binRegex.test(code) || typeof val !== 'string' || val.length > 60) return null;
+          if (val.trim()) clean.wordsByBits[bits][code] = val.trim();
+        }
       }
     }
 
@@ -263,7 +287,8 @@
     if (!isPlainObject(raw) || hasDangerousKeys(raw)) return null;
     if (raw.version !== CASILLERO_VERSION) return null;
 
-    const decimals = validateDecimalsPayload(raw.decimals);
+    const decimals =
+      raw.decimals !== undefined ? validateDecimalsPayload(raw.decimals) : createDefaultDecimals();
     if (!decimals) return null;
 
     const binaries =
@@ -275,6 +300,70 @@
       decimals,
       binaries
     };
+  }
+
+  // --- COMPACTACIÓN PARA EXPORTACIÓN (OMITE VALORES VACÍOS O POR DEFECTO) ---
+  function compactDecimalsForExport(dec) {
+    if (!dec || typeof dec !== 'object') return null;
+    const out = {};
+    if (dec.mode === 'advanced') out.mode = 'advanced';
+
+    const nonEmptySimple = {};
+    Object.entries(dec.simpleLetters || {}).forEach(([k, v]) => {
+      if (typeof v === 'string' && v.trim()) nonEmptySimple[k] = v.trim();
+    });
+    if (Object.keys(nonEmptySimple).length > 0) out.simpleLetters = nonEmptySimple;
+
+    const nonEmptyOverrides = {};
+    Object.entries(dec.advancedOverrides || {}).forEach(([k, arr]) => {
+      if (Array.isArray(arr) && arr.length > 0) nonEmptyOverrides[k] = [...arr];
+    });
+    if (Object.keys(nonEmptyOverrides).length > 0) out.advancedOverrides = nonEmptyOverrides;
+
+    const nonEmptyWords = {};
+    Object.entries(dec.words || {}).forEach(([k, v]) => {
+      if (typeof v === 'string' && v.trim()) nonEmptyWords[k] = v.trim();
+    });
+    if (Object.keys(nonEmptyWords).length > 0) out.words = nonEmptyWords;
+
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  function compactBinariesForExport(bin) {
+    if (!bin || typeof bin !== 'object') return null;
+    const out = {};
+    if (bin.mode === 'advanced') out.mode = 'advanced';
+
+    const nonEmptySimple = {};
+    Object.entries(bin.simpleLettersByBits || {}).forEach(([b, map]) => {
+      const cleaned = {};
+      Object.entries(map || {}).forEach(([k, v]) => {
+        if (typeof v === 'string' && v.trim()) cleaned[k] = v.trim();
+      });
+      if (Object.keys(cleaned).length > 0) nonEmptySimple[b] = cleaned;
+    });
+    if (Object.keys(nonEmptySimple).length > 0) out.simpleLettersByBits = nonEmptySimple;
+
+    const nonEmptyWords = {};
+    Object.entries(bin.wordsByBits || {}).forEach(([b, map]) => {
+      const cleaned = {};
+      Object.entries(map || {}).forEach(([k, v]) => {
+        if (typeof v === 'string' && v.trim()) cleaned[k] = v.trim();
+      });
+      if (Object.keys(cleaned).length > 0) nonEmptyWords[b] = cleaned;
+    });
+    if (Object.keys(nonEmptyWords).length > 0) out.wordsByBits = nonEmptyWords;
+
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  function getExportData() {
+    const out = { version: CASILLERO_VERSION };
+    const dec = compactDecimalsForExport(data.decimals);
+    const bin = compactBinariesForExport(data.binaries);
+    if (dec) out.decimals = dec;
+    if (bin) out.binaries = bin;
+    return dec || bin ? out : null;
   }
 
   // Migración solo para datos locales propios guardados en IndexedDB
@@ -309,7 +398,11 @@
           }
         }
         if (isPlainObject(saved.decimals.words)) {
-          base.decimals.words = { ...saved.decimals.words };
+          Object.entries(saved.decimals.words).forEach(([code, w]) => {
+            if (/^\d{1,3}$/.test(code) && typeof w === 'string' && w.trim()) {
+              base.decimals.words[code] = w.trim().slice(0, 60);
+            }
+          });
         }
       }
       if (isPlainObject(saved.binaries)) {
@@ -317,15 +410,26 @@
           base.binaries.mode = saved.binaries.mode;
         }
         [2, 3, 4, 5].forEach((b) => {
+          const binRegex = new RegExp(`^[01]{${b}}$`);
           if (isPlainObject(saved.binaries.simpleLettersByBits?.[b])) {
             const dst = {};
             Object.entries(saved.binaries.simpleLettersByBits[b]).forEach(([k, v]) => {
-              dst[k] = needsCommaMigration ? migrateSpaceSeparatedToCommas(v) : v;
+              if (binRegex.test(k) && typeof v === 'string') {
+                dst[k] = needsCommaMigration
+                  ? migrateSpaceSeparatedToCommas(v)
+                  : formatTokenList(v);
+              }
             });
             base.binaries.simpleLettersByBits[b] = dst;
           }
           if (isPlainObject(saved.binaries.wordsByBits?.[b])) {
-            base.binaries.wordsByBits[b] = { ...saved.binaries.wordsByBits[b] };
+            const dstWords = {};
+            Object.entries(saved.binaries.wordsByBits[b]).forEach(([k, v]) => {
+              if (binRegex.test(k) && typeof v === 'string' && v.trim()) {
+                dstWords[k] = v.trim().slice(0, 60);
+              }
+            });
+            base.binaries.wordsByBits[b] = dstWords;
           }
         });
       }
@@ -593,7 +697,11 @@
       btn.classList.toggle('active', btn.dataset.disc === ui.discipline);
     });
     els.modeBtns.forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.casMode === mode);
+      const isActive = btn.dataset.casMode === mode;
+      btn.classList.toggle('active', isActive);
+      btn.title = isActive
+        ? 'Configuración activa'
+        : 'Activar esta configuración (solo una está activa a la vez)';
     });
 
     const isBin = ui.discipline === 'binaries';
@@ -678,7 +786,7 @@
       input.className = 'cas-simple-input';
       input.autocomplete = 'off';
       input.spellcheck = false;
-      input.placeholder = isDec ? 'Ej: ch, j' : 'Ej: a, b';
+      input.placeholder = '—';
       input.value = source[code] || '';
 
       input.addEventListener('input', () => {
@@ -872,7 +980,11 @@
 
         chip.title =
           'Clic para editar atajos separados por comas (ej: ch, j). Vacío = deducción automática.';
-        chip.innerHTML = `<strong>${digit}</strong><span>${allForDigit.length > 0 ? allForDigit.join(', ') : '—'}</span>`;
+        const strongEl = document.createElement('strong');
+        strongEl.textContent = digit;
+        const spanEl = document.createElement('span');
+        spanEl.textContent = allForDigit.length > 0 ? allForDigit.join(', ') : '—';
+        chip.append(strongEl, spanEl);
         chip.addEventListener('click', () => {
           resetClearAllConfirm();
           ui.editingChipDigit = digit;
@@ -1087,12 +1199,16 @@
     saveNow();
     const disc = ui.discipline;
     const discLabel = disc === 'decimals' ? 'decimales' : 'binarios';
+    const compactData =
+      disc === 'decimals'
+        ? compactDecimalsForExport(data.decimals) || {}
+        : compactBinariesForExport(data.binaries) || {};
     const payload = {
       type: 'speed-memory-casillero',
       version: CASILLERO_VERSION,
       discipline: disc,
       exportedAt: new Date().toISOString(),
-      data: structuredClone(data[disc])
+      data: compactData
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1379,6 +1495,8 @@
     init,
     reload,
     getData,
+    getExportData,
+    createDefaultData,
     validateFullCasillero,
     open,
     close,
