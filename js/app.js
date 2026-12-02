@@ -91,10 +91,17 @@
   }
 
   function cloneSlots(slots) {
-    return (slots || []).map((s) => ({
-      x: roundCoord(Math.max(0, Math.min(100, Number(s?.x) || 0))),
-      y: roundCoord(Math.max(0, Math.min(100, Number(s?.y) || 0)))
-    }));
+    return (slots || []).map((s) => {
+      const out = {
+        x: roundCoord(Math.max(0, Math.min(100, Number(s?.x) || 0))),
+        y: roundCoord(Math.max(0, Math.min(100, Number(s?.y) || 0)))
+      };
+      const sz = Number(s?.size);
+      if (Number.isInteger(sz) && sz >= 1 && sz <= 200) {
+        out.size = sz;
+      }
+      return out;
+    });
   }
 
   function escapeHtml(str) {
@@ -151,10 +158,15 @@
       const x = Number(s.x);
       const y = Number(s.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-      clean.push({
+      const cleanSlot = {
         x: roundCoord(Math.max(0, Math.min(100, x))),
         y: roundCoord(Math.max(0, Math.min(100, y)))
-      });
+      };
+      const sz = Number(s.size);
+      if (Number.isInteger(sz) && sz >= 1 && sz <= 200) {
+        cleanSlot.size = sz;
+      }
+      clean.push(cleanSlot);
     }
     return clean.length > 0 ? clean : null;
   }
@@ -337,6 +349,7 @@
     editorUndoStack: [],
     editorRedoStack: [],
     editorClipboard: null,
+    editorReorderState: null,
     pasteRepeatCount: 0,
     decGroupsRenderLimit: GROUPS_RENDER_BATCH,
     lastDecGroupAnchor: null,
@@ -346,6 +359,10 @@
     panelOverwriteMode: false,
     renamingPanelId: null,
     recallPending: null,
+    recallSlotInputs: [],
+    recallUsingSlotMode: false,
+    recallSparseSnapshot: null,
+    lastSlotMouseFocusAt: 0,
     mobileUseSystemKeyboard: false,
     capturingHotkey: null,
     startKeyArmed: false,
@@ -511,6 +528,9 @@
     btnSnapGrid: document.getElementById('btn-snap-grid'),
     selectGridStep: document.getElementById('select-grid-step'),
     editorAutoActions: document.getElementById('editor-auto-actions'),
+    editorReorderBanner: document.getElementById('editor-reorder-banner'),
+    editorReorderText: document.getElementById('editor-reorder-text'),
+    btnCancelReorder: document.getElementById('btn-cancel-reorder'),
     layoutViewport: document.getElementById('layout-viewport'),
     layoutCanvas: document.getElementById('layout-canvas'),
     editorGridSvg: document.getElementById('editor-grid-svg'),
@@ -539,6 +559,7 @@
 
     // Ejecución
     sequenceDisplay: document.getElementById('sequence-display'),
+    recallSlotsBoard: document.getElementById('recall-slots-board'),
     hotkeyHintBar: document.getElementById('hotkey-hint-bar'),
     answerInput: document.getElementById('answer-input'),
     answerCounter: document.getElementById('answer-counter'),
@@ -2311,7 +2332,11 @@
   function getComparableSlotsKey(slots, count) {
     if (!Array.isArray(slots) || count <= 0 || slots.length < count) return '';
     return JSON.stringify(
-      slots.slice(0, count).map((s) => [roundCoord(Number(s.x) || 0), roundCoord(Number(s.y) || 0)])
+      slots.slice(0, count).map((s) => [
+        roundCoord(Number(s.x) || 0),
+        roundCoord(Number(s.y) || 0),
+        Number.isInteger(s.size) ? s.size : null
+      ])
     );
   }
 
@@ -2359,8 +2384,45 @@
     return null;
   }
 
+  function getRawFreeSlots(disc = config.discipline) {
+    const draft = config.freeDraftSlotsByDiscipline?.[disc];
+    if (Array.isArray(draft) && draft.length > 0) return draft;
+    const activePanel = getActivePanel(disc);
+    if (activePanel && Array.isArray(activePanel.slots) && activePanel.slots.length > 0) {
+      return activePanel.slots;
+    }
+    return null;
+  }
+
+  function getDecimalFreeSlotSizes(
+    slots = null,
+    totalDigits = config.decimalLength,
+    defaultSize = config.decimalFreeBlockSize
+  ) {
+    const safeTotal = Math.max(1, Number(totalDigits) || 1);
+    const safeDef = [1, 2, 3].includes(Number(defaultSize)) ? Number(defaultSize) : 2;
+    const sizes = [];
+    let used = 0;
+    let idx = 0;
+    while (used < safeTotal) {
+      const rawSize = slots && slots[idx] ? Number(slots[idx].size) : NaN;
+      const cap = Number.isInteger(rawSize) && rawSize >= 1 ? rawSize : safeDef;
+      const take = Math.min(cap, safeTotal - used);
+      sizes.push(take);
+      used += take;
+      idx++;
+    }
+    return sizes;
+  }
+
   function getSlotCountForCurrentConfig() {
     if (config.discipline === 'decimals') {
+      if (isFreeModeActive()) {
+        const rawSlots = getRawFreeSlots('decimals');
+        if (rawSlots && rawSlots.some((s) => Number.isInteger(s?.size))) {
+          return getDecimalFreeSlotSizes(rawSlots).length;
+        }
+      }
       return Math.ceil(config.decimalLength / config.decimalFreeBlockSize);
     }
     return config.binaryChainCount;
@@ -2385,8 +2447,10 @@
     return { refW: stageW, refH: stageH };
   }
 
-  function getUniformGridMetrics(charsPerSlot = getCurrentCharsPerItem()) {
-    const { refW, refH } = getStageReferenceDimensions();
+  function getUniformGridMetrics(charsPerSlot = getCurrentCharsPerItem(), refDims = null) {
+    const baseDims = getStageReferenceDimensions();
+    const refW = refDims?.refW || baseDims.refW;
+    const refH = refDims?.refH || baseDims.refH;
     const fontSize = getEffectiveFontSize(config.fontSize, false);
 
     const blockWidthPx = charsPerSlot * 0.6 * fontSize;
@@ -2398,14 +2462,16 @@
 
     const stepXPct = (stepXPx / refW) * 100;
     const stepYPx = (1.2 + 0.55) * fontSize;
-    const stepYPct = Math.max(6.5, Math.min(28, (stepYPx / refH) * 100));
+    const minStepYPct = refDims?.minVerticalRoom ? ((1.36 * fontSize + 10) / refH) * 100 : 6.5;
+    const maxStepYPct = refDims?.minVerticalRoom ? 40 : 28;
+    const stepYPct = Math.max(minStepYPct, Math.min(maxStepYPct, (stepYPx / refH) * 100));
 
     return { maxCols, stepXPct, stepYPct };
   }
 
-  function buildCompactRowSlots(count, charsPerSlot = getCurrentCharsPerItem()) {
+  function buildCompactRowSlots(count, charsPerSlot = getCurrentCharsPerItem(), refDims = null) {
     if (count <= 0) return [];
-    const { maxCols, stepXPct, stepYPct } = getUniformGridMetrics(charsPerSlot);
+    const { maxCols, stepXPct, stepYPct } = getUniformGridMetrics(charsPerSlot, refDims);
 
     if (count === 1) return [{ x: 50, y: 50 }];
 
@@ -2430,15 +2496,32 @@
     return slots;
   }
 
+  function getDecimalSlotAlignMissingChars(
+    itemLen,
+    slotObj,
+    baseSize = getCurrentDecimalGroupSize(),
+    disc = config.discipline
+  ) {
+    if (disc !== 'decimals' || baseSize <= 1) return 0;
+    if (itemLen <= 0 || itemLen >= baseSize) return 0;
+    if (slotObj && Number.isInteger(slotObj.size) && slotObj.size < baseSize) return 0;
+    return baseSize - itemLen;
+  }
+
   function buildPositionedItemsHTML(items, slots) {
     const safeCoords = [];
+    const baseSize = getCurrentDecimalGroupSize();
     const html = items
       .map((text, idx) => {
         const pos = slots[idx];
         const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos?.x) || 0)));
         const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos?.y) || 0)));
-        safeCoords.push({ x: safeX, y: safeY });
-        return `<div class="free-item" style="left:${safeX}%; top:${safeY}%;">${escapeHtml(text)}</div>`;
+        const coord = { x: safeX, y: safeY };
+        if (pos && Number.isInteger(pos.size)) coord.size = pos.size;
+        safeCoords.push(coord);
+        const missing = getDecimalSlotAlignMissingChars(text.length, pos, baseSize);
+        const alignStyle = missing > 0 ? ` --slot-align-missing:${missing};` : '';
+        return `<div class="free-item" style="left:${safeX}%; top:${safeY}%;${alignStyle}">${escapeHtml(text)}</div>`;
       })
       .join('');
     return { html, safeCoords };
@@ -2517,6 +2600,27 @@
     return arr[0] % max;
   }
 
+  function chunkDecimalSequence(seq) {
+    if (isFreeModeActive()) {
+      const slotSizes = getDecimalFreeSlotSizes(getRawFreeSlots('decimals'), seq.length);
+      const items = [];
+      let pos = 0;
+      slotSizes.forEach((len) => {
+        if (pos < seq.length) {
+          items.push(seq.slice(pos, pos + len));
+          pos += len;
+        }
+      });
+      return items;
+    }
+    const chunkSize = getCurrentDecimalGroupSize();
+    const items = [];
+    for (let i = 0; i < seq.length; i += chunkSize) {
+      items.push(seq.slice(i, i + chunkSize));
+    }
+    return items;
+  }
+
   function generateRoundData() {
     if (config.discipline === 'decimals') {
       const chunkSize = getCurrentDecimalGroupSize();
@@ -2536,11 +2640,7 @@
         }
       }
 
-      const items = [];
-      for (let i = 0; i < seq.length; i += chunkSize) {
-        items.push(seq.slice(i, i + chunkSize));
-      }
-      return { items, fullSequence: seq };
+      return { items: chunkDecimalSequence(seq), fullSequence: seq };
     }
 
     const pool = getActiveBinaryPool();
@@ -2572,11 +2672,7 @@
         }
       }
 
-      const items = [];
-      for (let i = 0; i < seq.length; i += chunkSize) {
-        items.push(seq.slice(i, i + chunkSize));
-      }
-      return items;
+      return chunkDecimalSequence(seq);
     }
 
     const pool = getActiveBinaryPool();
@@ -2702,6 +2798,10 @@
   function setView(viewKey) {
     Object.values(els.views).forEach((v) => v.classList.remove('active'));
     els.views[viewKey].classList.add('active');
+    if (viewKey !== 'RECALL') {
+      runtime.recallSparseSnapshot = null;
+      resetRecallSlotsUI();
+    }
     els.btnLastAttempt.classList.toggle('active', viewKey === 'HISTORY');
     updateMobileHistoryFab();
   }
@@ -3280,6 +3380,7 @@
       items: [...runtime.currentItems],
       fullSequence: runtime.fullSequence,
       decimalGrouping: config.decimalGrouping,
+      decimalFreeBlockSize: config.decimalFreeBlockSize,
       binaryLayout: config.binaryLayout,
       binaryBitLength: config.binaryBitLength,
       isFree: freeActive,
@@ -3337,6 +3438,7 @@
     if (runtime.phase !== 'RECALL') return;
     if (config.discipline === 'binaries' && digit !== '0' && digit !== '1') return;
     if (els.answerInput.value.length >= runtime.fullSequence.length) return;
+    runtime.recallSparseSnapshot = null;
     els.answerInput.value += digit;
     updateAnswerCounter();
   }
@@ -3344,8 +3446,491 @@
   function backspaceRecallDigit() {
     if (runtime.phase !== 'RECALL') return;
     if (els.answerInput.value.length === 0) return;
+    runtime.recallSparseSnapshot = null;
     els.answerInput.value = els.answerInput.value.slice(0, -1);
     updateAnswerCounter();
+  }
+
+  function resetRecallSlotsUI() {
+    runtime.recallUsingSlotMode = false;
+    runtime.recallSlotInputs = [];
+    if (els.stage) els.stage.classList.remove('recall-slots-stage');
+    if (els.views?.RECALL) els.views.RECALL.classList.remove('slot-recall-mode');
+    if (els.recallSlotsBoard) {
+      els.recallSlotsBoard.classList.add('hidden');
+      els.recallSlotsBoard.classList.remove('free-mode', 'bin-stacked-mode');
+      els.recallSlotsBoard.innerHTML = '';
+      els.recallSlotsBoard.style.fontSize = '';
+    }
+  }
+
+  function isDesktopSlotRecallMode() {
+    return !isMobileViewport() && Boolean(els.recallSlotsBoard);
+  }
+
+  function getAllowedRecallCharRegex() {
+    return config.discipline === 'binaries' ? /[^01]/g : /[^0-9]/g;
+  }
+
+  function updateRecallSlotVisualState(input) {
+    if (!input) return;
+    const expLen = Number(input.dataset.expectedLen) || 1;
+    const len = input.value.length;
+    input.classList.toggle('is-partial', len > 0 && len < expLen);
+    input.classList.toggle('is-filled', len >= expLen);
+  }
+
+  function getRecallTypedCount() {
+    if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
+      return runtime.recallSlotInputs.reduce((sum, inp) => sum + inp.value.length, 0);
+    }
+    return els.answerInput.value.length;
+  }
+
+  function getRecallTypedString() {
+    if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
+      return runtime.recallSlotInputs
+        .map((inp, idx) => {
+          const expectedLen = runtime.currentItems[idx]?.length || Number(inp.dataset.expectedLen) || 1;
+          return (inp.value || '').padEnd(expectedLen, '—');
+        })
+        .join('');
+    }
+    return els.answerInput.value;
+  }
+
+  function focusRecallSlot(idx, cursorMode = 'end') {
+    if (idx < 0 || idx >= runtime.recallSlotInputs.length) return false;
+    const target = runtime.recallSlotInputs[idx];
+    target.focus();
+    try {
+      if (cursorMode === 'select') {
+        target.select();
+      } else if (cursorMode === 'start') {
+        target.setSelectionRange(0, 0);
+      } else {
+        const len = target.value.length;
+        target.setSelectionRange(len, len);
+      }
+    } catch {}
+    return true;
+  }
+
+  function findSpatialNeighborSlot(fromIdx, direction) {
+    const inputs = runtime.recallSlotInputs;
+    const current = inputs[fromIdx];
+    if (!current) return -1;
+    const curRect = current.getBoundingClientRect();
+    const cx = curRect.left + curRect.width / 2;
+    const cy = curRect.top + curRect.height / 2;
+
+    let bestIdx = -1;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < inputs.length; i++) {
+      if (i === fromIdx) continue;
+      const r = inputs[i].getBoundingClientRect();
+      const ix = r.left + r.width / 2;
+      const iy = r.top + r.height / 2;
+      const dy = iy - cy;
+      const dx = ix - cx;
+      if (direction === 'up' && dy >= -6) continue;
+      if (direction === 'down' && dy <= 6) continue;
+      const score = Math.abs(dy) + Math.abs(dx) * 1.4;
+      if (score < bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  function insertRecallTextIntoSlot(slotIdx, text, rStart, rEnd, { pendingSeq = null, time = 0 } = {}) {
+    const inputs = runtime.recallSlotInputs;
+    const input = inputs[slotIdx];
+    if (!input) return false;
+
+    const maxLen = Number(input.dataset.expectedLen) || 1;
+    const before = input.value.slice(0, rStart);
+    const after = input.value.slice(rEnd);
+    const room = maxLen - before.length - after.length;
+
+    if (room <= 0) {
+      // Si la casilla ya está llena, intentar pasar a la siguiente si tiene espacio
+      if (slotIdx + 1 < inputs.length) {
+        const nextInput = inputs[slotIdx + 1];
+        const nextMax = Number(nextInput.dataset.expectedLen) || 1;
+        if (nextInput.value.length < nextMax) {
+          focusRecallSlot(slotIdx + 1, 'end');
+          const nPos = nextInput.value.length;
+          return insertRecallTextIntoSlot(slotIdx + 1, text, nPos, nPos, { pendingSeq, time });
+        }
+      }
+      return false;
+    }
+
+    const head = text.slice(0, room);
+    const overflow = text.slice(room);
+
+    input.value = before + head + after;
+    const nextPos = before.length + head.length;
+    try {
+      input.setSelectionRange(nextPos, nextPos);
+    } catch {}
+    updateRecallSlotVisualState(input);
+
+    if (overflow.length > 0 && slotIdx + 1 < inputs.length) {
+      runtime.recallPending = null;
+      let cursorIdx = slotIdx + 1;
+      let rem = overflow;
+      while (rem.length > 0 && cursorIdx < inputs.length) {
+        const nextInp = inputs[cursorIdx];
+        const nextMax = Number(nextInp.dataset.expectedLen) || 1;
+        if (nextInp.value.length >= nextMax) break;
+        const avail = nextMax - nextInp.value.length;
+        const chunk = rem.slice(0, avail);
+        rem = rem.slice(avail);
+        nextInp.value += chunk;
+        updateRecallSlotVisualState(nextInp);
+        if (nextInp.value.length >= nextMax && cursorIdx + 1 < inputs.length && rem.length === 0) {
+          focusRecallSlot(cursorIdx + 1, inputs[cursorIdx + 1].value.length > 0 ? 'select' : 'start');
+        } else {
+          focusRecallSlot(cursorIdx, 'end');
+        }
+        cursorIdx++;
+      }
+      updateAnswerCounter();
+      return true;
+    }
+
+    if (pendingSeq) {
+      runtime.recallPending = {
+        slotIndex: slotIdx,
+        seq: pendingSeq,
+        start: before.length,
+        end: before.length + head.length,
+        time
+      };
+    } else {
+      runtime.recallPending = null;
+      if (input.value.length >= maxLen && nextPos >= maxLen && slotIdx + 1 < inputs.length) {
+        const nextInp = inputs[slotIdx + 1];
+        focusRecallSlot(slotIdx + 1, nextInp.value.length > 0 ? 'select' : 'start');
+      }
+    }
+
+    updateAnswerCounter();
+    return true;
+  }
+
+  function bindRecallSlotEvents(input, slotIdx) {
+    const allowedRegex = getAllowedRecallCharRegex();
+    const expectedLen = Number(input.dataset.expectedLen) || 1;
+
+    input.addEventListener('pointerdown', () => {
+      runtime.lastSlotMouseFocusAt = performance.now();
+    });
+
+    input.addEventListener('focus', () => {
+      if (performance.now() - runtime.lastSlotMouseFocusAt > 120 && input.value.length > 0) {
+        try {
+          input.select();
+        } catch {}
+      }
+    });
+
+    input.addEventListener('input', (e) => {
+      const cleaned = input.value.replace(allowedRegex, '').slice(0, expectedLen);
+      if (input.value !== cleaned) {
+        input.value = cleaned;
+      }
+      updateRecallSlotVisualState(input);
+      updateAnswerCounter();
+
+      const inputType = e && typeof e.inputType === 'string' ? e.inputType : 'insertText';
+      const isDeletion = inputType.startsWith('delete');
+      const caret = input.selectionStart ?? input.value.length;
+      if (
+        !isDeletion &&
+        !runtime.recallPending &&
+        input.value.length >= expectedLen &&
+        caret >= expectedLen &&
+        slotIdx + 1 < runtime.recallSlotInputs.length
+      ) {
+        const nextInp = runtime.recallSlotInputs[slotIdx + 1];
+        focusRecallSlot(slotIdx + 1, nextInp.value.length > 0 ? 'select' : 'start');
+      }
+    });
+
+    input.addEventListener('paste', (e) => {
+      e.preventDefault();
+      runtime.recallPending = null;
+      const raw = e.clipboardData ? e.clipboardData.getData('text') : '';
+      const cleaned = raw.replace(allowedRegex, '');
+      if (!cleaned) return;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      insertRecallTextIntoSlot(slotIdx, cleaned, start, end);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      const normKey = normalizeEventKey(e);
+
+      if (normKey === config.hotkeys.submit || e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        runtime.recallPending = null;
+        submitSlowAnswer();
+        return;
+      }
+
+      if (normKey === config.hotkeys.cancel) {
+        runtime.recallPending = null;
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+
+      if (e.key === 'Backspace') {
+        runtime.recallPending = null;
+        if (start === 0 && end === 0 && slotIdx > 0) {
+          e.preventDefault();
+          const prev = runtime.recallSlotInputs[slotIdx - 1];
+          if (prev && prev.value.length > 0) {
+            prev.value = prev.value.slice(0, -1);
+            updateRecallSlotVisualState(prev);
+            updateAnswerCounter();
+          }
+          focusRecallSlot(slotIdx - 1, 'end');
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        runtime.recallPending = null;
+        if (start === 0 && end === 0 && slotIdx > 0) {
+          e.preventDefault();
+          focusRecallSlot(slotIdx - 1, 'end');
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight') {
+        runtime.recallPending = null;
+        if (start === input.value.length && end === input.value.length && slotIdx + 1 < runtime.recallSlotInputs.length) {
+          e.preventDefault();
+          focusRecallSlot(slotIdx + 1, 'start');
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        runtime.recallPending = null;
+        const targetIdx = findSpatialNeighborSlot(slotIdx, e.key === 'ArrowUp' ? 'up' : 'down');
+        if (targetIdx !== -1) {
+          e.preventDefault();
+          focusRecallSlot(targetIdx, 'select');
+        }
+        return;
+      }
+
+      if (e.key === 'Delete' || e.key === 'Home' || e.key === 'End' || e.key === 'Tab' || e.key === 'Escape') {
+        runtime.recallPending = null;
+        return;
+      }
+
+      if (e.key.length !== 1) return;
+
+      const keyLower = e.key.toLowerCase();
+      const lookup = window.CasilleroManager.getHotkeyLookup(config.discipline, config.binaryBitLength);
+      const lookupKeys = Object.keys(lookup);
+      const isPrefixOfLonger = (seq) => lookupKeys.some((k) => k.length > seq.length && k.startsWith(seq));
+      const now = performance.now();
+
+      // 1) Completar dígrafo abierto en esta misma casilla
+      if (runtime.recallPending && runtime.recallPending.slotIndex === slotIdx) {
+        const pend = runtime.recallPending;
+        const cursorMatches = start === pend.end && end === pend.end;
+        const keyIsIndependent = Boolean(lookup[keyLower]);
+        const windowMs = keyIsIndependent ? 320 : 550;
+
+        if (cursorMatches && now - pend.time <= windowMs) {
+          const combined = pend.seq + keyLower;
+          const combinedMapped = lookup[combined];
+          const combinedCanExtend = isPrefixOfLonger(combined);
+
+          if (combinedMapped || combinedCanExtend) {
+            e.preventDefault();
+            if (combinedMapped) {
+              insertRecallTextIntoSlot(slotIdx, combinedMapped, pend.start, pend.end, {
+                pendingSeq: combinedCanExtend ? combined : null,
+                time: now
+              });
+            } else {
+              runtime.recallPending = { ...pend, seq: combined, time: now };
+            }
+            return;
+          }
+        }
+        runtime.recallPending = null;
+      }
+
+      // 2) Procesar tecla actual
+      const mapped = lookup[keyLower];
+      const isDirectDigit =
+        config.discipline === 'binaries' ? /^[01]$/.test(e.key) : /^[0-9]$/.test(e.key);
+      const toInsert = mapped ?? (isDirectDigit ? e.key : null);
+      const canExtend = isPrefixOfLonger(keyLower);
+
+      if (!toInsert && !canExtend) {
+        e.preventDefault();
+        return;
+      }
+
+      // Para dígitos directos sin atajo de Casillero, delegar al flujo nativo del <input>
+      // (evita duplicados en ciertos entornos y permite autocompletado/IME uniforme en 'input')
+      if (!mapped && isDirectDigit && !canExtend) {
+        const room = expectedLen - start - (input.value.length - end);
+        if (room > 0) {
+          return;
+        }
+        if (start === end && start >= expectedLen && slotIdx + 1 < runtime.recallSlotInputs.length) {
+          const nextInp = runtime.recallSlotInputs[slotIdx + 1];
+          const nextMax = Number(nextInp.dataset.expectedLen) || 1;
+          if (nextInp.value.length < nextMax) {
+            focusRecallSlot(slotIdx + 1, 'end');
+            return;
+          }
+        }
+        e.preventDefault();
+        return;
+      }
+
+      e.preventDefault();
+
+      if (toInsert) {
+        insertRecallTextIntoSlot(slotIdx, toInsert, start, end, {
+          pendingSeq: canExtend ? keyLower : null,
+          time: now
+        });
+      } else if (canExtend) {
+        runtime.recallPending = { slotIndex: slotIdx, seq: keyLower, start, end, time: now };
+      }
+    });
+  }
+
+  function createRecallSlotInput(slotIdx, itemStr, pos = null) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'recall-slot-input';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.maxLength = itemStr.length;
+    input.dataset.slotIndex = String(slotIdx);
+    input.dataset.expectedLen = String(itemStr.length);
+    input.style.setProperty('--slot-chars', String(itemStr.length));
+    input.setAttribute('aria-label', `Posición ${slotIdx + 1} de ${runtime.currentItems.length}`);
+    if (pos) {
+      input.style.left = `${pos.x}%`;
+      input.style.top = `${pos.y}%`;
+      if (pos.alignMissing > 0) {
+        input.style.setProperty('--slot-align-missing', String(pos.alignMissing));
+      }
+    }
+    bindRecallSlotEvents(input, slotIdx);
+    runtime.recallSlotInputs[slotIdx] = input;
+    return input;
+  }
+
+  function renderRecallSlotsBoard(items, preservedValues = null) {
+    const board = els.recallSlotsBoard;
+    if (!board) return;
+
+    board.innerHTML = '';
+    board.classList.remove('hidden', 'free-mode', 'bin-stacked-mode');
+    const baseFs = getEffectiveFontSize(config.fontSize, isFreeModeActive());
+    board.style.fontSize = `${baseFs}px`;
+    runtime.recallSlotInputs = new Array(items.length);
+
+    if (isFreeModeActive() || config.discipline === 'decimals') {
+      const stageW = els.stage.clientWidth || getStageReferenceDimensions().refW;
+      const boardW = board.clientWidth || stageW;
+      const boardH = board.clientHeight || getStageReferenceDimensions().refH;
+      if (isFreeModeActive()) {
+        const editorCanvasH = stageW / CANVAS_ASPECT_RATIO;
+        const recallScale = Math.min(1, boardW / stageW, boardH / editorCanvasH);
+        board.style.fontSize = `${Math.max(12, Math.round(baseFs * recallScale * 10) / 10)}px`;
+      }
+      const slots = isFreeModeActive()
+        ? getWorkingFreeSlots(config.discipline, items.length)
+        : buildCompactRowSlots(items.length, getCurrentDecimalGroupSize(), {
+            refW: stageW,
+            refH: boardH,
+            minVerticalRoom: true
+          });
+      if (slots) {
+        board.classList.add('free-mode');
+        const baseGroupSize = getCurrentDecimalGroupSize();
+        const frag = document.createDocumentFragment();
+        items.forEach((itemStr, idx) => {
+          const pos = slots[idx] || { x: 50, y: 50 };
+          const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos.x) || 0)));
+          const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos.y) || 0)));
+          const alignMissing = getDecimalSlotAlignMissingChars(itemStr.length, pos, baseGroupSize);
+          const inp = createRecallSlotInput(idx, itemStr, { x: safeX, y: safeY, alignMissing });
+          if (preservedValues && typeof preservedValues[idx] === 'string') {
+            inp.value = preservedValues[idx].slice(0, itemStr.length);
+            updateRecallSlotVisualState(inp);
+          }
+          frag.appendChild(inp);
+        });
+        board.appendChild(frag);
+        return;
+      }
+    }
+
+    if (config.binaryLayout === 'stack2' || config.binaryLayout === 'stack3') {
+      board.classList.add('bin-stacked-mode');
+      const rowsPerWord = config.binaryLayout === 'stack2' ? 2 : 3;
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < items.length; i += rowsPerWord) {
+        const stack = document.createElement('div');
+        stack.className = 'bin-word-stack';
+        for (let r = 0; r < rowsPerWord && i + r < items.length; r++) {
+          const idx = i + r;
+          const inp = createRecallSlotInput(idx, items[idx]);
+          if (preservedValues && typeof preservedValues[idx] === 'string') {
+            inp.value = preservedValues[idx].slice(0, items[idx].length);
+            updateRecallSlotVisualState(inp);
+          }
+          stack.appendChild(inp);
+        }
+        frag.appendChild(stack);
+      }
+      board.appendChild(frag);
+      return;
+    }
+
+    const { maxCols } = getUniformGridMetrics(getCurrentCharsPerItem());
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < items.length; i += maxCols) {
+      const row = document.createElement('div');
+      row.className = 'seq-row';
+      for (let c = 0; c < maxCols && i + c < items.length; c++) {
+        const idx = i + c;
+        const inp = createRecallSlotInput(idx, items[idx]);
+        if (preservedValues && typeof preservedValues[idx] === 'string') {
+          inp.value = preservedValues[idx].slice(0, items[idx].length);
+          updateRecallSlotVisualState(inp);
+        }
+        row.appendChild(inp);
+      }
+      frag.appendChild(row);
+    }
+    board.appendChild(frag);
   }
 
   function finishMemorizePhase() {
@@ -3358,40 +3943,54 @@
 
     runtime.phase = 'RECALL';
     runtime.recallPending = null;
+    runtime.recallSparseSnapshot = null;
     runtime.mobileUseSystemKeyboard = false;
     setView('RECALL');
     updateZenState();
+
     els.answerInput.value = '';
     els.answerInput.placeholder = '';
     els.answerInput.maxLength = runtime.fullSequence.length;
-    updateAnswerCounter();
-    applyMobileRecallInputMode();
-    if (!isMobileViewport()) {
-      els.answerInput.focus();
+
+    if (isDesktopSlotRecallMode()) {
+      runtime.recallUsingSlotMode = true;
+      els.stage.classList.add('recall-slots-stage');
+      els.views.RECALL.classList.add('slot-recall-mode');
+      applyMobileRecallInputMode();
+      renderRecallSlotsBoard(runtime.currentItems);
+      updateAnswerCounter();
+      focusRecallSlot(0, 'start');
+    } else {
+      resetRecallSlotsUI();
+      updateAnswerCounter();
+      applyMobileRecallInputMode();
     }
   }
 
   function sanitizeAnswerInput() {
-    const allowedRegex = config.discipline === 'binaries' ? /[^01]/g : /[^0-9]/g;
+    const allowedRegex = getAllowedRecallCharRegex();
     const maxLen = runtime.fullSequence.length;
     const cleaned = els.answerInput.value.replace(allowedRegex, '').slice(0, maxLen);
     if (els.answerInput.value !== cleaned) {
       els.answerInput.value = cleaned;
     }
+    runtime.recallSparseSnapshot = null;
     updateAnswerCounter();
   }
 
   function updateAnswerCounter() {
-    const clean = els.answerInput.value;
+    const count = getRecallTypedCount();
     const unit = config.discipline === 'binaries' ? 'bits' : 'dígitos';
-    els.answerCounter.textContent = `${clean.length} / ${runtime.fullSequence.length} ${unit}`;
+    els.answerCounter.textContent = `${count} / ${runtime.fullSequence.length} ${unit}`;
   }
 
   function submitSlowAnswer() {
     if (runtime.phase !== 'RECALL') return;
 
-    sanitizeAnswerInput();
-    const typed = els.answerInput.value;
+    if (!runtime.recallUsingSlotMode) {
+      sanitizeAnswerInput();
+    }
+    const typed = getRecallTypedString();
     const expected = runtime.fullSequence;
     let hits = 0;
 
@@ -3421,6 +4020,9 @@
     runtime.startKeyArmed = false;
     runtime.mobileUseSystemKeyboard = false;
     els.answerInput.blur();
+    if (document.activeElement && document.activeElement.classList?.contains('recall-slot-input')) {
+      document.activeElement.blur();
+    }
     setView('RESULT');
     syncUI();
 
@@ -3513,11 +4115,14 @@
       const baseSize = getEffectiveFontSize(att.fontSize, true);
       const previewSize = Math.max(10, Math.round(baseSize * (availableW / refW) * 10) / 10);
       html = `<div class="history-spatial-preview" style="font-size:${previewSize}px;">`;
+      const baseGroupSize = att.decimalFreeBlockSize || Number(att.decimalGrouping) || 1;
       att.items.forEach((text, idx) => {
         const pos = att.slots[idx];
         const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos?.x) || 0)));
         const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos?.y) || 0)));
-        html += `<div class="history-spatial-item" style="left:${safeX}%; top:${safeY}%;">${escapeHtml(text)}</div>`;
+        const missing = getDecimalSlotAlignMissingChars(text.length, pos, baseGroupSize, att.discipline);
+        const alignStyle = missing > 0 ? ` --slot-align-missing:${missing};` : '';
+        html += `<div class="history-spatial-item" style="left:${safeX}%; top:${safeY}%;${alignStyle}">${escapeHtml(text)}</div>`;
       });
       html += '</div>';
     } else if (
@@ -3534,24 +4139,42 @@
   }
 
   // --- HISTORIAL UNDO / REDO DEL EDITOR ---
+  function blurEditorObstacleFocus() {
+    const el = document.activeElement;
+    if (!el || el === document.body) return;
+    if (el.closest && el.closest('#panels-popover')) return;
+    if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') {
+      el.blur();
+    }
+  }
+
   function captureEditorSnapshot() {
     return {
       slots: cloneSlots(getEditorTargetSlots()),
       decimalLength: config.decimalLength,
+      decimalFreeBlockSize: config.decimalFreeBlockSize,
       binaryChainCount: config.binaryChainCount
     };
   }
 
   function applyEditorSnapshot(snap) {
+    exitEditorReorderMode();
     config.decimalLength = snap.decimalLength;
+    if ([1, 2, 3].includes(Number(snap.decimalFreeBlockSize))) {
+      config.decimalFreeBlockSize = Number(snap.decimalFreeBlockSize);
+    }
     config.binaryChainCount = snap.binaryChainCount;
     els.inputDecLength.value = config.decimalLength;
     els.inputBinChains.value = config.binaryChainCount;
     els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+    els.decBlockBtns.forEach((btn) =>
+      btn.classList.toggle('active', Number(btn.dataset.block) === config.decimalFreeBlockSize)
+    );
     persistConfig();
     setEditorTargetSlots(cloneSlots(snap.slots));
     runtime.selectedSlots.clear();
     renderEditorCanvas();
+    renderIdlePreview();
   }
 
   function clearEditorHistory() {
@@ -3590,11 +4213,22 @@
   function copySlotsFromIndices(indices) {
     if (!indices || indices.length === 0) return;
     const targetSlots = getEditorTargetSlots();
+    const slotSizes =
+      config.discipline === 'decimals' ? getDecimalFreeSlotSizes(targetSlots) : null;
     const sorted = [...indices].sort((a, b) => a - b);
     const copied = sorted
-      .map((idx) => targetSlots[idx])
-      .filter(Boolean)
-      .map((s) => ({ x: s.x, y: s.y }));
+      .map((idx) => {
+        const s = targetSlots[idx];
+        if (!s) return null;
+        const out = { x: s.x, y: s.y };
+        if (slotSizes && Number.isInteger(slotSizes[idx])) {
+          out.size = slotSizes[idx];
+        } else if (Number.isInteger(s.size)) {
+          out.size = s.size;
+        }
+        return out;
+      })
+      .filter(Boolean);
 
     if (copied.length === 0) return;
     runtime.editorClipboard = copied;
@@ -3612,17 +4246,33 @@
 
   function pasteClipboardSlots(targetCenterPct = null) {
     if (!runtime.editorClipboard || runtime.editorClipboard.length === 0) return;
+    exitEditorReorderMode();
 
     const count = getSlotCountForCurrentConfig();
-    const maxSlots =
-      config.discipline === 'decimals'
-        ? Math.floor(200 / config.decimalFreeBlockSize)
-        : 80;
+    let toPaste = [];
+    let addedDecimalDigits = 0;
 
-    const room = maxSlots - count;
-    if (room <= 0) return;
+    if (config.discipline === 'decimals') {
+      let remainingDigits = 200 - config.decimalLength;
+      if (remainingDigits <= 0) return;
+      for (let i = 0; i < runtime.editorClipboard.length; i++) {
+        const orig = runtime.editorClipboard[i];
+        const sz = Number.isInteger(orig.size) ? orig.size : config.decimalFreeBlockSize;
+        if (sz <= remainingDigits) {
+          toPaste.push({ ...orig, size: sz });
+          remainingDigits -= sz;
+          addedDecimalDigits += sz;
+        } else {
+          break;
+        }
+      }
+      if (toPaste.length === 0) return;
+    } else {
+      const room = 80 - count;
+      if (room <= 0) return;
+      toPaste = runtime.editorClipboard.slice(0, room);
+    }
 
-    const toPaste = runtime.editorClipboard.slice(0, room);
     const snapBefore = captureEditorSnapshot();
     const targetSlots = getEditorTargetSlots().slice(0, count);
 
@@ -3674,13 +4324,17 @@
       ny = roundCoord(ny);
 
       const newIdx = targetSlots.length;
-      targetSlots.push({ x: nx, y: ny });
+      const nextSlot = { x: nx, y: ny };
+      if (config.discipline === 'decimals' && Number.isInteger(orig.size) && orig.size !== config.decimalFreeBlockSize) {
+        nextSlot.size = orig.size;
+      }
+      targetSlots.push(nextSlot);
       newIndices.add(newIdx);
     });
 
     const newCount = targetSlots.length;
     if (config.discipline === 'decimals') {
-      config.decimalLength = Math.min(200, newCount * config.decimalFreeBlockSize);
+      config.decimalLength = Math.min(200, config.decimalLength + addedDecimalDigits);
       els.inputDecLength.value = config.decimalLength;
     } else {
       config.binaryChainCount = Math.min(80, newCount);
@@ -3697,6 +4351,7 @@
 
   function deleteSelectedSlots() {
     if (runtime.selectedSlots.size === 0) return;
+    exitEditorReorderMode();
 
     const count = getSlotCountForCurrentConfig();
     if (count <= 1) return;
@@ -3714,11 +4369,17 @@
 
     const snapBefore = captureEditorSnapshot();
     const targetSlots = getEditorTargetSlots().slice(0, count);
+    const slotSizes =
+      config.discipline === 'decimals' ? getDecimalFreeSlotSizes(targetSlots) : null;
     const remainingSlots = targetSlots.filter((_, idx) => !toDelete.has(idx));
     const newCount = remainingSlots.length;
 
     if (config.discipline === 'decimals') {
-      config.decimalLength = Math.max(1, newCount * config.decimalFreeBlockSize);
+      const remainingDigits = slotSizes.reduce(
+        (sum, sz, idx) => (toDelete.has(idx) ? sum : sum + sz),
+        0
+      );
+      config.decimalLength = Math.max(1, remainingDigits);
       els.inputDecLength.value = config.decimalLength;
     } else {
       config.binaryChainCount = Math.max(1, newCount);
@@ -3730,6 +4391,358 @@
     persistConfig();
     setEditorTargetSlots(remainingSlots);
     runtime.selectedSlots.clear();
+    renderEditorCanvas();
+  }
+
+  function updateEditorReorderVisuals() {
+    const state = runtime.editorReorderState;
+    const active = Boolean(state);
+    if (els.layoutCanvas) {
+      els.layoutCanvas.classList.toggle('is-reorder-mode', active);
+    }
+    if (els.editorReorderBanner) {
+      els.editorReorderBanner.classList.toggle('hidden', !active);
+    }
+    if (active && els.editorReorderText) {
+      const countMoving = state.movingIndices.length;
+      const maxPos = state.maxTargetIdx + 1;
+      if (countMoving === 1) {
+        els.editorReorderText.textContent = `Cambiar orden de #${state.movingIndices[0] + 1}: haz clic en la posición destino (#1–#${maxPos}) · Esc para cancelar`;
+      } else {
+        els.editorReorderText.textContent = `Cambiar orden (${countMoving} fichas): haz clic en la posición inicial destino (#1–#${maxPos}) · Esc para cancelar`;
+      }
+    }
+    if (!els.layoutCanvas) return;
+    const movingSet = active ? new Set(state.movingIndices) : null;
+    els.layoutCanvas.querySelectorAll('.draggable-slot').forEach((node) => {
+      const idx = Number(node.dataset.slotIdx);
+      const isSource = active && movingSet.has(idx);
+      const isDisabled = active && idx > state.maxTargetIdx;
+      const isTarget = active && !isDisabled;
+      node.classList.toggle('reorder-source', isSource);
+      node.classList.toggle('reorder-disabled', isDisabled);
+      node.classList.toggle('reorder-target', isTarget);
+    });
+  }
+
+  function exitEditorReorderMode() {
+    if (!runtime.editorReorderState) return;
+    runtime.editorReorderState = null;
+    updateEditorReorderVisuals();
+  }
+
+  function enterEditorReorderMode(indices) {
+    const count = getSlotCountForCurrentConfig();
+    const sorted = Array.from(new Set(indices))
+      .filter((idx) => idx >= 0 && idx < count)
+      .sort((a, b) => a - b);
+    if (sorted.length === 0 || sorted.length >= count) return;
+    runtime.editorReorderState = {
+      movingIndices: sorted,
+      maxTargetIdx: count - sorted.length
+    };
+    updateEditorReorderVisuals();
+  }
+
+  function applyEditorReorder(targetIdx) {
+    const state = runtime.editorReorderState;
+    if (!state) return;
+    if (targetIdx < 0 || targetIdx > state.maxTargetIdx) return;
+
+    const count = getSlotCountForCurrentConfig();
+    const allSlots = getEditorTargetSlots();
+    const visible = allSlots.slice(0, count);
+    const trailing = allSlots.slice(count);
+    const movingSet = new Set(state.movingIndices);
+
+    const movingItems = state.movingIndices.map((i) => visible[i]).filter(Boolean);
+    const remainingItems = visible.filter((_, i) => !movingSet.has(i));
+    remainingItems.splice(targetIdx, 0, ...movingItems);
+
+    const snapBefore = captureEditorSnapshot();
+    pushEditorUndoSnapshot(snapBefore);
+
+    runtime.editorReorderState = null;
+    setEditorTargetSlots([...remainingItems, ...trailing]);
+
+    const nextSelected = new Set();
+    for (let i = 0; i < movingItems.length; i++) {
+      nextSelected.add(targetIdx + i);
+    }
+    runtime.selectedSlots = nextSelected;
+    renderEditorCanvas();
+  }
+
+  function mergeSelectedDecimalSlots() {
+    if (config.discipline !== 'decimals') return;
+    exitEditorReorderMode();
+    const count = getSlotCountForCurrentConfig();
+    const selected = Array.from(runtime.selectedSlots)
+      .filter((idx) => idx >= 0 && idx < count)
+      .sort((a, b) => a - b);
+    if (selected.length < 2) return;
+
+    const allSlots = getEditorTargetSlots();
+    const visible = allSlots.slice(0, count);
+    const trailing = allSlots.slice(count);
+    const slotSizes = getDecimalFreeSlotSizes(visible);
+
+    const mergedSize = selected.reduce((sum, idx) => sum + (slotSizes[idx] || config.decimalFreeBlockSize), 0);
+    const isContiguous = selected.every((val, i) => i === 0 || val === selected[i - 1] + 1);
+
+    let mx = visible[selected[0]].x;
+    let my = visible[selected[0]].y;
+    if (isContiguous) {
+      mx = selected.reduce((sum, idx) => sum + visible[idx].x, 0) / selected.length;
+      my = selected.reduce((sum, idx) => sum + visible[idx].y, 0) / selected.length;
+    }
+
+    const snapBefore = captureEditorSnapshot();
+    pushEditorUndoSnapshot(snapBefore);
+
+    const selectedSet = new Set(selected);
+    const firstIdx = selected[0];
+    const nextVisible = [];
+    visible.forEach((slot, idx) => {
+      if (idx === firstIdx) {
+        const mergedSlot = {
+          x: roundCoord(Math.max(3, Math.min(97, mx))),
+          y: roundCoord(Math.max(5, Math.min(95, my)))
+        };
+        if (mergedSize !== config.decimalFreeBlockSize) {
+          mergedSlot.size = mergedSize;
+        }
+        nextVisible.push(mergedSlot);
+      } else if (!selectedSet.has(idx)) {
+        nextVisible.push(slot);
+      }
+    });
+
+    setEditorTargetSlots([...nextVisible, ...trailing]);
+    runtime.selectedSlots = new Set([firstIdx]);
+    renderEditorCanvas();
+    if (config.snapToGrid) resnapAllSlotsToGrid({ recordUndo: false });
+  }
+
+  function canSplitDecimalSlots(indices) {
+    if (config.discipline !== 'decimals' || !indices || indices.length === 0) return false;
+    const count = getSlotCountForCurrentConfig();
+    const allSlots = getEditorTargetSlots();
+    const slotSizes = getDecimalFreeSlotSizes(allSlots.slice(0, count));
+    return indices.some((idx) => idx >= 0 && idx < count && (slotSizes[idx] || 1) > 1);
+  }
+
+  function splitSelectedDecimalSlots(indices) {
+    if (!canSplitDecimalSlots(indices)) return;
+    exitEditorReorderMode();
+
+    const count = getSlotCountForCurrentConfig();
+    const allSlots = getEditorTargetSlots();
+    const visible = allSlots.slice(0, count);
+    const trailing = allSlots.slice(count);
+    const slotSizes = getDecimalFreeSlotSizes(visible);
+    const defSize = config.decimalFreeBlockSize;
+
+    const targetSet = new Set(indices.filter((idx) => idx >= 0 && idx < count));
+    const hasAboveDefault = Array.from(targetSet).some((idx) => (slotSizes[idx] || 1) > defSize);
+
+    const { refW } = getStageReferenceDimensions();
+    const canvasW = els.layoutCanvas?.clientWidth || refW;
+    const canvasH = els.layoutCanvas?.clientHeight || canvasW / CANVAS_ASPECT_RATIO;
+    const fs = Math.max(6, getEffectiveFontSize(config.fontSize, true) * (canvasW / refW));
+    const { stepX, stepY } = getEditorGridSteps();
+
+    const rawBoxW = (chars) => Math.max(2.2, (((chars * 0.64 + 0.16) * fs + 8) / canvasW) * 100);
+    const slotW = (chars) => (config.snapToGrid ? Math.ceil(rawBoxW(chars) / stepX) * stepX : rawBoxW(chars));
+    const gapW = config.snapToGrid
+      ? Math.max(stepX, Math.ceil((((0.16 * fs) / canvasW) * 100) / stepX) * stepX)
+      : Math.max(1.2, ((0.2 * fs) / canvasW) * 100);
+    const rowHalfH = Math.max(2.5, ((((1.25 * fs + 4) / canvasH) * 100) / 2));
+    const rowStepY = config.snapToGrid
+      ? Math.max(stepY * 2, Math.ceil((rowHalfH * 2 + 2) / stepY) * stepY)
+      : rowHalfH * 2 + 2.5;
+
+    const snapLeftEdge = (leftPct, widthPct) => {
+      if (!config.snapToGrid) return Math.max(3, Math.min(97 - widthPct, leftPct));
+      const minLeft = 50 + Math.ceil((3 - 50) / stepX) * stepX;
+      const maxLeft = 50 + Math.floor((97 - widthPct - 50) / stepX) * stepX;
+      const snapped = 50 + Math.round((leftPct - 50) / stepX) * stepX;
+      return Math.max(minLeft, Math.min(Math.max(minLeft, maxLeft), snapped));
+    };
+
+    const snapSlotCenter = (cx, cy, chars) => {
+      const w = slotW(chars);
+      const x = snapLeftEdge(cx - w / 2, w) + w / 2;
+      const y = config.snapToGrid
+        ? snapSlotBoxToGrid(x, cy, w / 2, rowHalfH).y
+        : Math.max(5, Math.min(95, cy));
+      return { x: roundCoord(x), y: roundCoord(y) };
+    };
+
+    const snapBefore = captureEditorSnapshot();
+    pushEditorUndoSnapshot(snapBefore);
+
+    const nextVisible = [];
+    const nextSizes = [];
+    const nextSelected = new Set();
+    const expandedGroups = [];
+
+    visible.forEach((slot, idx) => {
+      const effSize = slotSizes[idx] || 1;
+      if (!targetSet.has(idx)) {
+        nextVisible.push({ ...slot });
+        nextSizes.push(effSize);
+        return;
+      }
+
+      let chunkLengths = null;
+      if (hasAboveDefault) {
+        if (effSize > defSize) {
+          chunkLengths = [];
+          let rem = effSize;
+          while (rem > 0) {
+            const take = Math.min(defSize, rem);
+            chunkLengths.push(take);
+            rem -= take;
+          }
+        }
+      } else if (effSize > 1) {
+        chunkLengths = new Array(effSize).fill(1);
+      }
+
+      if (!chunkLengths || chunkLengths.length <= 1) {
+        nextSelected.add(nextVisible.length);
+        nextVisible.push({ ...slot });
+        nextSizes.push(effSize);
+        return;
+      }
+
+      const widths = chunkLengths.map(slotW);
+      const totalW = widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * gapW;
+      const groupStartIdx = nextVisible.length;
+
+      if (totalW <= 94) {
+        let baseY = snapSlotCenter(slot.x, slot.y, chunkLengths[0]).y;
+        const findPrevRightOnRow = (rowY, maxCenterX) => {
+          let maxR = 3;
+          for (let p = 0; p < nextVisible.length; p++) {
+            if (Math.abs(nextVisible[p].y - rowY) < rowHalfH * 1.4 && nextVisible[p].x <= maxCenterX + 1) {
+              const pRight = nextVisible[p].x + slotW(nextSizes[p]) / 2;
+              if (pRight + gapW > maxR) maxR = pRight + gapW;
+            }
+          }
+          return maxR;
+        };
+
+        let minLeftBound = findPrevRightOnRow(baseY, slot.x);
+        let startLeft = Math.max(minLeftBound, slot.x - totalW / 2);
+        if (startLeft + totalW > 97) {
+          // Si no cabe a la derecha en esta fila, intentar ajustar a la derecha sin invadir la ficha previa;
+          // si aun así no cabe, pasar el grupo completo a la fila siguiente.
+          const candidateLeft = Math.max(minLeftBound, 97 - totalW);
+          if (candidateLeft + totalW <= 97) {
+            startLeft = candidateLeft;
+          } else {
+            baseY = Math.min(93, baseY + rowStepY);
+            minLeftBound = findPrevRightOnRow(baseY, 100);
+            startLeft = Math.max(3, minLeftBound);
+            if (startLeft + totalW > 97) {
+              startLeft = Math.max(3, 97 - totalW);
+            }
+          }
+        }
+        startLeft = snapLeftEdge(startLeft, totalW);
+        if (startLeft < minLeftBound && minLeftBound + totalW <= 97) {
+          startLeft = config.snapToGrid
+            ? 50 + Math.ceil((minLeftBound - 50) / stepX) * stepX
+            : minLeftBound;
+        }
+
+        let curLeft = startLeft;
+        chunkLengths.forEach((cLen, cIdx) => {
+          const w = widths[cIdx];
+          const subSlot = {
+            x: roundCoord(curLeft + w / 2),
+            y: roundCoord(baseY)
+          };
+          if (cLen !== defSize) {
+            subSlot.size = cLen;
+          }
+          nextSelected.add(nextVisible.length);
+          nextVisible.push(subSlot);
+          nextSizes.push(cLen);
+          curLeft += w + gapW;
+        });
+      } else {
+        // Grupo muy grande: envolver ordenadamente en filas pegadas desde el margen izquierdo
+        let curLeft = snapLeftEdge(Math.max(3, slot.x - 30), widths[0]);
+        let curY = snapSlotCenter(slot.x, slot.y, chunkLengths[0]).y;
+        chunkLengths.forEach((cLen, cIdx) => {
+          const w = widths[cIdx];
+          if (curLeft + w > 97 && curLeft > 3) {
+            curLeft = snapLeftEdge(3, w);
+            curY = Math.min(93, curY + rowStepY);
+          }
+          const subSlot = {
+            x: roundCoord(curLeft + w / 2),
+            y: roundCoord(curY)
+          };
+          if (cLen !== defSize) {
+            subSlot.size = cLen;
+          }
+          nextSelected.add(nextVisible.length);
+          nextVisible.push(subSlot);
+          nextSizes.push(cLen);
+          curLeft += w + gapW;
+        });
+      }
+
+      expandedGroups.push({
+        startIdx: groupStartIdx,
+        endIdx: nextVisible.length - 1,
+        origY: slot.y
+      });
+    });
+
+    // Empujar lateralmente hacia la derecha (sin solapar) las fichas de la misma fila que quedaron debajo del grupo ampliado
+    expandedGroups.forEach((grp) => {
+      const grpLastIdx = grp.endIdx;
+      let prevRight = nextVisible[grpLastIdx].x + slotW(nextSizes[grpLastIdx]) / 2;
+      let activeRowY = nextVisible[grpLastIdx].y;
+      let wrapped = false;
+
+      for (let i = grpLastIdx + 1; i < nextVisible.length; i++) {
+        const s = nextVisible[i];
+        const onRow = Math.abs(s.y - activeRowY) < rowHalfH * 1.4 || (wrapped && Math.abs(s.y - grp.origY) < rowHalfH * 1.4);
+        if (!onRow) continue;
+
+        const w = slotW(nextSizes[i]);
+        const sLeft = s.x - w / 2;
+        if (wrapped || sLeft < prevRight + gapW - 0.05) {
+          const neededLeft = prevRight + gapW;
+          const snappedL = config.snapToGrid
+            ? 50 + Math.ceil((neededLeft - 50) / stepX) * stepX
+            : neededLeft;
+          if (snappedL + w <= 97) {
+            s.y = roundCoord(activeRowY);
+            s.x = roundCoord(snappedL + w / 2);
+            prevRight = s.x + w / 2;
+            continue;
+          }
+          // Si ya no cabe a la derecha en la misma fila, bajar ordenadamente a la fila siguiente
+          wrapped = true;
+          activeRowY = roundCoord(Math.min(93, activeRowY + rowStepY));
+          s.y = activeRowY;
+          s.x = roundCoord(snapLeftEdge(3, w) + w / 2);
+          prevRight = s.x + w / 2;
+        } else {
+          break;
+        }
+      }
+    });
+
+    setEditorTargetSlots([...nextVisible, ...trailing]);
+    runtime.selectedSlots = nextSelected;
     renderEditorCanvas();
   }
 
@@ -3751,6 +4764,7 @@
       btn.innerHTML = `<span>${escapeHtml(item.label)}</span>${item.shortcut ? `<kbd>${escapeHtml(item.shortcut)}</kbd>` : ''}`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        blurEditorObstacleFocus();
         hideEditorContextMenu();
         item.action();
       });
@@ -3769,10 +4783,16 @@
   function openSlotContextMenu(e, slotIdx) {
     e.preventDefault();
     e.stopPropagation();
+    exitEditorReorderMode();
 
+    const count = getSlotCountForCurrentConfig();
     const isSelected = runtime.selectedSlots.has(slotIdx);
+    const reorderTargets = isSelected
+      ? Array.from(runtime.selectedSlots).filter((idx) => idx >= 0 && idx < count)
+      : [slotIdx];
+    const canReorder = count > 1 && reorderTargets.length > 0 && reorderTargets.length < count;
 
-    showEditorContextMenu(e.clientX, e.clientY, [
+    const menuItems = [
       {
         label: 'Seleccionar',
         disabled: isSelected,
@@ -3791,6 +4811,53 @@
       },
       { separator: true },
       {
+        label: 'Cambiar orden',
+        disabled: !canReorder,
+        action: () => {
+          if (!runtime.selectedSlots.has(slotIdx)) {
+            runtime.selectedSlots.clear();
+            runtime.selectedSlots.add(slotIdx);
+            updateSelectionVisuals();
+          }
+          enterEditorReorderMode(
+            Array.from(runtime.selectedSlots).filter((idx) => idx >= 0 && idx < count)
+          );
+        }
+      }
+    ];
+
+    if (config.discipline === 'decimals') {
+      const canMerge = isSelected && runtime.selectedSlots.size >= 2;
+      const splitTargets = isSelected ? reorderTargets : [slotIdx];
+      const canSplit = canSplitDecimalSlots(splitTargets);
+      menuItems.push(
+        {
+          label: 'Unir celdas',
+          disabled: !canMerge,
+          action: () => {
+            mergeSelectedDecimalSlots();
+          }
+        },
+        {
+          label: 'Separar celdas',
+          disabled: !canSplit,
+          action: () => {
+            if (!runtime.selectedSlots.has(slotIdx)) {
+              runtime.selectedSlots.clear();
+              runtime.selectedSlots.add(slotIdx);
+              updateSelectionVisuals();
+            }
+            splitSelectedDecimalSlots(
+              Array.from(runtime.selectedSlots).filter((idx) => idx >= 0 && idx < count)
+            );
+          }
+        }
+      );
+    }
+
+    menuItems.push(
+      { separator: true },
+      {
         label: 'Copiar',
         shortcut: 'Ctrl+C',
         action: () => {
@@ -3802,12 +4869,15 @@
           copySelectedSlots();
         }
       }
-    ]);
+    );
+
+    showEditorContextMenu(e.clientX, e.clientY, menuItems);
   }
 
   function openCanvasContextMenu(e) {
     e.preventDefault();
     e.stopPropagation();
+    exitEditorReorderMode();
 
     const rect = els.layoutCanvas.getBoundingClientRect();
     const clickPct = {
@@ -4275,16 +5345,20 @@
     closeMobileDrawers();
     abortTrainingToIdle();
     clearTimers();
+    exitEditorReorderMode();
     hideEditorContextMenu();
     closePanelsPopover();
+    blurEditorObstacleFocus();
     runtime.phase = 'EDITOR';
     runtime.zenPinned = false;
     runtime.selectedSlots.clear();
+    runtime.editorReorderState = null;
     clearEditorHistory();
     setView('EDITOR');
     updateEditorToggleButtons();
     updateZenState();
     renderEditor();
+    updateEditorReorderVisuals();
     applyEditorZoom(1);
   }
 
@@ -4400,6 +5474,116 @@
     els.selectGridStep.disabled = !enabled;
   }
 
+  function buildGridAlignedMatrixSlots(count, existingSlots = null) {
+    if (count <= 0) return [];
+    const preserveSize = (slot, idx) => {
+      const old = existingSlots && existingSlots[idx];
+      if (old && Number.isInteger(old.size)) {
+        return { ...slot, size: old.size };
+      }
+      return slot;
+    };
+
+    if (!config.snapToGrid || !els.layoutCanvas) {
+      return buildCompactRowSlots(count).map(preserveSize);
+    }
+
+    const { stepX, stepY } = getEditorGridSteps();
+    const nodes = els.layoutCanvas.querySelectorAll('.draggable-slot');
+    if (nodes.length < count) {
+      return buildCompactRowSlots(count).map(preserveSize);
+    }
+
+    const colsArr = [];
+    const rowsArr = [];
+    for (let i = 0; i < count; i++) {
+      const n = nodes[i];
+      colsArr.push(Math.max(1, Number(n.dataset.gridCols) || 3));
+      rowsArr.push(Math.max(1, Number(n.dataset.gridRows) || 3));
+    }
+
+    const gapCols = stepX <= 1 ? 2 : 1;
+    let gapRows = stepX <= 1 ? 2 : 1;
+    const maxCanvasCols = Math.max(8, Math.floor(88 / stepX));
+    const maxCanvasRows = Math.max(6, Math.floor(86 / stepY));
+
+    const hasMixedWidths = colsArr.slice(0, -1).some((c) => c !== colsArr[0]);
+    if (!hasMixedWidths) {
+      const boxCols = colsArr[0];
+      const boxRows = Math.max(...rowsArr);
+      const maxCols = Math.max(1, Math.floor((maxCanvasCols + gapCols) / (boxCols + gapCols)));
+      const matrixCols = Math.min(count, maxCols);
+      const numRows = Math.ceil(count / matrixCols);
+      if (numRows * boxRows + (numRows - 1) * gapRows > maxCanvasRows) {
+        gapRows = 0;
+      }
+
+      const totalGridCols = matrixCols * boxCols + (matrixCols - 1) * gapCols;
+      const totalGridRows = numRows * boxRows + (numRows - 1) * gapRows;
+      const startColK = -Math.floor(totalGridCols / 2);
+      const minTopM = Math.ceil((5 - 50) / stepY);
+      const maxTopM = Math.floor((96 - 50) / stepY) - boxRows;
+      const fitsVertically = totalGridRows <= maxCanvasRows && -Math.floor(totalGridRows / 2) + totalGridRows - boxRows <= maxTopM;
+      const startRowM = Math.max(minTopM, -Math.floor(totalGridRows / 2));
+
+      const out = [];
+      for (let i = 0; i < count; i++) {
+        const r = Math.floor(i / matrixCols);
+        const c = i % matrixCols;
+        const leftK = startColK + c * (boxCols + gapCols);
+        let topM = startRowM + r * (boxRows + gapRows);
+        if (!fitsVertically && numRows > 1) {
+          const spanM = Math.max(0, maxTopM - minTopM);
+          topM = minTopM + Math.round((r / (numRows - 1)) * spanM);
+        }
+        const x = roundCoord(50 + (leftK + colsArr[i] / 2) * stepX);
+        const y = roundCoord(50 + (topM + rowsArr[i] / 2) * stepY);
+        out.push(preserveSize({ x, y }, i));
+      }
+      return out;
+    }
+
+    // Tamaños mixtos (tras unir/separar celdas): empaquetado uniforme por filas en la cuadrícula
+    const rowsPlan = [];
+    let curRow = [];
+    let curCols = 0;
+    for (let i = 0; i < count; i++) {
+      const wCols = colsArr[i];
+      const addCols = curRow.length === 0 ? wCols : gapCols + wCols;
+      if (curRow.length > 0 && curCols + addCols > maxCanvasCols) {
+        rowsPlan.push({ items: curRow, totalCols: curCols });
+        curRow = [{ idx: i, cols: wCols, rows: rowsArr[i] }];
+        curCols = wCols;
+      } else {
+        curRow.push({ idx: i, cols: wCols, rows: rowsArr[i] });
+        curCols += addCols;
+      }
+    }
+    if (curRow.length > 0) rowsPlan.push({ items: curRow, totalCols: curCols });
+
+    const rowHeights = rowsPlan.map((rp) => Math.max(...rp.items.map((it) => it.rows)));
+    const sumHeights = rowHeights.reduce((a, b) => a + b, 0);
+    if (sumHeights + (rowsPlan.length - 1) * gapRows > maxCanvasRows) {
+      gapRows = 0;
+    }
+    const totalGridRows = sumHeights + (rowsPlan.length - 1) * gapRows;
+    const minTopM = Math.ceil((5 - 50) / stepY);
+    let curTopM = Math.max(minTopM, -Math.floor(totalGridRows / 2));
+
+    const out = new Array(count);
+    rowsPlan.forEach((rp, rIdx) => {
+      let curLeftK = -Math.floor(rp.totalCols / 2);
+      rp.items.forEach((it) => {
+        const x = roundCoord(50 + (curLeftK + it.cols / 2) * stepX);
+        const y = roundCoord(50 + (curTopM + it.rows / 2) * stepY);
+        out[it.idx] = preserveSize({ x, y }, it.idx);
+        curLeftK += it.cols + gapCols;
+      });
+      curTopM += rowHeights[rIdx] + gapRows;
+    });
+    return out;
+  }
+
   function renderEditor() {
     updateEditorPanelHeaderUI();
     if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden') && !runtime.renamingPanelId) {
@@ -4438,13 +5622,15 @@
     btnResetRow.textContent = 'Restablecer';
     btnResetRow.title = 'Coloca todos los bloques en matriz ordenada';
     btnResetRow.addEventListener('click', () => {
+      exitEditorReorderMode();
       const count = getSlotCountForCurrentConfig();
+      const currentSlots = getEditorTargetSlots();
       const snapBefore = captureEditorSnapshot();
       pushEditorUndoSnapshot(snapBefore);
-      setEditorTargetSlots(buildCompactRowSlots(count));
+      const resetSlots = buildGridAlignedMatrixSlots(count, currentSlots);
+      setEditorTargetSlots(resetSlots);
       runtime.selectedSlots.clear();
       renderEditorCanvas();
-      if (config.snapToGrid) resnapAllSlotsToGrid();
     });
 
     els.editorAutoActions.append(btnSelectAll, btnClearSel, btnResetRow);
@@ -4452,8 +5638,20 @@
     renderEditorCanvas();
   }
 
-  function getSampleTextForSlot(idx) {
+  function getSampleTextForSlot(idx, slotSizes = null) {
     if (config.discipline === 'decimals') {
+      if (Array.isArray(slotSizes)) {
+        let offset = 0;
+        for (let i = 0; i < idx; i++) {
+          offset += slotSizes[i] || 0;
+        }
+        const len = slotSizes[idx] || 0;
+        let sample = '';
+        for (let i = 0; i < len; i++) {
+          sample += (offset + i) % 10;
+        }
+        return sample;
+      }
       const len = config.decimalFreeBlockSize;
       let sample = '';
       for (let i = 0; i < len; i++) {
@@ -4511,6 +5709,8 @@
 
     measures.forEach(({ node, cols, rows }) => {
       node.classList.add('grid-fit');
+      node.dataset.gridCols = String(cols);
+      node.dataset.gridRows = String(rows);
       node.style.width = `${cols * stepX}%`;
       node.style.height = `${rows * stepY}%`;
     });
@@ -4643,14 +5843,23 @@
       els.layoutCanvas.appendChild(els.editorGridSvg);
     }
 
+    const slotSizes =
+      config.discipline === 'decimals' ? getDecimalFreeSlotSizes(visibleSlots) : null;
+    const baseGroupSize = getCurrentDecimalGroupSize();
+
     visibleSlots.forEach((slot, idx) => {
+      const sampleText = getSampleTextForSlot(idx, slotSizes);
       const item = document.createElement('div');
       item.className = 'draggable-slot';
       item.dataset.slotIdx = String(idx);
       item.style.left = `${slot.x}%`;
       item.style.top = `${slot.y}%`;
       item.style.fontSize = `${previewFontSize}px`;
-      item.innerHTML = `<span class="slot-index">#${idx + 1}</span><span>${escapeHtml(getSampleTextForSlot(idx))}</span>`;
+      const alignMissing = getDecimalSlotAlignMissingChars(sampleText.length, slot, baseGroupSize);
+      if (alignMissing > 0) {
+        item.style.setProperty('--slot-align-missing', String(alignMissing));
+      }
+      item.innerHTML = `<span class="slot-index">#${idx + 1}</span><span>${escapeHtml(sampleText)}</span>`;
 
       attachDragHandlers(item, idx);
       item.addEventListener('contextmenu', (e) => openSlotContextMenu(e, idx));
@@ -4659,6 +5868,7 @@
 
     fitSlotBoxesToGrid();
     updateSelectionVisuals();
+    updateEditorReorderVisuals();
   }
 
   function attachDragHandlers(el, slotIdx) {
@@ -4688,7 +5898,14 @@
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.stopPropagation();
+      blurEditorObstacleFocus();
       hideEditorContextMenu();
+      if (runtime.editorReorderState) {
+        if (slotIdx <= runtime.editorReorderState.maxTargetIdx) {
+          applyEditorReorder(slotIdx);
+        }
+        return;
+      }
       clearLongPress();
       longPressTriggered = false;
 
@@ -4838,7 +6055,7 @@
         const orig = startPositions.get(idx);
         const nx = roundCoord(orig.x + dx);
         const ny = roundCoord(orig.y + dy);
-        targetSlots[idx] = { x: nx, y: ny };
+        targetSlots[idx] = { ...orig, x: nx, y: ny };
 
         const node = nodeMap.get(idx);
         if (node) {
@@ -4923,7 +6140,12 @@
     els.layoutCanvas.addEventListener('pointerdown', (e) => {
       if (runtime.phase !== 'EDITOR' || e.button !== 0) return;
       if (e.target !== els.layoutCanvas) return;
+      blurEditorObstacleFocus();
       hideEditorContextMenu();
+      if (runtime.editorReorderState) {
+        exitEditorReorderMode();
+        return;
+      }
 
       // En móvil / táctil no se dibuja el rectángulo de selección al tocar el fondo
       if (isMobileViewport() || e.pointerType === 'touch') {
@@ -5082,7 +6304,42 @@
     } else if (runtime.phase === 'HISTORY') {
       renderLastAttemptView();
     } else if (runtime.phase === 'RECALL') {
-      applyMobileRecallInputMode();
+      if (isDesktopSlotRecallMode()) {
+        const activeIdx = runtime.recallUsingSlotMode
+          ? runtime.recallSlotInputs.indexOf(document.activeElement)
+          : 0;
+        const preserved = runtime.recallUsingSlotMode
+          ? runtime.recallSlotInputs.map((inp) => inp.value)
+          : Array.isArray(runtime.recallSparseSnapshot)
+            ? runtime.recallSparseSnapshot
+            : (() => {
+                const raw = els.answerInput.value || '';
+                let pos = 0;
+                return runtime.currentItems.map((it) => {
+                  const slice = raw.slice(pos, pos + it.length);
+                  pos += it.length;
+                  return slice;
+                });
+              })();
+        runtime.recallSparseSnapshot = null;
+        runtime.recallUsingSlotMode = true;
+        els.stage.classList.add('recall-slots-stage');
+        els.views.RECALL.classList.add('slot-recall-mode');
+        applyMobileRecallInputMode();
+        renderRecallSlotsBoard(runtime.currentItems, preserved);
+        updateAnswerCounter();
+        if (activeIdx >= 0 && activeIdx < runtime.recallSlotInputs.length) {
+          focusRecallSlot(activeIdx, 'end');
+        }
+      } else {
+        if (runtime.recallUsingSlotMode) {
+          runtime.recallSparseSnapshot = runtime.recallSlotInputs.map((inp) => inp.value);
+          els.answerInput.value = runtime.recallSparseSnapshot.join('');
+          resetRecallSlotsUI();
+        }
+        applyMobileRecallInputMode();
+        updateAnswerCounter();
+      }
     } else if (runtime.phase === 'MEMORIZE') {
       els.sequenceDisplay.style.fontSize = `${getEffectiveFontSize(config.fontSize, isFreeModeActive())}px`;
     }
@@ -5090,6 +6347,7 @@
 
   function goToIdle() {
     clearTimers();
+    exitEditorReorderMode();
     hideEditorContextMenu();
     closePanelsPopover();
     els.sequenceDisplay.innerHTML = '';
@@ -6461,6 +7719,12 @@
   els.btnOpenDecEditor.addEventListener('click', toggleEditor);
   els.btnOpenBinEditor.addEventListener('click', toggleEditor);
   els.btnCloseEditor.addEventListener('click', goToIdle);
+  if (els.btnCancelReorder) {
+    els.btnCancelReorder.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exitEditorReorderMode();
+    });
+  }
 
   if (els.btnTogglePanelsPopover) {
     els.btnTogglePanelsPopover.addEventListener('click', (e) => {
@@ -6616,8 +7880,8 @@
     });
   }
 
-  // Reacopla todas las fichas a la cuadrícula vigente (con undo disponible)
-  function resnapAllSlotsToGrid() {
+  // Reacopla todas las fichas a la cuadrícula vigente (con undo opcional)
+  function resnapAllSlotsToGrid({ recordUndo = true } = {}) {
     if (!config.snapToGrid || runtime.phase !== 'EDITOR') {
       fitSlotBoxesToGrid();
       return;
@@ -6625,7 +7889,7 @@
     fitSlotBoxesToGrid();
     const targetSlots = getEditorTargetSlots();
     const count = getSlotCountForCurrentConfig();
-    const before = captureEditorSnapshot();
+    const before = recordUndo ? captureEditorSnapshot() : null;
     let changed = false;
     const next = cloneSlots(targetSlots);
     for (let i = 0; i < Math.min(count, next.length); i++) {
@@ -6635,12 +7899,12 @@
       const nx = roundCoord(snapped.x);
       const ny = roundCoord(snapped.y);
       if (Math.abs(nx - next[i].x) > 0.001 || Math.abs(ny - next[i].y) > 0.001) {
-        next[i] = { x: nx, y: ny };
+        next[i] = { ...next[i], x: nx, y: ny };
         changed = true;
       }
     }
     if (changed) {
-      pushEditorUndoSnapshot(before);
+      if (recordUndo && before) pushEditorUndoSnapshot(before);
       setEditorTargetSlots(next);
     }
     renderEditorCanvas();
@@ -6673,6 +7937,7 @@
 
   if (els.btnSnapGrid) {
     els.btnSnapGrid.addEventListener('click', () => {
+      blurEditorObstacleFocus();
       config.snapToGrid = !config.snapToGrid;
       updateSnapToggleButtonUI();
       persistConfig();
@@ -6686,6 +7951,7 @@
     updateEditorGridVisuals();
     persistConfig();
     resnapAllSlotsToGrid();
+    els.selectGridStep.blur();
   });
 
   // Instantánea compacta (omite valores por defecto y disciplinas intactas) y validación defensiva
@@ -7011,10 +8277,14 @@
       return;
     }
 
-    const activeTag = document.activeElement?.tagName;
+    const activeEl = document.activeElement;
+    const activeTag = activeEl?.tagName;
     const isTypingInOtherInput =
-      (activeTag === 'INPUT' || activeTag === 'SELECT') &&
-      document.activeElement.id !== 'answer-input';
+      activeTag === 'TEXTAREA' ||
+      (activeTag === 'INPUT' &&
+        !['range', 'checkbox', 'radio', 'button', 'submit', 'file'].includes(activeEl.type) &&
+        activeEl.id !== 'answer-input' &&
+        !activeEl.classList.contains('recall-slot-input'));
 
     if (runtime.startKeyArmed && normKey !== hk.start) {
       runtime.startKeyArmed = false;
@@ -7061,6 +8331,11 @@
         closeMobileDrawers();
         return;
       }
+      if (runtime.phase === 'EDITOR' && runtime.editorReorderState) {
+        e.preventDefault();
+        exitEditorReorderMode();
+        return;
+      }
       if (runtime.phase === 'EDITOR' && runtime.selectedSlots.size > 0) {
         e.preventDefault();
         runtime.selectedSlots.clear();
@@ -7092,33 +8367,33 @@
 
       const keyLower = e.key.toLowerCase();
 
-      if (e.ctrlKey || e.metaKey) {
-        if (keyLower === 'c') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (keyLower === 'c' || e.code === 'KeyC') {
           if (runtime.selectedSlots.size > 0) {
             e.preventDefault();
             copySelectedSlots();
           }
           return;
         }
-        if (keyLower === 'v') {
+        if (keyLower === 'v' || e.code === 'KeyV') {
           if (runtime.editorClipboard && runtime.editorClipboard.length > 0) {
             e.preventDefault();
             pasteClipboardSlots(null);
           }
           return;
         }
-        if (keyLower === 'z') {
+        if (keyLower === 'z' || e.code === 'KeyZ') {
           e.preventDefault();
           if (e.shiftKey) redoEditor();
           else undoEditor();
           return;
         }
-        if (keyLower === 'y') {
+        if (keyLower === 'y' || e.code === 'KeyY') {
           e.preventDefault();
           redoEditor();
           return;
         }
-        if (keyLower === 'a') {
+        if (keyLower === 'a' || e.code === 'KeyA') {
           e.preventDefault();
           const count = getSlotCountForCurrentConfig();
           runtime.selectedSlots = new Set(Array.from({ length: count }, (_, i) => i));

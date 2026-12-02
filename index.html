@@ -586,6 +586,11 @@
           <div id="editor-auto-actions" class="toolbar-group"></div>
         </div>
 
+        <div id="editor-reorder-banner" class="editor-reorder-banner hidden" role="status">
+          <span id="editor-reorder-text"></span>
+          <button type="button" id="btn-cancel-reorder" class="mini-link-btn">Cancelar</button>
+        </div>
+
         <div class="editor-canvas-row">
           <div id="layout-viewport" class="layout-viewport">
             <div id="layout-canvas" class="layout-canvas">
@@ -647,7 +652,11 @@
 
       <!-- 6. RESPUESTA MODO LENTO -->
       <div id="view-recall-slow" class="stage-view">
-        <h2 class="stage-title">Introduce la secuencia</h2>
+        <div class="recall-header-bar">
+          <h2 class="stage-title">Introduce la secuencia</h2>
+          <p id="answer-counter" class="answer-counter"></p>
+        </div>
+        <div id="recall-slots-board" class="recall-slots-board hidden" aria-label="Casillas de respuesta"></div>
         <input
           type="text"
           id="answer-input"
@@ -657,7 +666,6 @@
           placeholder=""
         />
         <p id="hotkey-hint-bar" class="hotkey-hint-bar"></p>
-        <p id="answer-counter" class="answer-counter"></p>
         <button type="button" id="btn-mobile-show-numpad" class="mobile-keyboard-switch-btn hidden">
           Volver a botones numéricos
         </button>
