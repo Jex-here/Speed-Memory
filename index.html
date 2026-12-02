@@ -592,6 +592,69 @@
         </div>
 
         <div class="editor-canvas-row">
+          <div id="mobile-count-rail-wrap" class="mobile-count-rail-wrap" aria-label="Cantidad de dígitos e historial">
+            <div class="mobile-count-stepper-group">
+              <button
+                type="button"
+                id="btn-mobile-editor-count-inc"
+                class="mobile-count-step-btn"
+                aria-label="Aumentar cantidad"
+              >
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                </svg>
+              </button>
+              <input
+                type="number"
+                id="input-mobile-editor-count"
+                class="mobile-count-input"
+                inputmode="numeric"
+                min="1"
+                max="200"
+                step="1"
+                value="8"
+                aria-label="Cantidad de dígitos"
+              />
+              <button
+                type="button"
+                id="btn-mobile-editor-count-dec"
+                class="mobile-count-step-btn"
+                aria-label="Disminuir cantidad"
+              >
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <path d="M3 8h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+            <div class="mobile-history-btn-group">
+              <button
+                type="button"
+                id="btn-mobile-editor-undo"
+                class="mobile-count-step-btn mobile-history-btn"
+                aria-label="Deshacer"
+                title="Deshacer"
+                disabled
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                  <path d="M9 14L4 9l5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                id="btn-mobile-editor-redo"
+                class="mobile-count-step-btn mobile-history-btn"
+                aria-label="Rehacer"
+                title="Rehacer"
+                disabled
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                  <path d="M15 14l5-5-5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
           <div id="layout-viewport" class="layout-viewport">
             <div id="layout-canvas" class="layout-canvas">
               <svg id="editor-grid-svg" class="editor-grid-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>

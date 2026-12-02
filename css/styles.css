@@ -822,6 +822,7 @@ kbd {
 
 .editor-touch-mode-wrap,
 .editor-mobile-dpad,
+.mobile-count-rail-wrap,
 .mobile-zoom-rail-wrap {
   display: none;
 }
@@ -1451,7 +1452,8 @@ kbd {
   background: rgba(56, 189, 248, 0.08);
 }
 
-.recall-slot-input:focus {
+.recall-slot-input:focus,
+.recall-slot-input.is-mobile-active {
   border-bottom-color: var(--accent);
   background: rgba(56, 189, 248, 0.14);
   box-shadow: 0 2px 0 0 var(--accent);
@@ -2668,7 +2670,8 @@ html[data-theme="light"] .recall-slot-input.is-filled {
   background: rgba(2, 132, 199, 0.08);
 }
 
-html[data-theme="light"] .recall-slot-input:focus {
+html[data-theme="light"] .recall-slot-input:focus,
+html[data-theme="light"] .recall-slot-input.is-mobile-active {
   border-bottom-color: var(--accent);
   background: rgba(2, 132, 199, 0.12);
 }
@@ -3442,14 +3445,28 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     font-size: 1.06rem;
   }
 
-  /* Modo Lento: respuesta con teclado numérico integrado */
+  /* Modo Lento: respuesta por casillas encima del teclado numérico integrado */
+  .stage.recall-slots-stage {
+    padding: 10px 12px;
+  }
+
   #view-recall-slow {
-    gap: 12px;
+    gap: 8px;
     max-width: 440px;
   }
 
-  #view-recall-slow .stage-title {
-    font-size: 1.15rem;
+  #view-recall-slow.slot-recall-mode {
+    max-width: 100%;
+    gap: 8px;
+  }
+
+  #view-recall-slow.slot-recall-mode .recall-header-bar {
+    padding: 0 2px;
+  }
+
+  #view-recall-slow .stage-title,
+  #view-recall-slow.slot-recall-mode .stage-title {
+    font-size: 0.98rem;
   }
 
   #view-recall-slow .answer-input {
@@ -3460,7 +3477,17 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   }
 
   #view-recall-slow .answer-counter {
-    font-size: 0.88rem;
+    font-size: 0.84rem;
+  }
+
+  #view-recall-slow.slot-recall-mode .recall-slots-board {
+    min-height: 150px;
+    overflow: hidden;
+  }
+
+  #view-recall-slow.slot-recall-mode .recall-slot-input {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .mobile-keyboard-switch-btn {
@@ -3472,8 +3499,8 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     color: var(--accent);
     border: 1px solid rgba(56, 189, 248, 0.45);
     border-radius: 9px;
-    padding: 9px 16px;
-    font-size: 0.86rem;
+    padding: 7px 14px;
+    font-size: 0.82rem;
     font-weight: 600;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
@@ -3486,22 +3513,22 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   .mobile-numpad {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 6px;
     width: 100%;
-    max-width: 340px;
+    max-width: 330px;
   }
 
   .numpad-btn {
-    height: 54px;
+    height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: 11px;
+    border-radius: 9px;
     font-family: var(--mono);
-    font-size: 1.35rem;
+    font-size: 1.2rem;
     font-weight: 700;
     cursor: pointer;
     touch-action: manipulation;
@@ -3523,29 +3550,29 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
 
   .numpad-btn-action {
     font-family: var(--sans);
-    font-size: 0.86rem;
+    font-size: 0.8rem;
     font-weight: 700;
     color: var(--accent);
     background: var(--bg);
   }
 
   .numpad-btn-backspace {
-    font-size: 1.25rem;
+    font-size: 1.15rem;
     color: var(--muted);
     touch-action: none;
   }
 
   #view-recall-slow .action-row {
     width: 100%;
-    max-width: 340px;
+    max-width: 330px;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 8px;
   }
 
   #view-recall-slow .action-row button {
-    padding: 12px 14px;
-    font-size: 0.94rem;
+    padding: 10px 12px;
+    font-size: 0.9rem;
   }
 
   /* Resultado, Historial y Editor en móvil */
@@ -3684,13 +3711,97 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     display: flex;
     align-items: stretch;
     justify-content: center;
-    gap: 12px;
+    gap: 8px;
     width: 100%;
+  }
+
+  .mobile-count-rail-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 38px;
+    flex-shrink: 0;
+    padding: 4px 0;
+    user-select: none;
+  }
+
+  .mobile-count-stepper-group,
+  .mobile-history-btn-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .mobile-count-step-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    line-height: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-count-step-btn svg {
+    display: block;
+    pointer-events: none;
+  }
+
+  .mobile-count-step-btn:active:not(:disabled) {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #06131f;
+  }
+
+  .mobile-count-step-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .mobile-count-input {
+    width: 36px;
+    height: clamp(56px, 12dvh, 100px);
+    padding: 0 2px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.88rem;
+    font-weight: 700;
+    text-align: center;
+    outline: none;
+    touch-action: none;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  .mobile-count-input::-webkit-outer-spin-button,
+  .mobile-count-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  .mobile-count-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
   }
 
   .layout-viewport {
     width: auto;
-    max-width: calc(100% - 44px);
+    max-width: calc(100% - 86px);
     height: clamp(260px, 50dvh, 460px);
     aspect-ratio: 9 / 16;
     min-height: 0;
