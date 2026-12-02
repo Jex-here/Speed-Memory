@@ -779,13 +779,13 @@ kbd {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px 12px;
+  font-family: var(--sans);
   font-size: 0.86rem;
   outline: none;
   user-select: text;
 }
 
-.select-input:focus,
-.text-input:focus {
+.select-input:focus {
   border-color: var(--accent);
 }
 
@@ -2531,6 +2531,15 @@ body.zen-active #view-idle .shortcuts-help {
   color: var(--accent);
 }
 
+.ctx-menu-item.is-warning {
+  color: var(--warning);
+}
+
+.ctx-menu-item.is-warning:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+}
+
 .ctx-menu-item:disabled {
   color: var(--muted);
   opacity: 0.38;
@@ -2906,9 +2915,22 @@ html[data-theme="light"] .zen-focal-mark::after {
 .preset-rename-input {
   flex: 1;
   min-width: 0;
-  padding: 6px 10px;
-  font-size: 0.85rem;
-  border-color: var(--accent);
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-family: var(--sans);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.preset-list-item.active .preset-rename-input {
+  color: var(--accent);
+}
+
+html[data-theme="light"] .preset-rename-input {
+  background: #ffffff;
 }
 
 .preset-del-btn {
@@ -3042,14 +3064,47 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
 }
 
 @media (max-width: 960px) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+
   body {
     min-height: 100dvh;
     overflow-x: hidden;
   }
 
   body.drawer-left-open,
-  body.drawer-right-open {
+  body.drawer-right-open,
+  body.editor-active {
     overflow: hidden;
+  }
+
+  body.editor-active {
+    height: 100dvh;
+  }
+
+  body.editor-active .workspace {
+    flex: 1;
+    min-height: 0;
+    padding:
+      6px
+      calc(8px + env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom))
+      calc(8px + env(safe-area-inset-left));
+  }
+
+  body.editor-active .stage {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 10px;
+  }
+
+  body.editor-active .editor-view {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    gap: 6px;
   }
 
   /* Barra superior compacta con dos botones laterales */
@@ -3373,6 +3428,7 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     max-width: 100%;
     padding: 12px;
     border-radius: 12px;
+    overscroll-behavior: contain;
   }
 
   .editor-view {
@@ -3604,6 +3660,17 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     gap: 8px;
   }
 
+  .editor-title-prefix {
+    display: none;
+  }
+
+  .editor-header .stage-title {
+    font-variant: small-caps;
+    letter-spacing: 0.04em;
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
   .editor-header .subtle {
     display: none;
   }
@@ -3708,10 +3775,12 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   }
 
   .editor-canvas-row {
+    flex: 1;
+    min-height: 0;
     display: flex;
-    align-items: stretch;
+    align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
   }
 
@@ -3720,10 +3789,11 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    width: 38px;
+    gap: 8px;
+    width: 36px;
+    height: 100%;
     flex-shrink: 0;
-    padding: 4px 0;
+    padding: 2px 0;
     user-select: none;
   }
 
@@ -3801,8 +3871,9 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
 
   .layout-viewport {
     width: auto;
-    max-width: calc(100% - 86px);
-    height: clamp(260px, 50dvh, 460px);
+    max-width: calc(100% - 78px);
+    height: 100%;
+    max-height: 100%;
     aspect-ratio: 9 / 16;
     min-height: 0;
     margin: 0;
@@ -3820,9 +3891,10 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    width: 32px;
+    width: 30px;
+    height: 100%;
     flex-shrink: 0;
-    padding: 4px 0;
+    padding: 2px 0;
     user-select: none;
   }
 

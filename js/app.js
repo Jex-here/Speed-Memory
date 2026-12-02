@@ -374,6 +374,7 @@
     renamingPresetId: null,
     panelOverwriteMode: false,
     renamingPanelId: null,
+    isNewPanelRename: false,
     recallPending: null,
     recallSlotInputs: [],
     recallUsingSlotMode: false,
@@ -2858,6 +2859,7 @@
   function setView(viewKey) {
     Object.values(els.views).forEach((v) => v.classList.remove('active'));
     els.views[viewKey].classList.add('active');
+    document.body.classList.toggle('editor-active', viewKey === 'EDITOR');
     if (viewKey !== 'RECALL') {
       runtime.recallSparseSnapshot = null;
       resetRecallSlotsUI();
@@ -4674,7 +4676,7 @@
     persistConfig();
     setEditorTargetSlots(remainingSlots);
     runtime.selectedSlots.clear();
-    renderEditorCanvas();
+    syncUI();
   }
 
   function updateEditorReorderVisuals() {
@@ -5042,7 +5044,7 @@
       }
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'ctx-menu-item';
+      btn.className = `ctx-menu-item${item.variant === 'warning' ? ' is-warning' : ''}`;
       btn.disabled = Boolean(item.disabled);
       btn.innerHTML = `<span>${escapeHtml(item.label)}</span>${item.shortcut ? `<kbd>${escapeHtml(item.shortcut)}</kbd>` : ''}`;
       btn.addEventListener('click', (e) => {
@@ -5151,6 +5153,19 @@
           }
           copySelectedSlots();
         }
+      },
+      {
+        label: 'Eliminar celdas',
+        variant: 'warning',
+        disabled: count <= 1,
+        action: () => {
+          if (!runtime.selectedSlots.has(slotIdx)) {
+            runtime.selectedSlots.clear();
+            runtime.selectedSlots.add(slotIdx);
+            updateSelectionVisuals();
+          }
+          deleteSelectedSlots();
+        }
       }
     );
 
@@ -5236,12 +5251,13 @@
     if (els.btnTogglePanelsPopover) els.btnTogglePanelsPopover.classList.remove('active');
     runtime.panelOverwriteMode = false;
     runtime.renamingPanelId = null;
+    runtime.isNewPanelRename = false;
     hideEditorContextMenu();
     showPanelsNote('');
     updateEditorPanelHeaderUI();
   }
 
-  function openPanelsPopover({ focusInput = !isMobileViewport(), overwriteMode = false } = {}) {
+  function openPanelsPopover({ focusInput = !isMobileViewport(), overwriteMode = false, keepRenaming = false } = {}) {
     if (!els.panelsPopover) return;
     closeHotkeysPopover();
     closeDecGroupsPopover();
@@ -5249,7 +5265,10 @@
     hideEditorContextMenu();
     els.inputNewPanelName.value = '';
     runtime.panelOverwriteMode = Boolean(overwriteMode);
-    runtime.renamingPanelId = null;
+    if (!keepRenaming) {
+      runtime.renamingPanelId = null;
+      runtime.isNewPanelRename = false;
+    }
     els.panelsPopover.classList.remove('hidden');
     if (els.btnTogglePanelsPopover) els.btnTogglePanelsPopover.classList.add('active');
     showPanelsNote('');
@@ -5347,6 +5366,7 @@
   async function commitPanelRename(panelId, rawNewName) {
     const trimmed = rawNewName.trim();
     runtime.renamingPanelId = null;
+    runtime.isNewPanelRename = false;
 
     if (trimmed) {
       const item = panels.find((p) => p.id === panelId && p.discipline === config.discipline);
@@ -5498,10 +5518,14 @@
       row.className = `preset-list-item${isActive ? ' active' : ''}`;
 
       if (isRenaming) {
+        const isNewRename = Boolean(runtime.isNewPanelRename);
         const input = document.createElement('input');
         input.type = 'text';
         input.className = 'text-input preset-rename-input';
-        input.value = item.name;
+        input.value = isNewRename ? '' : item.name;
+        if (isNewRename) {
+          input.placeholder = item.name;
+        }
         input.maxLength = 40;
 
         let finished = false;
@@ -5512,6 +5536,7 @@
             commitPanelRename(item.id, input.value);
           } else {
             runtime.renamingPanelId = null;
+            runtime.isNewPanelRename = false;
             renderPanelsPopover();
           }
         };
@@ -5532,8 +5557,9 @@
         row.appendChild(input);
         els.panelsList.appendChild(row);
         requestAnimationFrame(() => {
+          row.scrollIntoView({ block: 'nearest' });
           input.focus();
-          input.select();
+          if (!isNewRename) input.select();
         });
         return;
       }
@@ -5633,6 +5659,7 @@
     if (!els.panelsPopover.classList.contains('hidden')) {
       renderPanelsPopover();
     }
+    return savedId;
   }
 
   async function handleSavePanelClick() {
@@ -8143,12 +8170,14 @@
   }
 
   if (els.btnSavePanelAs) {
-    els.btnSavePanelAs.addEventListener('click', (e) => {
+    els.btnSavePanelAs.addEventListener('click', async (e) => {
       e.stopPropagation();
       clearEditorSlotSelection();
-      closePanelsPopover();
       const list = getPanelsForDiscipline(config.discipline);
-      saveCurrentPanelWithName(getNextAutoName('Panel', list));
+      const savedId = await saveCurrentPanelWithName(getNextAutoName('Panel', list));
+      runtime.renamingPanelId = savedId;
+      runtime.isNewPanelRename = true;
+      openPanelsPopover({ focusInput: false, keepRenaming: true });
     });
   }
 
