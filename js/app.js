@@ -2082,8 +2082,36 @@
       : 'Elegir agrupaciones específicas permitidas';
   }
 
+  function positionDecGroupsPopoverMobile() {
+    if (!els.decGroupsPopover || els.decGroupsPopover.classList.contains('hidden')) return;
+    if (!isMobileViewport() || !els.configPanel || !els.decPoolContainer) {
+      els.decGroupsPopover.style.maxHeight = '';
+      return;
+    }
+    const poolSection = els.decPoolContainer.closest('.control-group');
+    if (!poolSection) return;
+
+    const panelRect = els.configPanel.getBoundingClientRect();
+    const poolRectBefore = poolSection.getBoundingClientRect();
+    const overflowBottom = poolRectBefore.bottom + 16 - panelRect.bottom;
+    if (overflowBottom > 0) {
+      els.configPanel.scrollTop += overflowBottom;
+    } else if (poolRectBefore.top < panelRect.top + 220) {
+      const shiftUp = Math.min(els.configPanel.scrollTop, panelRect.bottom - 16 - poolRectBefore.bottom);
+      if (shiftUp > 0) {
+        els.configPanel.scrollTop -= shiftUp;
+      }
+    }
+
+    const popRect = els.decGroupsPopover.getBoundingClientRect();
+    const poolRect = poolSection.getBoundingClientRect();
+    const availableAbove = Math.floor(poolRect.top - popRect.top - 10);
+    els.decGroupsPopover.style.maxHeight = `${Math.max(150, availableAbove)}px`;
+  }
+
   function closeDecGroupsPopover() {
     els.decGroupsPopover.classList.add('hidden');
+    els.decGroupsPopover.style.maxHeight = '';
     updateDecimalGroupsButtonState();
   }
 
@@ -2131,8 +2159,10 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `dec-group-chip ${isActive ? 'active' : ''}`;
+      btn.dataset.group = grp;
       btn.textContent = grp;
       btn.addEventListener('click', (e) => {
+        if (performance.now() < decGroupsDragSuppressClickUntil) return;
         abortTrainingToIdle();
         toggleDecimalGroupItem(grp, size, allGroups, e.shiftKey);
       });
@@ -5176,10 +5206,8 @@
       runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
       els.inputDecGroupsSearch.value = '';
       els.decGroupsPopover.classList.remove('hidden');
-      if (isMobileViewport() && els.configPanel) {
-        els.configPanel.scrollTop = 0;
-      }
       renderDecGroupsPopover();
+      positionDecGroupsPopoverMobile();
     } else {
       closeDecGroupsPopover();
     }
@@ -5330,6 +5358,209 @@
     renderDecGroupsPopover();
     renderIdlePreview();
   });
+
+  let decGroupsDragSuppressClickUntil = 0;
+
+  // Selección por pulsación larga + arrastre con auto-scroll en móvil (#dec-groups-grid)
+  (() => {
+    const dragState = {
+      holdTimer: null,
+      active: false,
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastY: 0,
+      size: 0,
+      allGroups: [],
+      baseSet: null,
+      startIdx: -1,
+      lastEndIdx: -1,
+      targetActive: true,
+      scrollRaf: null
+    };
+
+    function clearHoldTimer() {
+      if (dragState.holdTimer) {
+        clearTimeout(dragState.holdTimer);
+        dragState.holdTimer = null;
+      }
+    }
+
+    function getInitialActiveSet(size, allGroups) {
+      const current = getCustomDecimalGroupPool(size);
+      const digitSet = new Set(config.allowedDecimals);
+      const initialList =
+        current === null
+          ? digitSet.size === 10
+            ? allGroups
+            : allGroups.filter((g) => g.split('').every((ch) => digitSet.has(Number(ch))))
+          : current;
+      return new Set(initialList);
+    }
+
+    function applyRangeSelection(endIdx) {
+      if (endIdx === -1 || endIdx === dragState.lastEndIdx) return;
+      dragState.lastEndIdx = endIdx;
+      const nextSet = new Set(dragState.baseSet);
+      const from = Math.min(dragState.startIdx, endIdx);
+      const to = Math.max(dragState.startIdx, endIdx);
+      for (let i = from; i <= to; i++) {
+        if (dragState.targetActive) nextSet.add(dragState.allGroups[i]);
+        else nextSet.delete(dragState.allGroups[i]);
+      }
+
+      delete runtime.savedCustomGroupsByDigit;
+      runtime.savedCustomGroupsByDigit = {};
+      runtime.lastDecGroupAnchor = {
+        size: dragState.size,
+        code: dragState.allGroups[endIdx],
+        active: dragState.targetActive
+      };
+
+      if (nextSet.size === dragState.allGroups.length) {
+        config.allowedDecimalGroupsBySize[dragState.size] = null;
+      } else {
+        config.allowedDecimalGroupsBySize[dragState.size] = dragState.allGroups.filter((g) => nextSet.has(g));
+      }
+
+      syncAllowedDigitsFromCurrentGroups();
+      showWarning('');
+      renderDecimalPool();
+      renderIdlePreview();
+
+      els.decGroupsGrid.querySelectorAll('.dec-group-chip').forEach((chip) => {
+        chip.classList.toggle('active', nextSet.has(chip.dataset.group));
+      });
+      els.decGroupsCount.textContent = `(${nextSet.size}/${dragState.allGroups.length})`;
+      updateDecimalGroupsButtonState();
+    }
+
+    function updateAtPoint(clientX, clientY) {
+      const rect = els.decGroupsGrid.getBoundingClientRect();
+      const probeX = Math.min(rect.right - 6, Math.max(rect.left + 6, clientX));
+      const probeY = Math.min(rect.bottom - 6, Math.max(rect.top + 6, clientY));
+      const hit = document.elementFromPoint(probeX, probeY);
+      const chip = hit ? hit.closest('.dec-group-chip') : null;
+      if (!chip || !els.decGroupsGrid.contains(chip)) return;
+      const idx = dragState.allGroups.indexOf(chip.dataset.group);
+      if (idx !== -1) applyRangeSelection(idx);
+    }
+
+    function stepAutoScroll() {
+      if (!dragState.active) {
+        dragState.scrollRaf = null;
+        return;
+      }
+      const rect = els.decGroupsGrid.getBoundingClientRect();
+      const edgeZone = 38;
+      let speed = 0;
+      if (dragState.lastY > rect.bottom - edgeZone) {
+        const ratio = Math.min(1.8, (dragState.lastY - (rect.bottom - edgeZone)) / edgeZone);
+        speed = 3 + ratio * 7;
+      } else if (dragState.lastY < rect.top + edgeZone) {
+        const ratio = Math.min(1.8, (rect.top + edgeZone - dragState.lastY) / edgeZone);
+        speed = -(3 + ratio * 7);
+      }
+
+      if (speed !== 0) {
+        const prevScroll = els.decGroupsGrid.scrollTop;
+        els.decGroupsGrid.scrollTop += speed;
+        if (els.decGroupsGrid.scrollTop !== prevScroll) {
+          updateAtPoint(dragState.lastX, dragState.lastY);
+        }
+        dragState.scrollRaf = requestAnimationFrame(stepAutoScroll);
+      } else {
+        dragState.scrollRaf = null;
+      }
+    }
+
+    function ensureAutoScroll() {
+      if (dragState.active && !dragState.scrollRaf) {
+        dragState.scrollRaf = requestAnimationFrame(stepAutoScroll);
+      }
+    }
+
+    function finishDragSelection() {
+      clearHoldTimer();
+      if (!dragState.active) return;
+      dragState.active = false;
+      if (dragState.scrollRaf) {
+        cancelAnimationFrame(dragState.scrollRaf);
+        dragState.scrollRaf = null;
+      }
+      els.decGroupsGrid.classList.remove('is-drag-selecting');
+      decGroupsDragSuppressClickUntil = performance.now() + 400;
+      persistConfig();
+      renderDecGroupsPopover();
+    }
+
+    els.decGroupsGrid.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!isMobileViewport() || e.touches.length !== 1) return;
+        const chip = e.target.closest('.dec-group-chip');
+        if (!chip) return;
+        const t = e.touches[0];
+        clearHoldTimer();
+        dragState.startX = t.clientX;
+        dragState.startY = t.clientY;
+        dragState.lastX = t.clientX;
+        dragState.lastY = t.clientY;
+
+        dragState.holdTimer = setTimeout(() => {
+          dragState.holdTimer = null;
+          const size = getCurrentDecimalGroupSize();
+          const allGroups = generateAllDecimalGroups(size);
+          const startIdx = allGroups.indexOf(chip.dataset.group);
+          if (startIdx === -1) return;
+          abortTrainingToIdle();
+          dragState.active = true;
+          dragState.size = size;
+          dragState.allGroups = allGroups;
+          dragState.baseSet = getInitialActiveSet(size, allGroups);
+          dragState.startIdx = startIdx;
+          dragState.lastEndIdx = -1;
+          dragState.targetActive = !dragState.baseSet.has(chip.dataset.group);
+          els.decGroupsGrid.classList.add('is-drag-selecting');
+          if (navigator.vibrate) navigator.vibrate(15);
+          applyRangeSelection(startIdx);
+        }, 260);
+      },
+      { passive: true }
+    );
+
+    els.decGroupsGrid.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length !== 1) {
+          finishDragSelection();
+          return;
+        }
+        const t = e.touches[0];
+        dragState.lastX = t.clientX;
+        dragState.lastY = t.clientY;
+        if (!dragState.active) {
+          if (
+            dragState.holdTimer &&
+            (Math.abs(t.clientX - dragState.startX) > 10 || Math.abs(t.clientY - dragState.startY) > 10)
+          ) {
+            clearHoldTimer();
+          }
+          return;
+        }
+        e.preventDefault();
+        updateAtPoint(t.clientX, t.clientY);
+        ensureAutoScroll();
+      },
+      { passive: false }
+    );
+
+    els.decGroupsGrid.addEventListener('touchend', finishDragSelection, { passive: true });
+    els.decGroupsGrid.addEventListener('touchcancel', finishDragSelection, { passive: true });
+    els.decGroupsGrid.addEventListener('contextmenu', (e) => {
+      if (isMobileViewport()) e.preventDefault();
+    });
+  })();
 
   els.triggerBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -5515,6 +5746,108 @@
       els.inputImportDb.click();
     });
   }
+
+  // Gestos horizontales en móvil para abrir/cerrar los cajones laterales
+  (() => {
+    const swipeState = {
+      active: false,
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastY: 0,
+      startTime: 0
+    };
+
+    function canHandleDrawerSwipe(target) {
+      if (!isMobileViewport()) return false;
+      if (document.querySelector('.modal-backdrop:not(.hidden)')) return false;
+      if (target && target.closest('input, textarea, select, [contenteditable="true"], #dec-groups-grid')) {
+        return false;
+      }
+      if (!hasOpenMobileDrawer()) {
+        if (document.body.classList.contains('zen-active')) return false;
+        if (runtime.phase !== 'IDLE' && runtime.phase !== 'RESULT') return false;
+      }
+      return true;
+    }
+
+    document.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 1 || !canHandleDrawerSwipe(e.target)) {
+          swipeState.active = false;
+          return;
+        }
+        const t = e.touches[0];
+        swipeState.active = true;
+        swipeState.startX = t.clientX;
+        swipeState.startY = t.clientY;
+        swipeState.lastX = t.clientX;
+        swipeState.lastY = t.clientY;
+        swipeState.startTime = performance.now();
+      },
+      { passive: true }
+    );
+
+    document.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!swipeState.active) return;
+        if (e.touches.length !== 1) {
+          swipeState.active = false;
+          return;
+        }
+        const t = e.touches[0];
+        swipeState.lastX = t.clientX;
+        swipeState.lastY = t.clientY;
+        const dx = swipeState.lastX - swipeState.startX;
+        const dy = swipeState.lastY - swipeState.startY;
+        if (Math.abs(dy) > 28 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+          swipeState.active = false;
+        }
+      },
+      { passive: true }
+    );
+
+    document.addEventListener(
+      'touchend',
+      (e) => {
+        if (!swipeState.active) return;
+        swipeState.active = false;
+        const t = e.changedTouches && e.changedTouches[0];
+        const endX = t ? t.clientX : swipeState.lastX;
+        const endY = t ? t.clientY : swipeState.lastY;
+        const dx = endX - swipeState.startX;
+        const dy = endY - swipeState.startY;
+        const dt = Math.max(1, performance.now() - swipeState.startTime);
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+        const velocity = absDx / dt;
+
+        if (dt > 480 || absDx < 55 || absDx < absDy * 1.4 || absDy > 90) return;
+        if (absDx < 90 && velocity < 0.35) return;
+
+        if (document.body.classList.contains('drawer-left-open')) {
+          if (dx < 0) closeMobileDrawers();
+        } else if (document.body.classList.contains('drawer-right-open')) {
+          if (dx > 0) closeMobileDrawers();
+        } else if (dx > 0) {
+          openLeftDrawer();
+        } else if (dx < 0) {
+          openRightDrawer();
+        }
+      },
+      { passive: true }
+    );
+
+    document.addEventListener(
+      'touchcancel',
+      () => {
+        swipeState.active = false;
+      },
+      { passive: true }
+    );
+  })();
 
   els.btnLastAttempt.addEventListener('click', toggleHistoryView);
   els.btnCloseHistory.addEventListener('click', goToIdle);
