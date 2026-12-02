@@ -3657,6 +3657,9 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   }
 
   .editor-header {
+    position: relative;
+    justify-content: center;
+    min-height: 32px;
     gap: 8px;
   }
 
@@ -3665,14 +3668,28 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   }
 
   .editor-header .stage-title {
-    font-variant: small-caps;
-    letter-spacing: 0.04em;
-    font-size: 1.05rem;
+    text-align: center;
+    text-transform: uppercase;
+    font-variant: normal;
+    letter-spacing: 0.06em;
+    font-size: 1.02rem;
     font-weight: 700;
   }
 
-  .editor-header .subtle {
-    display: none;
+  #btn-close-editor {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 5px 12px;
+    font-size: 0.82rem;
+    line-height: 1.2;
+    border-radius: 8px;
+  }
+
+  .editor-header .subtle,
+  .editor-reorder-banner {
+    display: none !important;
   }
 
   .editor-toolbar-panels {

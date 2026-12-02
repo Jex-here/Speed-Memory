@@ -1941,7 +1941,9 @@
     els.presetsOverwriteBanner.classList.toggle('hidden', !isOverwrite);
     if (isOverwrite && els.presetsOverwriteText) {
       const nextAuto = getNextAutoName('Configuración', list);
-      els.presetsOverwriteText.textContent = `Pulsa un ajuste para sobrescribir o Guardar de nuevo para crear «${nextAuto}»`;
+      els.presetsOverwriteText.textContent = isMobileViewport()
+        ? `Sobrescribir o crear «${nextAuto}»`
+        : `Pulsa un ajuste para sobrescribir o Guardar de nuevo para crear «${nextAuto}»`;
     }
     els.presetsList.classList.toggle('overwrite-mode', isOverwrite);
     els.btnSavePreset.textContent = 'Guardar';
@@ -3519,11 +3521,11 @@
       });
     } else if (mobile) {
       input.readOnly = false;
-      input.removeAttribute('inputmode');
+      input.setAttribute('inputmode', 'numeric');
       slotInputs.forEach((inp) => {
         if (!inp) return;
         inp.readOnly = false;
-        inp.removeAttribute('inputmode');
+        inp.setAttribute('inputmode', 'numeric');
         inp.classList.remove('is-mobile-active');
       });
       els.hotkeyHintBar.textContent = '';
@@ -5485,7 +5487,9 @@
     els.panelsOverwriteBanner.classList.toggle('hidden', !isOverwrite);
     if (isOverwrite && els.panelsOverwriteText) {
       const nextAuto = getNextAutoName('Panel', list);
-      els.panelsOverwriteText.textContent = `Pulsa un panel para sobrescribir o Guardar de nuevo para crear «${nextAuto}»`;
+      els.panelsOverwriteText.textContent = isMobileViewport()
+        ? `Sobrescribir o crear «${nextAuto}»`
+        : `Pulsa un panel para sobrescribir o Guardar de nuevo para crear «${nextAuto}»`;
     }
     els.panelsList.classList.toggle('overwrite-mode', isOverwrite);
     if (els.btnSavePanelPop) {
@@ -6640,7 +6644,10 @@
     renderEditorCanvas();
   }
 
+  let lastResizeViewportWidth = window.innerWidth;
   window.addEventListener('resize', () => {
+    const prevWidth = lastResizeViewportWidth;
+    lastResizeViewportWidth = window.innerWidth;
     if (!isMobileViewport()) {
       closeMobileDrawers();
     }
@@ -6653,6 +6660,9 @@
     } else if (runtime.phase === 'HISTORY') {
       renderLastAttemptView();
     } else if (runtime.phase === 'RECALL') {
+      if (isMobileViewport() && runtime.mobileUseSystemKeyboard && window.innerWidth === prevWidth) {
+        return;
+      }
       if (isSlotRecallMode()) {
         const activeIdx = runtime.recallUsingSlotMode
           ? isMobileViewport()
@@ -6680,7 +6690,7 @@
         renderRecallSlotsBoard(runtime.currentItems, preserved);
         applyMobileRecallInputMode();
         updateAnswerCounter();
-        if (isMobileViewport()) {
+        if (isMobileViewport() && !runtime.mobileUseSystemKeyboard) {
           setMobileActiveRecallSlot(activeIdx, { armReplaceIfFull: false });
         } else if (activeIdx >= 0 && activeIdx < runtime.recallSlotInputs.length) {
           focusRecallSlot(activeIdx, 'end');
