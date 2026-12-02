@@ -333,6 +333,7 @@
     draftSlots: null,
     selectedSlots: new Set(),
     editorZoom: 1,
+    editorTouchMode: 'move',
     editorUndoStack: [],
     editorRedoStack: [],
     editorClipboard: null,
@@ -507,7 +508,7 @@
     panelsList: document.getElementById('panels-list'),
     btnImportSinglePanel: document.getElementById('btn-import-single-panel'),
     inputImportSinglePanel: document.getElementById('input-import-single-panel'),
-    chkSnapGrid: document.getElementById('chk-snap-grid'),
+    btnSnapGrid: document.getElementById('btn-snap-grid'),
     selectGridStep: document.getElementById('select-grid-step'),
     editorAutoActions: document.getElementById('editor-auto-actions'),
     layoutViewport: document.getElementById('layout-viewport'),
@@ -519,6 +520,12 @@
     zoomLevelLabel: document.getElementById('zoom-level-label'),
     btnZoomReset: document.getElementById('btn-zoom-reset'),
     btnCloseEditor: document.getElementById('btn-close-editor'),
+    editorTouchModeBtns: document.querySelectorAll('.editor-touch-mode-btn'),
+    editorDpadHint: document.getElementById('editor-dpad-hint'),
+    btnDpadLeft: document.getElementById('btn-dpad-left'),
+    btnDpadUp: document.getElementById('btn-dpad-up'),
+    btnDpadDown: document.getElementById('btn-dpad-down'),
+    btnDpadRight: document.getElementById('btn-dpad-right'),
 
     // Historial
     historyMeta: document.getElementById('history-meta'),
@@ -1890,6 +1897,7 @@
     els.btnSavePreset.textContent = 'Guardar';
     els.btnSavePreset.classList.toggle('overwrite-active', isOverwrite);
 
+    els.presetsPopover.classList.toggle('is-empty', list.length === 0);
     els.presetsList.innerHTML = '';
 
     if (list.length === 0) {
@@ -2371,13 +2379,15 @@
     const totalHeightPct = (rows - 1) * stepYPct;
     const startY = Math.max(10, 50 - totalHeightPct / 2);
 
+    // Disposición en matriz: todas las filas alineadas desde la columna izquierda de la primera
+    const matrixCols = Math.min(count, maxCols);
+    const matrixSpanPct = (matrixCols - 1) * stepXPct;
+    const startX = 50 - matrixSpanPct / 2;
+
     const slots = [];
     for (let i = 0; i < count; i++) {
       const r = Math.floor(i / maxCols);
       const c = i % maxCols;
-      const colsInThisRow = r === rows - 1 ? count - r * maxCols : maxCols;
-      const rowSpanPct = (colsInThisRow - 1) * stepXPct;
-      const startX = 50 - rowSpanPct / 2;
 
       const x = roundCoord(Math.max(4, Math.min(96, startX + c * stepXPct)));
       const y = roundCoord(Math.max(8, Math.min(92, startY + r * stepYPct)));
@@ -4050,6 +4060,7 @@
       els.btnSavePanelPop.classList.toggle('overwrite-active', isOverwrite);
     }
 
+    els.panelsPopover.classList.toggle('is-empty', list.length === 0);
     els.panelsList.innerHTML = '';
 
     if (list.length === 0) {
@@ -4258,20 +4269,40 @@
       node.classList.toggle('selected', runtime.selectedSlots.has(idx));
     });
 
+    const selCount = runtime.selectedSlots.size;
     const btnClearSel = document.getElementById('btn-clear-selection');
     if (btnClearSel) {
-      btnClearSel.disabled = runtime.selectedSlots.size === 0;
-      btnClearSel.textContent =
-        runtime.selectedSlots.size > 0
-          ? `Deseleccionar (${runtime.selectedSlots.size})`
-          : 'Deseleccionar';
+      btnClearSel.disabled = selCount === 0;
+      const prefix = isMobileViewport() ? 'Deselec.' : 'Deseleccionar';
+      btnClearSel.textContent = selCount > 0 ? `${prefix} (${selCount})` : prefix;
     }
+
+    const dpadBtns = [els.btnDpadLeft, els.btnDpadUp, els.btnDpadDown, els.btnDpadRight];
+    dpadBtns.forEach((btn) => {
+      if (btn) btn.disabled = selCount === 0;
+    });
+    if (els.editorDpadHint) {
+      els.editorDpadHint.textContent =
+        selCount === 0
+          ? 'Toca para mover'
+          : selCount === 1
+            ? 'Mover ficha'
+            : `Mover ${selCount} fichas`;
+    }
+  }
+
+  function getEditorAspectRatio() {
+    const canvas = els.layoutCanvas;
+    if (canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
+      return canvas.clientWidth / canvas.clientHeight;
+    }
+    return isMobileViewport() ? 9 / 16 : CANVAS_ASPECT_RATIO;
   }
 
   function getEditorGridSteps() {
     const raw = Number(config.gridSnapStep);
     const stepX = VALID_GRID_STEPS.includes(raw) ? raw : DEFAULT_CONFIG.gridSnapStep;
-    const stepY = stepX * CANVAS_ASPECT_RATIO;
+    const stepY = stepX * getEditorAspectRatio();
     return { stepX, stepY };
   }
 
@@ -4327,15 +4358,22 @@
     svg.innerHTML = linesHtml;
   }
 
+  function updateSnapToggleButtonUI() {
+    if (!els.btnSnapGrid) return;
+    const enabled = Boolean(config.snapToGrid);
+    els.btnSnapGrid.classList.toggle('active', enabled);
+    els.btnSnapGrid.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    els.selectGridStep.disabled = !enabled;
+  }
+
   function renderEditor() {
     updateEditorPanelHeaderUI();
     if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden') && !runtime.renamingPanelId) {
       renderPanelsPopover();
     }
 
-    els.chkSnapGrid.checked = config.snapToGrid;
+    updateSnapToggleButtonUI();
     els.selectGridStep.value = String(config.gridSnapStep);
-    els.selectGridStep.disabled = !config.snapToGrid;
     updateEditorGridVisuals();
 
     els.editorAutoActions.innerHTML = '';
@@ -4364,7 +4402,7 @@
     btnResetRow.type = 'button';
     btnResetRow.className = 'auto-btn';
     btnResetRow.textContent = 'Restablecer';
-    btnResetRow.title = 'Coloca todos los bloques en filas de hasta 4/5 de pantalla';
+    btnResetRow.title = 'Coloca todos los bloques en matriz ordenada';
     btnResetRow.addEventListener('click', () => {
       const count = getSlotCountForCurrentConfig();
       const snapBefore = captureEditorSnapshot();
@@ -4375,22 +4413,7 @@
       if (config.snapToGrid) resnapAllSlotsToGrid();
     });
 
-    const btnAlignGrid = document.createElement('button');
-    btnAlignGrid.type = 'button';
-    btnAlignGrid.className = 'auto-btn';
-    btnAlignGrid.textContent = 'Alinear';
-    btnAlignGrid.title = 'Acopla todas las fichas a las celdas de la cuadrícula';
-    btnAlignGrid.addEventListener('click', () => {
-      if (!config.snapToGrid) {
-        config.snapToGrid = true;
-        els.chkSnapGrid.checked = true;
-        els.selectGridStep.disabled = false;
-        persistConfig();
-      }
-      resnapAllSlotsToGrid();
-    });
-
-    els.editorAutoActions.append(btnSelectAll, btnClearSel, btnAlignGrid, btnResetRow);
+    els.editorAutoActions.append(btnSelectAll, btnClearSel, btnResetRow);
 
     renderEditorCanvas();
   }
@@ -4516,6 +4539,46 @@
     els.btnZoomIn.addEventListener('click', () => applyEditorZoom(runtime.editorZoom + 0.1));
     els.btnZoomOut.addEventListener('click', () => applyEditorZoom(runtime.editorZoom - 0.1));
     els.btnZoomReset.addEventListener('click', () => applyEditorZoom(1));
+
+    // Pinch-to-zoom táctil con 2 dedos sobre el lienzo
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+    let pinching = false;
+    const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+    els.layoutViewport.addEventListener(
+      'touchstart',
+      (e) => {
+        if (runtime.phase !== 'EDITOR' || e.touches.length !== 2) return;
+        pinching = true;
+        pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
+        pinchStartZoom = runtime.editorZoom;
+      },
+      { passive: true }
+    );
+
+    els.layoutViewport.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!pinching || runtime.phase !== 'EDITOR' || e.touches.length !== 2) return;
+        e.preventDefault();
+        const dist = getTouchDist(e.touches[0], e.touches[1]);
+        if (pinchStartDist <= 0) return;
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        applyEditorZoom(pinchStartZoom * (dist / pinchStartDist), {
+          clientX: midX,
+          clientY: midY
+        });
+      },
+      { passive: false }
+    );
+
+    const endPinch = (e) => {
+      if (e.touches.length < 2) pinching = false;
+    };
+    els.layoutViewport.addEventListener('touchend', endPinch, { passive: true });
+    els.layoutViewport.addEventListener('touchcancel', endPinch, { passive: true });
   }
 
   function renderEditorCanvas() {
@@ -4556,6 +4619,10 @@
     let dragging = false;
     let moved = false;
     let wasAlreadySelected = false;
+    let longPressTriggered = false;
+    let longPressTimer = null;
+    let startClientX = 0;
+    let startClientY = 0;
     let startCursorX = 0;
     let startCursorY = 0;
     let activeIndices = [];
@@ -4565,13 +4632,51 @@
     let anchorHalf = { halfW: 0, halfH: 0 };
     let nodeMap = new Map();
 
+    const clearLongPress = () => {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.stopPropagation();
       hideEditorContextMenu();
+      clearLongPress();
+      longPressTriggered = false;
 
+      const isTouchSelectMode = isMobileViewport() && runtime.editorTouchMode === 'select';
       const isToggleKey = e.ctrlKey || e.shiftKey || e.metaKey;
       wasAlreadySelected = runtime.selectedSlots.has(slotIdx);
+
+      if (e.pointerType === 'touch') {
+        startClientX = e.clientX;
+        startClientY = e.clientY;
+        longPressTimer = setTimeout(() => {
+          longPressTimer = null;
+          longPressTriggered = true;
+          dragging = false;
+          if (!runtime.selectedSlots.has(slotIdx)) {
+            runtime.selectedSlots.add(slotIdx);
+            updateSelectionVisuals();
+          }
+          openSlotContextMenu(
+            {
+              preventDefault() {},
+              stopPropagation() {},
+              clientX: startClientX,
+              clientY: startClientY
+            },
+            slotIdx
+          );
+        }, 480);
+      }
+
+      if (isTouchSelectMode) {
+        dragging = false;
+        return;
+      }
 
       if (isToggleKey) {
         if (wasAlreadySelected) {
@@ -4591,7 +4696,9 @@
       dragging = true;
       moved = false;
       snapBeforeDrag = captureEditorSnapshot();
-      el.setPointerCapture(e.pointerId);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {}
 
       const rect = els.layoutCanvas.getBoundingClientRect();
       startCursorX = ((e.clientX - rect.left) / rect.width) * 100;
@@ -4624,6 +4731,12 @@
     });
 
     el.addEventListener('pointermove', (e) => {
+      if (
+        longPressTimer &&
+        Math.hypot(e.clientX - startClientX, e.clientY - startClientY) > 6
+      ) {
+        clearLongPress();
+      }
       if (!dragging) return;
       const rect = els.layoutCanvas.getBoundingClientRect();
       const curX = ((e.clientX - rect.left) / rect.width) * 100;
@@ -4690,6 +4803,26 @@
     });
 
     const endDrag = (e) => {
+      clearLongPress();
+      if (longPressTriggered) {
+        dragging = false;
+        longPressTriggered = false;
+        return;
+      }
+
+      const isTouchSelectMode = isMobileViewport() && runtime.editorTouchMode === 'select';
+      if (isTouchSelectMode) {
+        if (e.type === 'pointerup') {
+          if (runtime.selectedSlots.has(slotIdx)) {
+            runtime.selectedSlots.delete(slotIdx);
+          } else {
+            runtime.selectedSlots.add(slotIdx);
+          }
+          updateSelectionVisuals();
+        }
+        return;
+      }
+
       if (!dragging) return;
       dragging = false;
       els.layoutCanvas.classList.remove('aligned-x', 'aligned-y');
@@ -4857,7 +4990,7 @@
       clampedDx = Math.max(3 - minX, Math.min(97 - maxX, dirX * fineStep));
       clampedDy = Math.max(
         5 - minY,
-        Math.min(95 - maxY, dirY * fineStep * CANVAS_ASPECT_RATIO)
+        Math.min(95 - maxY, dirY * fineStep * getEditorAspectRatio())
       );
     }
 
@@ -4887,6 +5020,7 @@
     }
     updateZenState();
     if (runtime.phase === 'EDITOR') {
+      updateEditorGridVisuals();
       updateEditorSlotFontSizes();
     } else if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
       renderIdlePreview();
@@ -5416,6 +5550,11 @@
     { passive: false }
   );
 
+  bindTouchVerticalScrubber(els.inputTime, (dir) => {
+    const nextVal = Math.round(Math.min(60, Math.max(0.1, config.duration + dir * 0.1)) * 10) / 10;
+    switchTimeSlot('custom', nextVal);
+  });
+
   els.inputTime.addEventListener('input', () => {
     if (isTrainingPhase()) abortTrainingToIdle();
   });
@@ -5798,6 +5937,7 @@
       renderPresetsPopover();
     }
     if (runtime.phase === 'EDITOR') {
+      updateEditorGridVisuals();
       updateEditorSlotFontSizes();
     } else if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
       renderIdlePreview();
@@ -6139,12 +6279,39 @@
     renderEditorCanvas();
   }
 
-  els.chkSnapGrid.addEventListener('change', () => {
-    config.snapToGrid = els.chkSnapGrid.checked;
-    els.selectGridStep.disabled = !config.snapToGrid;
-    persistConfig();
-    resnapAllSlotsToGrid();
-  });
+  if (els.editorTouchModeBtns && els.editorTouchModeBtns.length > 0) {
+    els.editorTouchModeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.dataset.touchMode === 'select' ? 'select' : 'move';
+        runtime.editorTouchMode = nextMode;
+        els.editorTouchModeBtns.forEach((b) =>
+          b.classList.toggle('active', b.dataset.touchMode === nextMode)
+        );
+      });
+    });
+  }
+
+  if (els.btnDpadLeft) {
+    bindHoldStepperButton(els.btnDpadLeft, () => nudgeSelectedSlots(-1, 0, false));
+  }
+  if (els.btnDpadUp) {
+    bindHoldStepperButton(els.btnDpadUp, () => nudgeSelectedSlots(0, -1, false));
+  }
+  if (els.btnDpadDown) {
+    bindHoldStepperButton(els.btnDpadDown, () => nudgeSelectedSlots(0, 1, false));
+  }
+  if (els.btnDpadRight) {
+    bindHoldStepperButton(els.btnDpadRight, () => nudgeSelectedSlots(1, 0, false));
+  }
+
+  if (els.btnSnapGrid) {
+    els.btnSnapGrid.addEventListener('click', () => {
+      config.snapToGrid = !config.snapToGrid;
+      updateSnapToggleButtonUI();
+      persistConfig();
+      resnapAllSlotsToGrid();
+    });
+  }
 
   els.selectGridStep.addEventListener('change', () => {
     const val = parseFloat(els.selectGridStep.value);

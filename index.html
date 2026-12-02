@@ -564,17 +564,24 @@
         </div>
 
         <div class="editor-subbar">
-          <div class="toolbar-group">
-            <label class="checkbox-label">
-              <input type="checkbox" id="chk-snap-grid" checked />
-              Ajustar a cuadrícula
-            </label>
+          <div class="toolbar-group editor-grid-controls">
+            <button
+              type="button"
+              id="btn-snap-grid"
+              class="auto-btn snap-toggle-btn active"
+              aria-pressed="true"
+              title="Ajustar fichas a la cuadrícula"
+            >Ajustar</button>
             <select id="select-grid-step" class="select-input compact-select" title="Tamaño de celda de la cuadrícula">
               <option value="1">1%</option>
               <option value="1.5">1.5%</option>
               <option value="2" selected>2%</option>
               <option value="2.5">2.5%</option>
             </select>
+            <div id="editor-touch-mode-wrap" class="segmented compact-seg editor-touch-mode-wrap" role="group" aria-label="Modo táctil">
+              <button type="button" class="editor-touch-mode-btn active" data-touch-mode="move">Mover</button>
+              <button type="button" class="editor-touch-mode-btn" data-touch-mode="select">Marcar</button>
+            </div>
           </div>
           <div id="editor-auto-actions" class="toolbar-group"></div>
         </div>
@@ -582,6 +589,16 @@
         <div id="layout-viewport" class="layout-viewport">
           <div id="layout-canvas" class="layout-canvas">
             <svg id="editor-grid-svg" class="editor-grid-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+        </div>
+
+        <div id="editor-mobile-dpad" class="editor-mobile-dpad">
+          <span id="editor-dpad-hint" class="editor-dpad-hint">Toca para mover</span>
+          <div class="editor-dpad-arrows">
+            <button type="button" id="btn-dpad-left" class="dpad-btn" aria-label="Mover izquierda">←</button>
+            <button type="button" id="btn-dpad-up" class="dpad-btn" aria-label="Mover arriba">↑</button>
+            <button type="button" id="btn-dpad-down" class="dpad-btn" aria-label="Mover abajo">↓</button>
+            <button type="button" id="btn-dpad-right" class="dpad-btn" aria-label="Mover derecha">→</button>
           </div>
         </div>
 

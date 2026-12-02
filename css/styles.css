@@ -813,6 +813,17 @@ kbd {
   border-color: var(--accent);
 }
 
+.snap-toggle-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.editor-touch-mode-wrap,
+.editor-mobile-dpad {
+  display: none;
+}
+
 .layout-viewport {
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -2420,7 +2431,8 @@ html[data-theme="light"] .outline-btn:hover {
   background: rgba(2, 132, 199, 0.08);
 }
 
-html[data-theme="light"] .outline-btn.active {
+html[data-theme="light"] .outline-btn.active,
+html[data-theme="light"] .snap-toggle-btn.active {
   background: rgba(2, 132, 199, 0.14);
   border-color: var(--accent);
   color: #0369a1;
@@ -2719,6 +2731,16 @@ html[data-theme="light"] .zen-focal-mark::after {
 .presets-hint {
   font-size: 0.72rem;
   color: var(--muted);
+}
+
+.presets-popover.is-empty .presets-hint,
+.panels-popover.is-empty .presets-hint {
+  display: none !important;
+}
+
+.presets-popover.is-empty .presets-footer,
+.panels-popover.is-empty .presets-footer {
+  justify-content: flex-end;
 }
 
 /* Adaptación al Modo Día */
@@ -3108,9 +3130,17 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   .stage {
     flex: 1;
     min-height: 0;
+    min-width: 0;
     width: 100%;
-    padding: 16px;
+    max-width: 100%;
+    padding: 12px;
     border-radius: 12px;
+  }
+
+  .editor-view {
+    min-width: 0;
+    max-width: 100%;
+    gap: 8px;
   }
 
   /* Botón integrado de Historial (H) abajo a la derecha en Modo Rápido */
@@ -3309,17 +3339,189 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   }
 
   .editor-header {
-    gap: 10px;
-  }
-
-  .editor-toolbar,
-  .editor-subbar {
-    padding: 8px 10px;
     gap: 8px;
   }
 
+  .editor-header .subtle {
+    display: none;
+  }
+
+  .editor-toolbar-panels {
+    flex-wrap: nowrap;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .editor-panels-trigger-group {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .editor-panels-btn {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    font-size: 0.78rem;
+  }
+
+  #btn-save-panel-as {
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .editor-subbar {
+    padding: 7px 8px;
+    gap: 7px;
+  }
+
+  .editor-grid-controls {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .editor-grid-controls .snap-toggle-btn {
+    padding: 5px 10px;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+  }
+
+  .editor-grid-controls .compact-select {
+    padding: 4px 6px;
+    font-size: 0.78rem;
+  }
+
+  .editor-touch-mode-wrap {
+    display: inline-grid;
+    grid-template-columns: 1fr 1fr;
+    flex-shrink: 0;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .editor-touch-mode-btn {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: var(--muted);
+    padding: 5px 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+
+  .editor-touch-mode-btn.active {
+    background: var(--surface);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+  }
+
+  html[data-theme="light"] .editor-touch-mode-btn.active {
+    background: #ffffff;
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px rgba(2, 132, 199, 0.35);
+  }
+
+  #editor-auto-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  #editor-auto-actions .auto-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 6px 4px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+  }
+
   .layout-viewport {
-    min-height: 220px;
+    width: auto;
+    max-width: 100%;
+    height: clamp(260px, 50dvh, 460px);
+    aspect-ratio: 9 / 16;
+    min-height: 0;
+    margin: 0 auto;
+    touch-action: pan-x pan-y;
+  }
+
+  .layout-canvas {
+    aspect-ratio: 9 / 16;
+  }
+
+  .slot-index {
+    font-size: 0.52rem;
+    padding: 1px 3px;
+    bottom: calc(100% + 1px);
+  }
+
+  .editor-zoom-bar {
+    display: none !important;
+  }
+
+  .editor-mobile-dpad {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 10px;
+  }
+
+  .editor-dpad-hint {
+    font-size: 0.76rem;
+    color: var(--muted);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .editor-dpad-arrows {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .dpad-btn {
+    width: 38px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .dpad-btn:active:not(:disabled) {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .dpad-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
   }
 
   /* Casillero Mental a pantalla completa (100dvh) + cuadrícula de 2 columnas en Avanzado */
@@ -3389,6 +3591,7 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     gap: 5px;
   }
 
+  #input-time,
   #input-dec-length,
   #input-bin-chains {
     touch-action: pan-x;
