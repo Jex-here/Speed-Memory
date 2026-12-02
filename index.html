@@ -569,11 +569,10 @@
               <input type="checkbox" id="chk-snap-grid" checked />
               Ajustar a cuadrícula
             </label>
-            <select id="select-grid-step" class="select-input compact-select" title="Tamaño del salto de cuadrícula">
-              <option value="0.5">0.5%</option>
-              <option value="1" selected>1%</option>
+            <select id="select-grid-step" class="select-input compact-select" title="Tamaño de celda de la cuadrícula">
+              <option value="1">1%</option>
               <option value="1.5">1.5%</option>
-              <option value="2">2%</option>
+              <option value="2" selected>2%</option>
               <option value="2.5">2.5%</option>
             </select>
           </div>
@@ -581,7 +580,9 @@
         </div>
 
         <div id="layout-viewport" class="layout-viewport">
-          <div id="layout-canvas" class="layout-canvas"></div>
+          <div id="layout-canvas" class="layout-canvas">
+            <svg id="editor-grid-svg" class="editor-grid-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
         </div>
 
         <div class="editor-zoom-bar">

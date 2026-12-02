@@ -4,6 +4,8 @@
   const MAX_UNDO_HISTORY = 60;
   const GROUPS_RENDER_BATCH = 300;
   const VALID_GROUP_SIZES = [1, 2, 3];
+  const VALID_GRID_STEPS = [1, 1.5, 2, 2.5];
+  const CANVAS_ASPECT_RATIO = 16 / 9;
 
   const DISCIPLINE_LABELS = {
     decimals: 'Decimales',
@@ -85,7 +87,7 @@
   }
 
   function roundCoord(n) {
-    return Math.round(n * 10) / 10;
+    return Math.round(n * 100) / 100;
   }
 
   function cloneSlots(slots) {
@@ -313,7 +315,7 @@
     },
 
     snapToGrid: true,
-    gridSnapStep: 1,
+    gridSnapStep: 2,
     zenAnchor: { x: 50, y: 50 }
   };
 
@@ -510,6 +512,7 @@
     editorAutoActions: document.getElementById('editor-auto-actions'),
     layoutViewport: document.getElementById('layout-viewport'),
     layoutCanvas: document.getElementById('layout-canvas'),
+    editorGridSvg: document.getElementById('editor-grid-svg'),
     editorContextMenu: document.getElementById('editor-context-menu'),
     btnZoomOut: document.getElementById('btn-zoom-out'),
     btnZoomIn: document.getElementById('btn-zoom-in'),
@@ -1569,9 +1572,13 @@
     merged.snapToGrid =
       saved.snapToGrid === undefined ? DEFAULT_CONFIG.snapToGrid : Boolean(saved.snapToGrid);
     const snapStep = Number(saved.gridSnapStep);
-    merged.gridSnapStep = Number.isFinite(snapStep)
-      ? Math.min(10, Math.max(0.1, snapStep))
-      : DEFAULT_CONFIG.gridSnapStep;
+    merged.gridSnapStep = VALID_GRID_STEPS.includes(snapStep)
+      ? snapStep
+      : Number.isFinite(snapStep)
+        ? VALID_GRID_STEPS.reduce((best, cur) =>
+            Math.abs(cur - snapStep) < Math.abs(best - snapStep) ? cur : best
+          )
+        : DEFAULT_CONFIG.gridSnapStep;
     merged.zenAnchor = normalizeZenAnchor(saved.zenAnchor);
     merged.freeDraftSlotsByDiscipline = {
       decimals: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.decimals, 200),
@@ -3605,17 +3612,22 @@
     dx = Math.max(3 - minX, Math.min(97 - maxX, dx));
     dy = Math.max(5 - minY, Math.min(95 - maxY, dy));
 
+    const refSlotNode = els.layoutCanvas?.querySelector('.draggable-slot');
+    const refHalf = getSlotHalfSizePct(refSlotNode);
     const newIndices = new Set();
     toPaste.forEach((orig) => {
       let nx = orig.x + dx;
       let ny = orig.y + dy;
       if (config.snapToGrid) {
-        const step = Number(config.gridSnapStep) || 1;
-        nx = Math.round(nx / step) * step;
-        ny = Math.round(ny / step) * step;
+        const snapped = snapSlotBoxToGrid(nx, ny, refHalf.halfW, refHalf.halfH);
+        nx = snapped.x;
+        ny = snapped.y;
+      } else {
+        nx = Math.max(3, Math.min(97, nx));
+        ny = Math.max(5, Math.min(95, ny));
       }
-      nx = roundCoord(Math.max(3, Math.min(97, nx)));
-      ny = roundCoord(Math.max(5, Math.min(95, ny)));
+      nx = roundCoord(nx);
+      ny = roundCoord(ny);
 
       const newIdx = targetSlots.length;
       targetSlots.push({ x: nx, y: ny });
@@ -4256,6 +4268,65 @@
     }
   }
 
+  function getEditorGridSteps() {
+    const raw = Number(config.gridSnapStep);
+    const stepX = VALID_GRID_STEPS.includes(raw) ? raw : DEFAULT_CONFIG.gridSnapStep;
+    const stepY = stepX * CANVAS_ASPECT_RATIO;
+    return { stepX, stepY };
+  }
+
+  function getSlotHalfSizePct(nodeEl) {
+    if (!nodeEl || !els.layoutCanvas) return { halfW: 0, halfH: 0 };
+    const cRect = els.layoutCanvas.getBoundingClientRect();
+    const sRect = nodeEl.getBoundingClientRect();
+    if (!cRect.width || !cRect.height) return { halfW: 0, halfH: 0 };
+    return {
+      halfW: ((sRect.width / cRect.width) * 100) / 2,
+      halfH: ((sRect.height / cRect.height) * 100) / 2
+    };
+  }
+
+  function snapSlotBoxToGrid(rawCenterX, rawCenterY, halfW = 0, halfH = 0) {
+    const { stepX, stepY } = getEditorGridSteps();
+    const minK = Math.ceil(-50 / stepX);
+    const maxK = Math.max(minK, Math.floor((50 - 2 * halfW) / stepX));
+    const k = Math.max(minK, Math.min(maxK, Math.round((rawCenterX - halfW - 50) / stepX)));
+
+    const minM = Math.ceil(-50 / stepY);
+    const maxM = Math.max(minM, Math.floor((50 - 2 * halfH) / stepY));
+    const m = Math.max(minM, Math.min(maxM, Math.round((rawCenterY - halfH - 50) / stepY)));
+
+    return {
+      x: 50 + k * stepX + halfW,
+      y: 50 + m * stepY + halfH
+    };
+  }
+
+  function updateEditorGridVisuals() {
+    const svg = els.editorGridSvg;
+    if (!svg) return;
+    const { stepX, stepY } = getEditorGridSteps();
+    svg.classList.toggle('grid-fine-1', stepX <= 1);
+
+    let linesHtml = '';
+    const maxKX = Math.ceil(50 / stepX);
+    for (let k = -maxKX; k <= maxKX; k++) {
+      const x = Math.round((50 + k * stepX) * 10000) / 10000;
+      if (x <= 0 || x >= 100) continue;
+      const cls = k % 5 === 0 ? 'editor-grid-line major' : 'editor-grid-line';
+      linesHtml += `<line x1="${x}" y1="0" x2="${x}" y2="100" class="${cls}" vector-effect="non-scaling-stroke" />`;
+    }
+
+    const maxKY = Math.ceil(50 / stepY);
+    for (let m = -maxKY; m <= maxKY; m++) {
+      const y = Math.round((50 + m * stepY) * 10000) / 10000;
+      if (y <= 0 || y >= 100) continue;
+      const cls = m % 5 === 0 ? 'editor-grid-line major' : 'editor-grid-line';
+      linesHtml += `<line x1="0" y1="${y}" x2="100" y2="${y}" class="${cls}" vector-effect="non-scaling-stroke" />`;
+    }
+    svg.innerHTML = linesHtml;
+  }
+
   function renderEditor() {
     updateEditorPanelHeaderUI();
     if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden') && !runtime.renamingPanelId) {
@@ -4265,6 +4336,7 @@
     els.chkSnapGrid.checked = config.snapToGrid;
     els.selectGridStep.value = String(config.gridSnapStep);
     els.selectGridStep.disabled = !config.snapToGrid;
+    updateEditorGridVisuals();
 
     els.editorAutoActions.innerHTML = '';
 
@@ -4300,9 +4372,25 @@
       setEditorTargetSlots(buildCompactRowSlots(count));
       runtime.selectedSlots.clear();
       renderEditorCanvas();
+      if (config.snapToGrid) resnapAllSlotsToGrid();
     });
 
-    els.editorAutoActions.append(btnSelectAll, btnClearSel, btnResetRow);
+    const btnAlignGrid = document.createElement('button');
+    btnAlignGrid.type = 'button';
+    btnAlignGrid.className = 'auto-btn';
+    btnAlignGrid.textContent = 'Alinear';
+    btnAlignGrid.title = 'Acopla todas las fichas a las celdas de la cuadrícula';
+    btnAlignGrid.addEventListener('click', () => {
+      if (!config.snapToGrid) {
+        config.snapToGrid = true;
+        els.chkSnapGrid.checked = true;
+        els.selectGridStep.disabled = false;
+        persistConfig();
+      }
+      resnapAllSlotsToGrid();
+    });
+
+    els.editorAutoActions.append(btnSelectAll, btnClearSel, btnAlignGrid, btnResetRow);
 
     renderEditorCanvas();
   }
@@ -4331,6 +4419,43 @@
     const previewFontSize = Math.max(6, Math.round(baseSize * getCanvasFontScale() * 10) / 10);
     els.layoutCanvas.querySelectorAll('.draggable-slot').forEach((node) => {
       node.style.fontSize = `${previewFontSize}px`;
+    });
+    fitSlotBoxesToGrid();
+  }
+
+  // Ajusta cada caja a un número ENTERO de celdas de la cuadrícula (ancho y alto),
+  // de modo que sus cuatro bordes coincidan con las líneas del retículo.
+  function fitSlotBoxesToGrid() {
+    const canvas = els.layoutCanvas;
+    if (!canvas) return;
+    const nodes = canvas.querySelectorAll('.draggable-slot');
+    nodes.forEach((node) => {
+      node.style.width = '';
+      node.style.height = '';
+      node.classList.remove('grid-fit');
+    });
+    if (!config.snapToGrid) return;
+
+    const cRect = canvas.getBoundingClientRect();
+    if (!cRect.width || !cRect.height) return;
+    const { stepX, stepY } = getEditorGridSteps();
+    const cellW = (cRect.width * stepX) / 100;
+    const cellH = (cRect.height * stepY) / 100;
+    if (cellW < 1 || cellH < 1) return;
+
+    const measures = Array.from(nodes).map((node) => {
+      const r = node.getBoundingClientRect();
+      return {
+        node,
+        cols: Math.max(1, Math.ceil(r.width / cellW - 0.02)),
+        rows: Math.max(1, Math.ceil(r.height / cellH - 0.02))
+      };
+    });
+
+    measures.forEach(({ node, cols, rows }) => {
+      node.classList.add('grid-fit');
+      node.style.width = `${cols * stepX}%`;
+      node.style.height = `${rows * stepY}%`;
     });
   }
 
@@ -4405,6 +4530,9 @@
     });
 
     els.layoutCanvas.innerHTML = '';
+    if (els.editorGridSvg) {
+      els.layoutCanvas.appendChild(els.editorGridSvg);
+    }
 
     visibleSlots.forEach((slot, idx) => {
       const item = document.createElement('div');
@@ -4420,6 +4548,7 @@
       els.layoutCanvas.appendChild(item);
     });
 
+    fitSlotBoxesToGrid();
     updateSelectionVisuals();
   }
 
@@ -4433,6 +4562,7 @@
     let startPositions = new Map();
     let snapBeforeDrag = null;
     let groupBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+    let anchorHalf = { halfW: 0, halfH: 0 };
     let nodeMap = new Map();
 
     el.addEventListener('pointerdown', (e) => {
@@ -4490,6 +4620,7 @@
       });
 
       groupBounds = { minX, maxX, minY, maxY };
+      anchorHalf = getSlotHalfSizePct(el);
     });
 
     el.addEventListener('pointermove', (e) => {
@@ -4506,27 +4637,42 @@
       }
       if (!moved) return;
 
-      dx = Math.max(3 - groupBounds.minX, Math.min(97 - groupBounds.maxX, dx));
-      dy = Math.max(5 - groupBounds.minY, Math.min(95 - groupBounds.maxY, dy));
-
       const anchor = startPositions.get(slotIdx);
       if (config.snapToGrid) {
-        const step = Number(config.gridSnapStep) || 1;
-        const snappedX = Math.round((anchor.x + dx) / step) * step;
-        const snappedY = Math.round((anchor.y + dy) / step) * step;
-        dx = Math.max(3 - groupBounds.minX, Math.min(97 - groupBounds.maxX, snappedX - anchor.x));
-        dy = Math.max(5 - groupBounds.minY, Math.min(95 - groupBounds.maxY, snappedY - anchor.y));
-      }
+        const { stepX, stepY } = getEditorGridSteps();
+        const snapped = snapSlotBoxToGrid(
+          anchor.x + dx,
+          anchor.y + dy,
+          anchorHalf.halfW,
+          anchorHalf.halfH
+        );
+        dx = snapped.x - anchor.x;
+        dy = snapped.y - anchor.y;
 
-      const centerX = (groupBounds.minX + groupBounds.maxX) / 2 + dx;
-      const centerY = (groupBounds.minY + groupBounds.maxY) / 2 + dy;
-      if (Math.abs(centerX - 50) <= 0.6) dx += 50 - centerX;
-      if (Math.abs(centerY - 50) <= 0.6) dy += 50 - centerY;
+        if (groupBounds.minX + dx < anchorHalf.halfW) {
+          dx += Math.ceil((anchorHalf.halfW - (groupBounds.minX + dx)) / stepX) * stepX;
+        } else if (groupBounds.maxX + dx > 100 - anchorHalf.halfW) {
+          dx -= Math.ceil((groupBounds.maxX + dx - (100 - anchorHalf.halfW)) / stepX) * stepX;
+        }
+        if (groupBounds.minY + dy < anchorHalf.halfH) {
+          dy += Math.ceil((anchorHalf.halfH - (groupBounds.minY + dy)) / stepY) * stepY;
+        } else if (groupBounds.maxY + dy > 100 - anchorHalf.halfH) {
+          dy -= Math.ceil((groupBounds.maxY + dy - (100 - anchorHalf.halfH)) / stepY) * stepY;
+        }
+      } else {
+        dx = Math.max(3 - groupBounds.minX, Math.min(97 - groupBounds.maxX, dx));
+        dy = Math.max(5 - groupBounds.minY, Math.min(95 - groupBounds.maxY, dy));
+
+        const centerX = (groupBounds.minX + groupBounds.maxX) / 2 + dx;
+        const centerY = (groupBounds.minY + groupBounds.maxY) / 2 + dy;
+        if (Math.abs(centerX - 50) <= 0.6) dx += 50 - centerX;
+        if (Math.abs(centerY - 50) <= 0.6) dy += 50 - centerY;
+      }
 
       const finalCenterX = (groupBounds.minX + groupBounds.maxX) / 2 + dx;
       const finalCenterY = (groupBounds.minY + groupBounds.maxY) / 2 + dy;
-      els.layoutCanvas.classList.toggle('aligned-x', Math.abs(finalCenterX - 50) < 0.05);
-      els.layoutCanvas.classList.toggle('aligned-y', Math.abs(finalCenterY - 50) < 0.05);
+      els.layoutCanvas.classList.toggle('aligned-x', Math.abs(finalCenterX - 50) < 0.08);
+      els.layoutCanvas.classList.toggle('aligned-y', Math.abs(finalCenterY - 50) < 0.08);
 
       const targetSlots = getEditorTargetSlots();
       activeIndices.forEach((idx) => {
@@ -4668,7 +4814,7 @@
     els.layoutCanvas.addEventListener('pointercancel', endMarquee);
   }
 
-  function nudgeSelectedSlots(dx, dy) {
+  function nudgeSelectedSlots(dirX, dirY, fineMode = false) {
     if (runtime.selectedSlots.size === 0) return;
     const targetSlots = getEditorTargetSlots();
     const indices = Array.from(runtime.selectedSlots);
@@ -4687,9 +4833,35 @@
       if (p.y > maxY) maxY = p.y;
     });
 
-    const clampedDx = Math.max(3 - minX, Math.min(97 - maxX, dx));
-    const clampedDy = Math.max(5 - minY, Math.min(95 - maxY, dy));
-    if (clampedDx === 0 && clampedDy === 0) return;
+    let clampedDx = 0;
+    let clampedDy = 0;
+
+    if (!fineMode && config.snapToGrid) {
+      const { stepX, stepY } = getEditorGridSteps();
+      const anchorIdx = indices[0];
+      const anchorPos = targetSlots[anchorIdx];
+      const anchorNode = els.layoutCanvas?.querySelector(
+        `.draggable-slot[data-slot-idx="${anchorIdx}"]`
+      );
+      const half = getSlotHalfSizePct(anchorNode);
+      const snapped = snapSlotBoxToGrid(
+        anchorPos.x + dirX * stepX,
+        anchorPos.y + dirY * stepY,
+        half.halfW,
+        half.halfH
+      );
+      clampedDx = dirX !== 0 ? snapped.x - anchorPos.x : 0;
+      clampedDy = dirY !== 0 ? snapped.y - anchorPos.y : 0;
+    } else {
+      const fineStep = 0.2;
+      clampedDx = Math.max(3 - minX, Math.min(97 - maxX, dirX * fineStep));
+      clampedDy = Math.max(
+        5 - minY,
+        Math.min(95 - maxY, dirY * fineStep * CANVAS_ASPECT_RATIO)
+      );
+    }
+
+    if (Math.abs(clampedDx) < 0.001 && Math.abs(clampedDy) < 0.001) return;
 
     pushEditorUndoSnapshot(captureEditorSnapshot());
 
@@ -5937,16 +6109,49 @@
     });
   }
 
+  // Reacopla todas las fichas a la cuadrícula vigente (con undo disponible)
+  function resnapAllSlotsToGrid() {
+    if (!config.snapToGrid || runtime.phase !== 'EDITOR') {
+      fitSlotBoxesToGrid();
+      return;
+    }
+    fitSlotBoxesToGrid();
+    const targetSlots = getEditorTargetSlots();
+    const count = getSlotCountForCurrentConfig();
+    const before = captureEditorSnapshot();
+    let changed = false;
+    const next = cloneSlots(targetSlots);
+    for (let i = 0; i < Math.min(count, next.length); i++) {
+      const node = els.layoutCanvas.querySelector(`.draggable-slot[data-slot-idx="${i}"]`);
+      const half = getSlotHalfSizePct(node);
+      const snapped = snapSlotBoxToGrid(next[i].x, next[i].y, half.halfW, half.halfH);
+      const nx = roundCoord(snapped.x);
+      const ny = roundCoord(snapped.y);
+      if (Math.abs(nx - next[i].x) > 0.001 || Math.abs(ny - next[i].y) > 0.001) {
+        next[i] = { x: nx, y: ny };
+        changed = true;
+      }
+    }
+    if (changed) {
+      pushEditorUndoSnapshot(before);
+      setEditorTargetSlots(next);
+    }
+    renderEditorCanvas();
+  }
+
   els.chkSnapGrid.addEventListener('change', () => {
     config.snapToGrid = els.chkSnapGrid.checked;
     els.selectGridStep.disabled = !config.snapToGrid;
     persistConfig();
+    resnapAllSlotsToGrid();
   });
 
   els.selectGridStep.addEventListener('change', () => {
     const val = parseFloat(els.selectGridStep.value);
-    config.gridSnapStep = Number.isFinite(val) ? val : 1;
+    config.gridSnapStep = VALID_GRID_STEPS.includes(val) ? val : DEFAULT_CONFIG.gridSnapStep;
+    updateEditorGridVisuals();
     persistConfig();
+    resnapAllSlotsToGrid();
   });
 
   // Instantánea compacta (omite valores por defecto y disciplinas intactas) y validación defensiva
@@ -6411,19 +6616,19 @@
         return;
       }
 
-      const step = e.shiftKey ? 0.1 : Number(config.gridSnapStep) || 1;
+      const fine = e.shiftKey;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        nudgeSelectedSlots(-step, 0);
+        nudgeSelectedSlots(-1, 0, fine);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        nudgeSelectedSlots(step, 0);
+        nudgeSelectedSlots(1, 0, fine);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        nudgeSelectedSlots(0, -step);
+        nudgeSelectedSlots(0, -1, fine);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        nudgeSelectedSlots(0, step);
+        nudgeSelectedSlots(0, 1, fine);
       }
       return;
     }
