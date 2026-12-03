@@ -1,2 +1,5 @@
 casillero-decimales.json
 Configuración limpia.json
+confidencial/
+configuraciones/
+.gitignore

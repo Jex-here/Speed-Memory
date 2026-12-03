@@ -1,6 +1,6 @@
 (() => {
-  const MAX_SESSIONS = 1500;
-  const MAX_IMPORT_SESSIONS = 2000;
+  const MAX_SESSIONS = 10000;
+  const MAX_IMPORT_SESSIONS = 10500;
   const DANGEROUS_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
   const VALID_DISCIPLINES = new Set(['decimals', 'binaries', 'figures', 'matrices', 'cards']);
 
@@ -317,6 +317,7 @@
       units: unitResults
     };
 
+    const wasBelowLimit = sessions.length < MAX_SESSIONS;
     sessions.push(record);
     if (sessions.length > MAX_SESSIONS) {
       sessions = sessions.slice(-MAX_SESSIONS);
@@ -326,6 +327,12 @@
     if (ui.open) {
       renderAll();
     }
+
+    return {
+      count: sessions.length,
+      reachedLimit: wasBelowLimit && sessions.length >= MAX_SESSIONS,
+      atLimit: sessions.length >= MAX_SESSIONS
+    };
   }
 
   // --- FILTRADO ---
@@ -914,6 +921,10 @@
     });
 
     syncFilterSelects();
+    const limitBanner = document.getElementById('stats-limit-banner');
+    if (limitBanner) {
+      limitBanner.classList.toggle('hidden', sessions.length < MAX_SESSIONS);
+    }
     const discTotal = getDisciplineSessions().length;
     const filtered = getFilteredSessions();
 

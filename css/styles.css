@@ -4801,22 +4801,6 @@ html[data-theme="light"] .account-conflict-box {
   background: rgba(56, 189, 248, 0.14);
 }
 
-.desktop-menu-dot {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 7px;
-  height: 7px;
-  display: none;
-}
-
-.desktop-menu-dot.sync-synced,
-.desktop-menu-dot.sync-syncing,
-.desktop-menu-dot.sync-conflict,
-.desktop-menu-dot.sync-error {
-  display: block;
-}
-
 .desktop-menu-popover {
   position: absolute;
   top: calc(100% + 8px);

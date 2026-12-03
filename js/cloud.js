@@ -236,8 +236,7 @@
   function updateStatusDots() {
     const dots = [
       els.dotDesktopAccount,
-      els.dotMobileAccount,
-      document.getElementById('desktop-menu-status-dot')
+      els.dotMobileAccount
     ].filter(Boolean);
     const statusLabels = {
       unconfigured: 'Sincronización en la nube sin configurar (modo local)',

@@ -1654,7 +1654,7 @@
     if (!Array.isArray(savedPanels)) return [];
     const clean = [];
     const seenIds = new Set();
-    const limit = Math.min(savedPanels.length, 200);
+    const limit = Math.min(savedPanels.length, 100);
     for (let i = 0; i < limit; i++) {
       const sanitized = sanitizePanelObject(savedPanels[i], 'decimals');
       if (sanitized && !seenIds.has(sanitized.id)) {
@@ -1670,7 +1670,7 @@
       if (!Array.isArray(list)) return [];
       const clean = [];
       const seenIds = new Set();
-      const limit = Math.min(list.length, 200);
+      const limit = Math.min(list.length, 100);
       for (let i = 0; i < limit; i++) {
         const p = list[i];
         if (!isPlainJsonObj(p)) continue;
@@ -1801,7 +1801,7 @@
     const cleanPanel = sanitizePanelObject(rawData.panel, disc);
     if (cleanPanel) {
       const exists = panels.some((p) => p.id === cleanPanel.id);
-      if (!exists && panels.length < 200) {
+      if (!exists && panels.length < 100) {
         panels.push({
           ...cleanPanel,
           discipline: disc
@@ -2100,6 +2100,10 @@
       savedId = internalPresets[disc][existingIdx].id;
       internalPresets[disc][existingIdx] = { id: savedId, ...payload };
     } else {
+      if (internalPresets[disc].length >= 100) {
+        showPresetsNote('Límite de 100 configuraciones alcanzado.');
+        return;
+      }
       savedId = `preset_${Date.now()}`;
       internalPresets[disc].push({ id: savedId, ...payload });
     }
@@ -4275,8 +4279,9 @@
     const pct = Math.round((hits / expected.length) * 100);
 
     // Registrar intento en estadísticas (solo modos que implican rellenar respuesta)
+    let statsLimitReached = false;
     if (window.StatsManager && typeof window.StatsManager.recordAttempt === 'function') {
-      window.StatsManager.recordAttempt({
+      const statsRes = window.StatsManager.recordAttempt({
         discipline: config.discipline,
         mode: config.mode,
         length: expected.length,
@@ -4287,6 +4292,7 @@
         expected,
         typed
       });
+      statsLimitReached = Boolean(statsRes?.reachedLimit);
     }
 
     runtime.phase = 'RESULT';
@@ -4310,6 +4316,11 @@
       els.btnReviewResult.classList.toggle('hidden', !(isFreeModeActive() || config.discipline === 'decimals'));
     }
     renderSlowDiffResult(expected, typed);
+    if (statsLimitReached) {
+      showWarning(
+        'Has alcanzado el máximo de 10.000 intentos en estadísticas. A partir de ahora, los nuevos intentos irán sustituyendo a los más antiguos.'
+      );
+    }
   }
 
   function toggleResultReviewMode() {
@@ -5809,6 +5820,10 @@
         existing.binaryChainCount = config.binaryChainCount;
       }
     } else {
+      if (panels.length >= 100) {
+        showPanelsNote('Límite de 100 paneles alcanzado.');
+        return null;
+      }
       savedId = `panel_${Date.now()}`;
       const newPanel = {
         id: savedId,
@@ -7132,8 +7147,8 @@
         savedId = internalPresets[disc][existingIdx].id;
         internalPresets[disc][existingIdx] = { id: savedId, ...payload };
       } else {
-        if (internalPresets[disc].length >= 200) {
-          throw new Error('Límite de configuraciones alcanzado.');
+        if (internalPresets[disc].length >= 100) {
+          throw new Error('Límite de 100 configuraciones alcanzado.');
         }
         savedId = `preset_${Date.now()}`;
         internalPresets[disc].push({ id: savedId, ...payload });
@@ -8547,8 +8562,8 @@
           Object.assign(existing, importedPanelMeta);
           importedPanelRef = existing;
         } else {
-          if (panels.length >= 200) {
-            throw new Error('Límite de paneles alcanzado.');
+          if (panels.length >= 100) {
+            throw new Error('Límite de 100 paneles alcanzado.');
           }
           savedId = `panel_${Date.now()}`;
           importedPanelRef = {
@@ -8716,7 +8731,7 @@
     });
     return Array.from(byId.values())
       .sort((a, b) => a.ts - b.ts)
-      .slice(-1500);
+      .slice(-10000);
   }
 
   async function validateAndApplyPayload(parsed, options = {}) {
@@ -8881,8 +8896,8 @@
     const file = e.target.files[0];
     if (!file) return;
     try {
-      if (file.size > 5 * 1024 * 1024) {
-        throw new Error('Archivo demasiado grande (máximo 5 MB).');
+      if (file.size > 20 * 1024 * 1024) {
+        throw new Error('Archivo demasiado grande (máximo 20 MB).');
       }
 
       const text = await file.text();
