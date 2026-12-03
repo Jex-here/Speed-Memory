@@ -383,6 +383,7 @@
     mobileSlotReplaceOnNextDigit: false,
     lastSlotMouseFocusAt: 0,
     mobileUseSystemKeyboard: false,
+    resultReviewingCorrect: false,
     capturingHotkey: null,
     startKeyArmed: false,
     exitHintTimer: null,
@@ -600,6 +601,7 @@
     resultBadge: document.getElementById('result-badge'),
     resultStats: document.getElementById('result-stats'),
     resultDiff: document.getElementById('result-diff'),
+    btnReviewResult: document.getElementById('btn-review-result'),
     btnNextRound: document.getElementById('btn-next-round')
   };
 
@@ -2525,7 +2527,8 @@
 
     const stepXPct = (stepXPx / refW) * 100;
     const stepYPx = (1.2 + 0.55) * fontSize;
-    const minStepYPct = refDims?.minVerticalRoom ? ((1.36 * fontSize + 10) / refH) * 100 : 6.5;
+    const minRowPx = refDims?.minRowHeightPx || (1.36 * fontSize + 10);
+    const minStepYPct = refDims?.minVerticalRoom ? (minRowPx / refH) * 100 : 6.5;
     const maxStepYPct = refDims?.minVerticalRoom ? 40 : 28;
     const stepYPct = Math.max(minStepYPct, Math.min(maxStepYPct, (stepYPx / refH) * 100));
 
@@ -3443,10 +3446,14 @@
   function saveLastAttemptSnapshot() {
     const freeActive = isFreeModeActive();
     const panel = freeActive ? getActivePanel() : null;
-    const workingSlots = freeActive
-      ? getWorkingFreeSlots(config.discipline, runtime.currentItems.length)
-      : null;
-    const slotsSnapshot = workingSlots ? workingSlots.map((s) => ({ ...s })) : null;
+    let slotsSnapshot = null;
+    if (freeActive) {
+      const workingSlots = getWorkingFreeSlots(config.discipline, runtime.currentItems.length);
+      slotsSnapshot = workingSlots ? workingSlots.map((s) => ({ ...s })) : null;
+    } else if (config.discipline === 'decimals') {
+      const groupSize = Number(config.decimalGrouping) || 2;
+      slotsSnapshot = buildCompactRowSlots(runtime.currentItems.length, groupSize);
+    }
 
     runtime.lastAttempt = {
       discipline: config.discipline,
@@ -4287,10 +4294,123 @@
     setView('RESULT');
     syncUI();
 
+    runtime.resultReviewingCorrect = false;
     els.resultBadge.className = `result-badge ${isPerfect ? 'win' : 'fail'}`;
     els.resultBadge.textContent = isPerfect ? '¡Perfecto!' : `${hits} / ${expected.length} aciertos`;
     els.resultStats.textContent = `Precisión: ${pct}% · Tiempo: ${config.duration} s`;
-    els.resultDiff.innerHTML = buildSlowDiffHTML(expected, typed);
+    if (els.btnReviewResult) {
+      els.btnReviewResult.classList.remove('active');
+      els.btnReviewResult.setAttribute('aria-pressed', 'false');
+      els.btnReviewResult.disabled = isPerfect;
+      els.btnReviewResult.classList.toggle('hidden', !(isFreeModeActive() || config.discipline === 'decimals'));
+    }
+    renderSlowDiffResult(expected, typed);
+  }
+
+  function toggleResultReviewMode() {
+    if (runtime.phase !== 'RESULT') return;
+    const container = els.resultDiff;
+    if (!container || !container.classList.contains('is-spatial')) return;
+    const errNodes = container.querySelectorAll('.diff-spatial-char.err');
+    if (errNodes.length === 0) return;
+
+    runtime.resultReviewingCorrect = !runtime.resultReviewingCorrect;
+    const active = runtime.resultReviewingCorrect;
+    if (els.btnReviewResult) {
+      els.btnReviewResult.classList.toggle('active', active);
+      els.btnReviewResult.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    errNodes.forEach((node) => {
+      node.textContent = active ? (node.dataset.expected ?? '') : (node.dataset.typed ?? '—');
+      node.classList.toggle('is-revealed', active);
+    });
+  }
+
+  function renderSlowDiffResult(expected, typed) {
+    const items = runtime.currentItems;
+    const container = els.resultDiff;
+    if (!container) return;
+
+    if (isFreeModeActive() || config.discipline === 'decimals') {
+      if (els.views.RESULT) els.views.RESULT.classList.add('spatial-result-mode');
+      container.classList.add('is-spatial');
+      const stageW = els.stage.clientWidth || getStageReferenceDimensions().refW;
+      const stageH = els.stage.clientHeight || getStageReferenceDimensions().refH;
+      const boardW = container.clientWidth || stageW;
+      const boardH = container.clientHeight || stageH;
+      const mobile = isMobileViewport();
+      const baseFs = getEffectiveFontSize(config.fontSize, isFreeModeActive());
+      let effectiveFs = baseFs;
+      let slots = null;
+
+      if (isFreeModeActive()) {
+        if (mobile) {
+          const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
+          effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
+        } else {
+          const editorCanvasH = stageW / CANVAS_ASPECT_RATIO;
+          const recallScale = Math.min(1, boardW / stageW, boardH / editorCanvasH);
+          effectiveFs = Math.max(12, Math.round(baseFs * recallScale * 10) / 10);
+        }
+        slots = getWorkingFreeSlots(config.discipline, items.length);
+      } else {
+        const groupSize = getCurrentDecimalGroupSize();
+        if (mobile) {
+          effectiveFs = Math.max(14, Math.min(baseFs, 28));
+          while (effectiveFs > 13) {
+            const { maxCols } = getUniformGridMetrics(groupSize, {
+              refW: boardW,
+              refH: boardH,
+              fontSize: effectiveFs
+            });
+            const rows = Math.ceil(items.length / maxCols);
+            const neededH = rows * (1.36 * effectiveFs + 10);
+            if (neededH <= boardH * 0.88) break;
+            effectiveFs = Math.max(13, effectiveFs - 2);
+          }
+        }
+        slots = buildCompactRowSlots(items.length, groupSize, {
+          refW: mobile ? boardW : stageW,
+          refH: boardH,
+          minVerticalRoom: true,
+          fontSize: mobile ? effectiveFs : undefined
+        });
+      }
+
+      if (slots) {
+        container.style.fontSize = `${effectiveFs}px`;
+        const baseGroupSize = getCurrentDecimalGroupSize();
+        let cursor = 0;
+        let html = '';
+        items.forEach((itemStr, idx) => {
+          const pos = slots[idx] || { x: 50, y: 50 };
+          const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos.x) || 0)));
+          const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos.y) || 0)));
+          const missing = getDecimalSlotAlignMissingChars(itemStr.length, pos, baseGroupSize);
+          const alignStyle = missing > 0 ? ` --slot-align-missing:${missing};` : '';
+          let groupHtml = `<div class="diff-spatial-group" style="left:${safeX}%; top:${safeY}%;${alignStyle}">`;
+          for (let i = 0; i < itemStr.length; i++) {
+            const expChar = itemStr[i];
+            const typChar = typed[cursor++];
+            if (typChar === expChar) {
+              groupHtml += `<span class="diff-spatial-char ok">${escapeHtml(expChar)}</span>`;
+            } else {
+              const shown = typChar ?? '—';
+              groupHtml += `<span class="diff-spatial-char err" data-expected="${escapeHtml(expChar)}" data-typed="${escapeHtml(shown)}">${escapeHtml(shown)}</span>`;
+            }
+          }
+          groupHtml += '</div>';
+          html += groupHtml;
+        });
+        container.innerHTML = html;
+        return;
+      }
+    }
+
+    if (els.views.RESULT) els.views.RESULT.classList.remove('spatial-result-mode');
+    container.classList.remove('is-spatial');
+    container.style.fontSize = '';
+    container.innerHTML = buildSlowDiffHTML(expected, typed);
   }
 
   function buildSlowDiffHTML(expected, typed) {
@@ -4370,23 +4490,75 @@
 
     let html = '';
 
-    if (att.isFree && att.slots) {
-      const availableW = Math.min(820, Math.max(320, els.historyDisplay.clientWidth || 780));
-      const { refW } = getStageReferenceDimensions();
-      const baseSize = getEffectiveFontSize(att.fontSize, true);
-      const previewSize = Math.max(10, Math.round(baseSize * (availableW / refW) * 10) / 10);
-      html = `<div class="history-spatial-preview" style="font-size:${previewSize}px;">`;
-      const baseGroupSize = att.decimalFreeBlockSize || Number(att.decimalGrouping) || 1;
-      att.items.forEach((text, idx) => {
-        const pos = att.slots[idx];
-        const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos?.x) || 0)));
-        const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos?.y) || 0)));
-        const missing = getDecimalSlotAlignMissingChars(text.length, pos, baseGroupSize, att.discipline);
-        const alignStyle = missing > 0 ? ` --slot-align-missing:${missing};` : '';
-        html += `<div class="history-spatial-item" style="left:${safeX}%; top:${safeY}%;${alignStyle}">${escapeHtml(text)}</div>`;
-      });
-      html += '</div>';
-    } else if (
+    if ((att.isFree || att.discipline === 'decimals') && (att.slots || att.discipline === 'decimals')) {
+      if (els.views.HISTORY) els.views.HISTORY.classList.add('spatial-history-mode');
+      els.historyDisplay.classList.add('is-spatial');
+
+      const stageW = els.stage.clientWidth || getStageReferenceDimensions().refW;
+      const stageH = els.stage.clientHeight || getStageReferenceDimensions().refH;
+      const boardW = els.historyDisplay.clientWidth || stageW;
+      const boardH = els.historyDisplay.clientHeight || stageH;
+      const mobile = isMobileViewport();
+      const baseFs = getEffectiveFontSize(att.fontSize, Boolean(att.isFree));
+      const baseGroupSize = att.isFree
+        ? att.decimalFreeBlockSize || 2
+        : Number(att.decimalGrouping) || 2;
+      let effectiveFs = baseFs;
+      let slots = null;
+
+      if (att.isFree && att.slots) {
+        if (mobile) {
+          const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
+          effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
+        } else {
+          const editorCanvasH = stageW / CANVAS_ASPECT_RATIO;
+          const recallScale = Math.min(1, boardW / stageW, boardH / editorCanvasH);
+          effectiveFs = Math.max(12, Math.round(baseFs * recallScale * 10) / 10);
+        }
+        slots = att.slots;
+      } else {
+        if (mobile) {
+          effectiveFs = Math.max(14, Math.min(baseFs, 28));
+          while (effectiveFs > 13) {
+            const { maxCols } = getUniformGridMetrics(baseGroupSize, {
+              refW: boardW,
+              refH: boardH,
+              fontSize: effectiveFs
+            });
+            const rows = Math.ceil(att.items.length / maxCols);
+            const neededH = rows * (1.36 * effectiveFs + 10);
+            if (neededH <= boardH * 0.88) break;
+            effectiveFs = Math.max(13, effectiveFs - 2);
+          }
+        }
+        slots = buildCompactRowSlots(att.items.length, baseGroupSize, {
+          refW: mobile ? boardW : stageW,
+          refH: boardH,
+          minVerticalRoom: true,
+          fontSize: mobile ? effectiveFs : undefined
+        });
+      }
+
+      if (slots) {
+        html = `<div class="history-spatial-preview" style="font-size:${effectiveFs}px;">`;
+        att.items.forEach((text, idx) => {
+          const pos = slots[idx] || { x: 50, y: 50 };
+          const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos?.x) || 0)));
+          const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos?.y) || 0)));
+          const missing = getDecimalSlotAlignMissingChars(text.length, pos, baseGroupSize, att.discipline);
+          const alignStyle = missing > 0 ? ` --slot-align-missing:${missing};` : '';
+          html += `<div class="history-spatial-item" style="left:${safeX}%; top:${safeY}%;${alignStyle}">${escapeHtml(text)}</div>`;
+        });
+        html += '</div>';
+        els.historyDisplay.innerHTML = html;
+        return;
+      }
+    }
+
+    if (els.views.HISTORY) els.views.HISTORY.classList.remove('spatial-history-mode');
+    els.historyDisplay.classList.remove('is-spatial');
+
+    if (
       att.discipline === 'binaries' &&
       (att.binaryLayout === 'stack2' || att.binaryLayout === 'stack3')
     ) {
@@ -7388,6 +7560,22 @@
       }
       if (!hasOpenMobileDrawer()) {
         if (document.body.classList.contains('zen-active')) return false;
+        if (runtime.phase === 'EDITOR') {
+          if (
+            target &&
+            target.closest(
+              '.draggable-slot, .mobile-zoom-rail-wrap, .mobile-count-rail-wrap, .editor-mobile-dpad, .editor-subbar, #panels-popover, #editor-context-menu, button, select'
+            )
+          ) {
+            return false;
+          }
+          if (target && target.closest('#layout-viewport')) {
+            if (runtime.editorZoom > 1 || runtime.editorTouchMode === 'select') {
+              return false;
+            }
+          }
+          return true;
+        }
         if (runtime.phase !== 'IDLE' && runtime.phase !== 'RESULT') return false;
       }
       return true;
@@ -7456,7 +7644,11 @@
         } else if (dx > 0) {
           openLeftDrawer();
         } else if (dx < 0) {
-          openRightDrawer();
+          if (runtime.phase === 'EDITOR') {
+            goToIdle();
+          } else {
+            openRightDrawer();
+          }
         }
       },
       { passive: true }
@@ -8655,6 +8847,19 @@
   els.btnStart.addEventListener('click', startRound);
   els.btnCancelSlow.addEventListener('click', abortTrainingToIdle);
   els.btnSubmitSlow.addEventListener('click', submitSlowAnswer);
+  if (els.btnReviewResult) {
+    els.btnReviewResult.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleResultReviewMode();
+    });
+  }
+  if (els.views.RESULT) {
+    els.views.RESULT.addEventListener('click', (e) => {
+      if (runtime.phase !== 'RESULT' || !isMobileViewport()) return;
+      if (e.target && e.target.closest('button, a, input, select')) return;
+      toggleResultReviewMode();
+    });
+  }
   els.btnNextRound.addEventListener('click', startRound);
   els.answerInput.addEventListener('input', sanitizeAnswerInput);
 

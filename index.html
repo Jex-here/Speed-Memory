@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=52" />
+  <link rel="stylesheet" href="css/styles.css?v=63" />
   <script>
     (function () {
       try {
@@ -501,7 +501,7 @@
           <button id="btn-close-editor" class="primary-btn">Listo <kbd id="kbd-editor-close">Esc</kbd></button>
         </div>
 
-        <div class="editor-toolbar editor-toolbar-panels">
+        <div class="editor-subbar">
           <div class="toolbar-group editor-panels-trigger-group">
             <button
               type="button"
@@ -519,9 +519,27 @@
             </button>
           </div>
 
-          <div class="toolbar-group">
-            <button id="btn-save-panel-as" class="secondary-btn compact-btn" type="button">Guardar panel</button>
+          <div class="toolbar-group editor-grid-controls">
+            <button
+              type="button"
+              id="btn-snap-grid"
+              class="auto-btn snap-toggle-btn active"
+              aria-pressed="true"
+              title="Ajustar fichas a la cuadrícula"
+            >Ajustar</button>
+            <select id="select-grid-step" class="select-input compact-select" title="Tamaño de celda de la cuadrícula">
+              <option value="1">1%</option>
+              <option value="1.5">1.5%</option>
+              <option value="2" selected>2%</option>
+              <option value="2.5">2.5%</option>
+            </select>
+            <div id="editor-touch-mode-wrap" class="segmented compact-seg editor-touch-mode-wrap" role="group" aria-label="Modo táctil">
+              <button type="button" class="editor-touch-mode-btn active" data-touch-mode="move">Mover</button>
+              <button type="button" class="editor-touch-mode-btn" data-touch-mode="select">Marcar</button>
+            </div>
           </div>
+
+          <div id="editor-auto-actions" class="toolbar-group"></div>
 
           <!-- DESPLEGABLE DE PANELES GUARDADOS (IDÉNTICO A CONFIGURACIONES) -->
           <div id="panels-popover" class="sub-panel panels-popover hidden">
@@ -561,29 +579,6 @@
               <input type="file" id="input-import-single-panel" accept=".json" hidden />
             </div>
           </div>
-        </div>
-
-        <div class="editor-subbar">
-          <div class="toolbar-group editor-grid-controls">
-            <button
-              type="button"
-              id="btn-snap-grid"
-              class="auto-btn snap-toggle-btn active"
-              aria-pressed="true"
-              title="Ajustar fichas a la cuadrícula"
-            >Ajustar</button>
-            <select id="select-grid-step" class="select-input compact-select" title="Tamaño de celda de la cuadrícula">
-              <option value="1">1%</option>
-              <option value="1.5">1.5%</option>
-              <option value="2" selected>2%</option>
-              <option value="2.5">2.5%</option>
-            </select>
-            <div id="editor-touch-mode-wrap" class="segmented compact-seg editor-touch-mode-wrap" role="group" aria-label="Modo táctil">
-              <button type="button" class="editor-touch-mode-btn active" data-touch-mode="move">Mover</button>
-              <button type="button" class="editor-touch-mode-btn" data-touch-mode="select">Marcar</button>
-            </div>
-          </div>
-          <div id="editor-auto-actions" class="toolbar-group"></div>
         </div>
 
         <div id="editor-reorder-banner" class="editor-reorder-banner hidden" role="status">
@@ -758,6 +753,7 @@
         <p id="result-stats" class="result-stats"></p>
         <div id="result-diff" class="result-diff"></div>
         <div class="action-row">
+          <button id="btn-review-result" class="secondary-btn" type="button" aria-pressed="false">Revisar</button>
           <button id="btn-next-round" class="primary-btn">Siguiente intento <kbd id="kbd-next-round">Espacio</kbd></button>
         </div>
       </div>
@@ -1254,6 +1250,6 @@
   <script src="js/db.js"></script>
   <script src="js/casillero.js"></script>
   <script src="js/stats.js"></script>
-  <script src="js/app.js?v=53"></script>
+  <script src="js/app.js?v=63"></script>
 </body>
 </html>
