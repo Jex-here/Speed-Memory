@@ -1,15 +1,59 @@
-const CACHE_NAME = 'speed-memory-pro-v63';
+const CACHE_NAME = 'speed-memory-pro-v66';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './css/styles.css?v=63',
+  './css/styles.css?v=65',
   './js/db.js',
   './js/casillero.js',
   './js/stats.js',
-  './js/app.js?v=63',
+  './js/supabase-config.js?v=64',
+  './js/cloud.js?v=66',
+  './js/app.js?v=66',
   './img/ruri.png',
   './manifest.json'
 ];
+
+const AUTH_QUERY_KEYS = [
+  'code',
+  'access_token',
+  'refresh_token',
+  'token_hash',
+  'error_description',
+  'provider_token'
+];
+
+function shouldBypassCache(request, url) {
+  if (request.method !== 'GET') return true;
+  if (request.headers.has('Authorization')) return true;
+
+  const host = url.hostname.toLowerCase();
+  if (
+    host === 'supabase.co' ||
+    host.endsWith('.supabase.co') ||
+    host === 'supabase.in' ||
+    host.endsWith('.supabase.in')
+  ) {
+    return true;
+  }
+
+  if (url.origin !== self.location.origin) return true;
+
+  const pathname = url.pathname.toLowerCase();
+  if (pathname.includes('/auth/') || pathname.includes('/oauth') || pathname.includes('/callback')) {
+    return true;
+  }
+
+  for (let i = 0; i < AUTH_QUERY_KEYS.length; i++) {
+    if (url.searchParams.has(AUTH_QUERY_KEYS[i])) return true;
+  }
+
+  const authType = url.searchParams.get('type');
+  if (authType === 'magiclink' || authType === 'recovery' || authType === 'signup' || authType === 'email') {
+    return true;
+  }
+
+  return false;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -33,10 +77,15 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
 
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
+  // Nunca interceptar ni cachear peticiones a Supabase, CDNs externos ni flujos de autenticación/OAuth
+  if (shouldBypassCache(request, url)) return;
 
   event.respondWith(
     fetch(request)

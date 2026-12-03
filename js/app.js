@@ -409,6 +409,7 @@
     btnMobilePresets: document.getElementById('btn-mobile-presets'),
     btnMobileCasillero: document.getElementById('btn-mobile-casillero'),
     btnMobileStats: document.getElementById('btn-mobile-stats'),
+    btnMobileAccount: document.getElementById('btn-mobile-account'),
     btnMobileHistory: document.getElementById('btn-mobile-history'),
     mobileLastAttemptDot: document.getElementById('mobile-last-attempt-dot'),
     btnMobileExportDb: document.getElementById('btn-mobile-export-db'),
@@ -417,6 +418,9 @@
     tabs: document.querySelectorAll('.tab-btn:not(.disabled)'),
     btnToggleZen: document.getElementById('btn-toggle-zen'),
     zenFocalMark: document.getElementById('zen-focal-mark'),
+    btnDesktopMenu: document.getElementById('btn-desktop-menu'),
+    desktopMenuPopover: document.getElementById('desktop-menu-popover'),
+    btnOpenAccount: document.getElementById('btn-open-account'),
     btnOpenCasillero: document.getElementById('btn-open-casillero'),
     btnOpenStats: document.getElementById('btn-open-stats'),
     btnLastAttempt: document.getElementById('btn-last-attempt'),
@@ -3386,6 +3390,7 @@
 
   function startRound() {
     if (!validateBeforeStart()) return;
+    closeDesktopMenu();
     closeMobileDrawers();
     if (document.activeElement) document.activeElement.blur();
     clearTimers();
@@ -6960,7 +6965,39 @@
     true
   );
 
+  function closeDesktopMenu() {
+    if (els.desktopMenuPopover) els.desktopMenuPopover.classList.add('hidden');
+    if (els.btnDesktopMenu) els.btnDesktopMenu.setAttribute('aria-expanded', 'false');
+  }
+
+  if (els.desktopMenuPopover) {
+    els.desktopMenuPopover.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+  }
+
+  if (els.btnDesktopMenu) {
+    els.btnDesktopMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeHotkeysPopover();
+      closeDecGroupsPopover();
+      closePresetsPopover();
+      closePanelsPopover();
+      hideEditorContextMenu();
+      const willOpen = els.desktopMenuPopover && els.desktopMenuPopover.classList.contains('hidden');
+      if (willOpen) {
+        els.desktopMenuPopover.classList.remove('hidden');
+        els.btnDesktopMenu.setAttribute('aria-expanded', 'true');
+      } else {
+        closeDesktopMenu();
+      }
+    });
+  }
+
   document.addEventListener('click', () => {
+    if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) {
+      closeDesktopMenu();
+    }
     if (!els.hotkeysConfigBody.classList.contains('hidden')) {
       closeHotkeysPopover();
     }
@@ -7430,6 +7467,7 @@
   els.btnToggleZen.addEventListener('click', toggleZenPinned);
 
   function openCasilleroFromAnyPhase() {
+    closeDesktopMenu();
     closeMobileDrawers();
     if (runtime.phase === 'EDITOR') {
       flashEditorExitHint();
@@ -7443,7 +7481,23 @@
 
   els.btnOpenCasillero.addEventListener('click', openCasilleroFromAnyPhase);
 
+  function openAccountFromAnyPhase() {
+    closeDesktopMenu();
+    closeMobileDrawers();
+    if (isTrainingPhase()) {
+      abortTrainingToIdle();
+    }
+    if (window.CloudSync && typeof window.CloudSync.openModal === 'function') {
+      window.CloudSync.openModal();
+    }
+  }
+
+  if (els.btnOpenAccount) {
+    els.btnOpenAccount.addEventListener('click', openAccountFromAnyPhase);
+  }
+
   function openStatsFromAnyPhase() {
+    closeDesktopMenu();
     closeMobileDrawers();
     if (isTrainingPhase()) {
       abortTrainingToIdle();
@@ -7517,6 +7571,12 @@
   if (els.btnMobileStats) {
     els.btnMobileStats.addEventListener('click', () => {
       openStatsFromAnyPhase();
+    });
+  }
+
+  if (els.btnMobileAccount) {
+    els.btnMobileAccount.addEventListener('click', () => {
+      openAccountFromAnyPhase();
     });
   }
 
@@ -8659,7 +8719,7 @@
       .slice(-1500);
   }
 
-  async function validateAndApplyPayload(parsed) {
+  async function validateAndApplyPayload(parsed, options = {}) {
     if (!isPlainJsonObj(parsed) || hasUnsafeJsonKeys(parsed)) {
       throw new Error('Datos incompatibles o con estructura no válida.');
     }
@@ -8722,15 +8782,16 @@
     runtime.presetOverwriteMode = false;
     runtime.renamingPresetId = null;
 
+    const dbOpts = options?.silentDb ? { silent: true } : undefined;
     writeBootCache();
-    await window.SpeedMemoryDB.set('config', config);
-    await window.SpeedMemoryDB.set('panels', panels);
-    await window.SpeedMemoryDB.set('configPresets', internalPresets);
+    await window.SpeedMemoryDB.set('config', config, dbOpts);
+    await window.SpeedMemoryDB.set('panels', panels, dbOpts);
+    await window.SpeedMemoryDB.set('configPresets', internalPresets, dbOpts);
     if (validatedCasillero) {
-      await window.SpeedMemoryDB.set('casillero', validatedCasillero);
+      await window.SpeedMemoryDB.set('casillero', validatedCasillero, dbOpts);
     }
     if (mergedStats) {
-      await window.SpeedMemoryDB.set('stats', mergedStats);
+      await window.SpeedMemoryDB.set('stats', mergedStats, dbOpts);
     }
 
     await window.CasilleroManager.reload();
@@ -8784,6 +8845,7 @@
 
   // Exportar / Importar copia completa (config + perfiles de tiempo + miniperfiles + paneles + casillero + estadísticas)
   els.btnExportDb.addEventListener('click', async () => {
+    closeDesktopMenu();
     saveCurrentIntoActiveTimeSlot(config.discipline);
     await persistConfig();
     await persistPanels();
@@ -8811,7 +8873,10 @@
     URL.revokeObjectURL(url);
   });
 
-  els.btnImportDb.addEventListener('click', () => els.inputImportDb.click());
+  els.btnImportDb.addEventListener('click', () => {
+    closeDesktopMenu();
+    els.inputImportDb.click();
+  });
   els.inputImportDb.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -8921,7 +8986,16 @@
       return;
     }
 
-    // 2. Modal de Estadísticas abierto
+    // 2. Modal de Cuenta abierto
+    if (window.CloudSync && typeof window.CloudSync.isModalOpen === 'function' && window.CloudSync.isModalOpen()) {
+      if (normKey === hk.cancel || e.key === 'Escape') {
+        e.preventDefault();
+        window.CloudSync.closeModal();
+      }
+      return;
+    }
+
+    // 2b. Modal de Estadísticas abierto
     if (window.StatsManager && typeof window.StatsManager.isOpen === 'function' && window.StatsManager.isOpen()) {
       if (normKey === hk.cancel || e.key === 'Escape') {
         e.preventDefault();
@@ -8959,6 +9033,11 @@
     // 3. Cancelar / Volver
     if (normKey === hk.cancel) {
       if (e.repeat) return;
+      if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        closeDesktopMenu();
+        return;
+      }
       if (!els.editorContextMenu.classList.contains('hidden')) {
         e.preventDefault();
         hideEditorContextMenu();
@@ -9183,7 +9262,8 @@
     if (
       runtime.capturingHotkey ||
       window.CasilleroManager.isOpen() ||
-      (window.StatsManager && typeof window.StatsManager.isOpen === 'function' && window.StatsManager.isOpen())
+      (window.StatsManager && typeof window.StatsManager.isOpen === 'function' && window.StatsManager.isOpen()) ||
+      (window.CloudSync && typeof window.CloudSync.isModalOpen === 'function' && window.CloudSync.isModalOpen())
     ) {
       runtime.startKeyArmed = false;
       return;
@@ -9217,8 +9297,28 @@
     });
   }
 
-  // Puente público consumido por js/stats.js
+  function hasMeaningfulLocalData() {
+    if (panels.length > 0) return true;
+    if ((internalPresets.decimals?.length || 0) > 0 || (internalPresets.binaries?.length || 0) > 0) {
+      return true;
+    }
+    if ((window.StatsManager?.getData?.()?.length || 0) > 0) {
+      return true;
+    }
+    const cas = typeof window.CasilleroManager?.getData === 'function'
+      ? window.CasilleroManager.getData()
+      : null;
+    if (cas && cas.customDigits && Object.keys(cas.customDigits).length > 0) {
+      return true;
+    }
+    return false;
+  }
+
+  // Puente público consumido por js/cloud.js y js/stats.js
   window.SpeedMemoryApp = {
+    buildFullSyncPayload: buildFullBackupPayload,
+    validateAndApplyPayload,
+    hasMeaningfulLocalData,
     applyTargetedDrill,
     closeMobileDrawers
   };
@@ -9247,8 +9347,8 @@
       const afterSig = JSON.stringify({ config, panels, internalPresets });
       writeBootCache();
 
-      await window.SpeedMemoryDB.set('config', config);
-      await window.SpeedMemoryDB.set('panels', panels);
+      await window.SpeedMemoryDB.set('config', config, { silent: true });
+      await window.SpeedMemoryDB.set('panels', panels, { silent: true });
 
       if (!hydratedFromCache || beforeSig !== afterSig) {
         syncUI();
@@ -9258,6 +9358,9 @@
       requestAnimationFrame(() => {
         document.documentElement.classList.remove('app-hydrating');
       });
+      if (window.CloudSync && typeof window.CloudSync.init === 'function') {
+        window.CloudSync.init();
+      }
     }
   }
 
