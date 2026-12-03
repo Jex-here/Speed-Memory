@@ -10,7 +10,7 @@
   --success: #22c55e;
   --danger: #ef4444;
   --warning: #f59e0b;
-  --mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+  --mono: 'Segoe UI', system-ui, -apple-system, 'Roboto', sans-serif;
   --sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 
@@ -45,6 +45,7 @@ body {
 body {
   color: var(--text);
   font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
