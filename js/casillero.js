@@ -72,8 +72,9 @@
   function createDefaultBinaries() {
     return {
       mode: 'simple',
-      simpleLettersByBits: { 2: {}, 3: {}, 4: {}, 5: {} },
-      wordsByBits: { 2: {}, 3: {}, 4: {}, 5: {} }
+      simpleNumbersByBits: { 2: {}, 3: {}, 4: {} },
+      simpleLettersByBits: { 2: {}, 3: {}, 4: {} },
+      wordsByBits: { 2: {}, 3: {}, 4: {} }
     };
   }
 
@@ -112,6 +113,24 @@
 
   function formatTokenList(str) {
     return parseTokenList(str).join(', ');
+  }
+
+  function parseBinaryNumberList(str) {
+    if (!str || typeof str !== 'string') return [];
+    const seen = new Set();
+    const out = [];
+    str.split(',').forEach((part) => {
+      const clean = part.replace(/[^0-9]/g, '').slice(0, 4);
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    });
+    return out;
+  }
+
+  function formatBinaryNumberList(str) {
+    return parseBinaryNumberList(str).join(', ');
   }
 
   function migrateSpaceSeparatedToCommas(str) {
@@ -247,19 +266,41 @@
     const clean = createDefaultBinaries();
     clean.mode = mode;
 
-    const validBits = ['2', '3', '4', '5'];
+    const validBits = ['2', '3', '4'];
+    if (raw.simpleNumbersByBits !== undefined) {
+      if (!isPlainObject(raw.simpleNumbersByBits)) return null;
+      for (const key of Object.keys(raw.simpleNumbersByBits)) {
+        if (!validBits.includes(key)) return null;
+        const map = raw.simpleNumbersByBits[key];
+        if (!isPlainObject(map)) return null;
+        const bits = Number(key);
+        const binRegex = new RegExp(`^[01]{${bits}}$`);
+        for (const [code, val] of Object.entries(map)) {
+          if (!binRegex.test(code) || typeof val !== 'string' || val.length > 40) return null;
+          const formatted = formatBinaryNumberList(val);
+          if (formatted) clean.simpleNumbersByBits[bits][code] = formatted;
+        }
+      }
+    }
+
     if (raw.simpleLettersByBits !== undefined) {
       if (!isPlainObject(raw.simpleLettersByBits)) return null;
       for (const key of Object.keys(raw.simpleLettersByBits)) {
-        if (!validBits.includes(key)) return null;
+        if (!validBits.includes(key) && key !== '5') return null;
+        if (!validBits.includes(key)) continue;
         const map = raw.simpleLettersByBits[key];
         if (!isPlainObject(map)) return null;
         const bits = Number(key);
         const binRegex = new RegExp(`^[01]{${bits}}$`);
         for (const [code, val] of Object.entries(map)) {
           if (!binRegex.test(code) || typeof val !== 'string' || val.length > 40) return null;
-          const formatted = formatTokenList(val);
-          if (formatted) clean.simpleLettersByBits[bits][code] = formatted;
+          if (/^[0-9,\s]+$/.test(val) && !clean.simpleNumbersByBits[bits][code]) {
+            const numFmt = formatBinaryNumberList(val);
+            if (numFmt) clean.simpleNumbersByBits[bits][code] = numFmt;
+          } else {
+            const formatted = formatTokenList(val);
+            if (formatted) clean.simpleLettersByBits[bits][code] = formatted;
+          }
         }
       }
     }
@@ -267,13 +308,14 @@
     if (raw.wordsByBits !== undefined) {
       if (!isPlainObject(raw.wordsByBits)) return null;
       for (const key of Object.keys(raw.wordsByBits)) {
-        if (!validBits.includes(key)) return null;
+        if (!validBits.includes(key) && key !== '5') return null;
+        if (!validBits.includes(key)) continue;
         const map = raw.wordsByBits[key];
         if (!isPlainObject(map)) return null;
         const bits = Number(key);
-        const binRegex = new RegExp(`^[01]{${bits}}$`);
+        const binWordRegex = new RegExp(`^([01]{${bits}}|[01]{${bits * 2}}|[01]{${bits * 3}})$`);
         for (const [code, val] of Object.entries(map)) {
-          if (!binRegex.test(code) || typeof val !== 'string' || val.length > 60) return null;
+          if (!binWordRegex.test(code) || typeof val !== 'string' || val.length > 60) return null;
           if (val.trim()) clean.wordsByBits[bits][code] = val.trim();
         }
       }
@@ -333,6 +375,16 @@
     if (!bin || typeof bin !== 'object') return null;
     const out = {};
     if (bin.mode === 'advanced') out.mode = 'advanced';
+
+    const nonEmptyNums = {};
+    Object.entries(bin.simpleNumbersByBits || {}).forEach(([b, map]) => {
+      const cleaned = {};
+      Object.entries(map || {}).forEach(([k, v]) => {
+        if (typeof v === 'string' && v.trim()) cleaned[k] = v.trim();
+      });
+      if (Object.keys(cleaned).length > 0) nonEmptyNums[b] = cleaned;
+    });
+    if (Object.keys(nonEmptyNums).length > 0) out.simpleNumbersByBits = nonEmptyNums;
 
     const nonEmptySimple = {};
     Object.entries(bin.simpleLettersByBits || {}).forEach(([b, map]) => {
@@ -409,15 +461,32 @@
         if (saved.binaries.mode === 'simple' || saved.binaries.mode === 'advanced') {
           base.binaries.mode = saved.binaries.mode;
         }
-        [2, 3, 4, 5].forEach((b) => {
+        [2, 3, 4].forEach((b) => {
           const binRegex = new RegExp(`^[01]{${b}}$`);
+          const binWordRegex = new RegExp(`^([01]{${b}}|[01]{${b * 2}}|[01]{${b * 3}})$`);
+          if (isPlainObject(saved.binaries.simpleNumbersByBits?.[b])) {
+            const dstNums = {};
+            Object.entries(saved.binaries.simpleNumbersByBits[b]).forEach(([k, v]) => {
+              if (binRegex.test(k) && typeof v === 'string') {
+                const formatted = formatBinaryNumberList(v);
+                if (formatted) dstNums[k] = formatted;
+              }
+            });
+            base.binaries.simpleNumbersByBits[b] = dstNums;
+          }
           if (isPlainObject(saved.binaries.simpleLettersByBits?.[b])) {
             const dst = {};
             Object.entries(saved.binaries.simpleLettersByBits[b]).forEach(([k, v]) => {
               if (binRegex.test(k) && typeof v === 'string') {
-                dst[k] = needsCommaMigration
-                  ? migrateSpaceSeparatedToCommas(v)
-                  : formatTokenList(v);
+                if (/^[0-9,\s]+$/.test(v) && !base.binaries.simpleNumbersByBits[b][k]) {
+                  const numFmt = formatBinaryNumberList(v);
+                  if (numFmt) base.binaries.simpleNumbersByBits[b][k] = numFmt;
+                } else {
+                  const formatted = needsCommaMigration
+                    ? migrateSpaceSeparatedToCommas(v)
+                    : formatTokenList(v);
+                  if (formatted) dst[k] = formatted;
+                }
               }
             });
             base.binaries.simpleLettersByBits[b] = dst;
@@ -425,7 +494,7 @@
           if (isPlainObject(saved.binaries.wordsByBits?.[b])) {
             const dstWords = {};
             Object.entries(saved.binaries.wordsByBits[b]).forEach(([k, v]) => {
-              if (binRegex.test(k) && typeof v === 'string' && v.trim()) {
+              if (binWordRegex.test(k) && typeof v === 'string' && v.trim()) {
                 dstWords[k] = v.trim().slice(0, 60);
               }
             });
@@ -448,6 +517,8 @@
     discipline: 'decimals',
     binaryBits: 3,
     decimalSubview: '2', // '1' (0-9) | '2' (00-99) | '3' (000-999)
+    binarySubview: '2', // '1' (1 fila) | '2' (2 filas) | '3' (3 filas)
+    binaryRenderLimit: 256,
     filter: 'all', // 'all' | 'filled' | 'empty'
     search: '',
     editingChipDigit: null,
@@ -478,6 +549,7 @@
     btnSearchClear: document.getElementById('btn-cas-search-clear'),
     btnCasExport: document.getElementById('btn-cas-export'),
     btnCasImport: document.getElementById('btn-cas-import'),
+    btnImportDecimals: document.getElementById('btn-cas-import-decimals'),
     inputCasImport: document.getElementById('input-cas-import'),
     filterBtns: document.querySelectorAll('.cas-filter-btn'),
     derivedBar: document.getElementById('cas-derived-bar'),
@@ -519,21 +591,12 @@
   }
 
   // --- ANÁLISIS DE ATAJOS Y CONFLICTOS ---
-  function analyzeSimpleMap(disc, bits = 3) {
-    const source =
-      disc === 'decimals'
-        ? data.decimals.simpleLetters
-        : data.binaries.simpleLettersByBits[bits] || {};
-    const codes =
-      disc === 'decimals'
-        ? ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
-        : generateBinaryCodes(bits);
-
+  function analyzeTokenMap(source, codes, parserFn) {
     const tokenToTargets = new Map();
     const targetToTokens = new Map();
 
     codes.forEach((code) => {
-      const tokens = parseTokenList(source[code] || '');
+      const tokens = parserFn(source[code] || '');
       targetToTokens.set(code, tokens);
       tokens.forEach((tok) => {
         if (!tokenToTargets.has(tok)) tokenToTargets.set(tok, new Set());
@@ -559,6 +622,44 @@
     });
 
     return { lookup, targetToTokens, conflictTokens, conflictTargets };
+  }
+
+  function analyzeSimpleMap(disc, bits = 3) {
+    if (disc === 'decimals') {
+      return analyzeTokenMap(
+        data.decimals.simpleLetters,
+        ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+        parseTokenList
+      );
+    }
+    const codes = generateBinaryCodes(bits);
+    const numRes = analyzeTokenMap(
+      data.binaries.simpleNumbersByBits?.[bits] || {},
+      codes,
+      parseBinaryNumberList
+    );
+    const letRes = analyzeTokenMap(
+      data.binaries.simpleLettersByBits?.[bits] || {},
+      codes,
+      parseTokenList
+    );
+    const lookup = { ...numRes.lookup, ...letRes.lookup };
+    const conflictTokens = new Map([...numRes.conflictTokens, ...letRes.conflictTokens]);
+    const conflictTargets = new Map();
+    codes.forEach((c) => {
+      const nDup = numRes.conflictTargets.get(c) || [];
+      const lDup = letRes.conflictTargets.get(c) || [];
+      if (nDup.length > 0 || lDup.length > 0) {
+        conflictTargets.set(c, [...nDup, ...lDup]);
+      }
+    });
+    return {
+      lookup,
+      numLookup: numRes.lookup,
+      letterLookup: letRes.lookup,
+      conflictTokens,
+      conflictTargets
+    };
   }
 
   function analyzeAdvancedDecimals() {
@@ -657,36 +758,81 @@
 
   function analyzeAdvancedBinaries(bits = 3) {
     const words = data.binaries.wordsByBits[bits] || {};
-    const codes = generateBinaryCodes(bits);
-    const tokenToCodes = new Map();
+    const baseCodes = generateBinaryCodes(bits);
 
-    codes.forEach((code) => {
-      const rawWord = words[code];
+    const deducedByChunk = new Map();
+    const codeTokenPairs = new Map();
+    baseCodes.forEach((c) => deducedByChunk.set(c, new Set()));
+
+    Object.entries(words).forEach(([code, rawWord]) => {
       if (!rawWord || !rawWord.trim()) return;
+      if (code.length !== bits && code.length !== bits * 2 && code.length !== bits * 3) return;
+      if (!/^[01]+$/.test(code)) return;
+
       const tokens = extractPhoneticConsonants(rawWord);
-      const tok = tokens[0];
-      if (!tok) return;
-      if (!tokenToCodes.has(tok)) tokenToCodes.set(tok, new Set());
-      tokenToCodes.get(tok).add(code);
+      const chunks = [];
+      for (let i = 0; i < code.length; i += bits) {
+        chunks.push(code.slice(i, i + bits));
+      }
+      const limit = Math.min(chunks.length, tokens.length);
+      const pairs = [];
+
+      for (let i = 0; i < limit; i++) {
+        const chunk = chunks[i];
+        const tok = tokens[i];
+        pairs.push({ token: tok, digit: chunk });
+        if (deducedByChunk.has(chunk)) {
+          deducedByChunk.get(chunk).add(tok);
+        }
+      }
+      if (pairs.length > 0) {
+        codeTokenPairs.set(code, pairs);
+      }
+    });
+
+    const chunkToTokens = new Map();
+    const tokenToChunks = new Map();
+    baseCodes.forEach((c) => {
+      const toks = Array.from(deducedByChunk.get(c) || []);
+      chunkToTokens.set(c, toks);
+      toks.forEach((tok) => {
+        if (!tokenToChunks.has(tok)) tokenToChunks.set(tok, new Set());
+        tokenToChunks.get(tok).add(c);
+      });
     });
 
     const lookup = {};
     const conflictTokens = new Map();
-    const conflictCodes = new Map();
-
-    tokenToCodes.forEach((set, tok) => {
-      const list = Array.from(set);
+    tokenToChunks.forEach((set, tok) => {
+      const list = Array.from(set).sort();
       if (list.length === 1) {
         lookup[tok] = list[0];
       } else if (list.length > 1) {
         conflictTokens.set(tok, list);
-        list.forEach((c) => {
-          conflictCodes.set(c, [{ token: tok, digits: list }]);
-        });
       }
     });
 
-    return { lookup, conflictTokens, conflictCodes };
+    const conflictCodes = new Map();
+    codeTokenPairs.forEach((pairs, code) => {
+      const seen = new Set();
+      const reasons = [];
+      pairs.forEach(({ token, digit }) => {
+        if (seen.has(token)) return;
+        if (conflictTokens.has(token)) {
+          seen.add(token);
+          reasons.push({ token, digits: conflictTokens.get(token) });
+        } else {
+          const assignedSet = tokenToChunks.get(token);
+          if (assignedSet && !assignedSet.has(digit)) {
+            seen.add(token);
+            reasons.push({ token, digits: Array.from(new Set([...assignedSet, digit])).sort() });
+          }
+        }
+      });
+      if (reasons.length > 0) conflictCodes.set(code, reasons);
+    });
+
+    return { lookup, chunkToTokens, conflictTokens, conflictCodes };
   }
 
   // --- RENDERIZADO ---
@@ -706,6 +852,9 @@
 
     const isBin = ui.discipline === 'binaries';
     els.binBitsBar.classList.toggle('hidden', !isBin);
+    if (els.btnImportDecimals) {
+      els.btnImportDecimals.classList.toggle('hidden', !isBin);
+    }
     els.binBitsBtns.forEach((btn) => {
       btn.classList.toggle('active', Number(btn.dataset.bits) === ui.binaryBits);
     });
@@ -744,24 +893,43 @@
     });
   }
 
+  function getDecimalBorrowInfo(rawNumStr) {
+    const nums = parseBinaryNumberList(rawNumStr || '');
+    if (nums.length === 0) return null;
+    const primary = nums[0];
+    const decWord = (data.decimals?.words?.[primary] || '').trim();
+    if (decWord) {
+      return { num: primary, text: decWord, source: 'word' };
+    }
+    if (primary.length === 1) {
+      const decLetters = (data.decimals?.simpleLetters?.[primary] || '').trim();
+      if (decLetters) {
+        return { num: primary, text: decLetters, source: 'letters' };
+      }
+    }
+    return { num: primary, text: '', source: null };
+  }
+
   function renderSimpleView() {
     const isDec = ui.discipline === 'decimals';
     const codes = isDec
       ? ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
       : generateBinaryCodes(ui.binaryBits);
-    const source = isDec
-      ? data.decimals.simpleLetters
-      : data.binaries.simpleLettersByBits[ui.binaryBits];
+    const source = isDec ? data.decimals.simpleLetters : null;
+    const binNumSource = !isDec ? data.binaries.simpleNumbersByBits[ui.binaryBits] : null;
+    const binLetSource = !isDec ? data.binaries.simpleLettersByBits[ui.binaryBits] : null;
 
     els.simpleSubtitle.textContent = isDec
       ? 'Asocia las consonantes que quieras a cada número separadas por comas (ej: ch, j).'
-      : `Asocia los atajos que quieras a cada cadena de ${ui.binaryBits} bits separados por comas.`;
-    els.btnSimpleDefault.classList.toggle('hidden', !isDec);
+      : `Asocia cada cadena de ${ui.binaryBits} bits a su número y/o consonantes (ej: número 3, letras ch, j).`;
+    els.btnSimpleDefault.classList.remove('hidden');
+    els.btnSimpleDefault.textContent = isDec ? 'Cargar estándar' : 'Auto-numerar';
+    els.simpleGrid.classList.toggle('is-binary-4col', !isDec);
 
     els.simpleGrid.innerHTML = '';
     const frag = document.createDocumentFragment();
 
-    codes.forEach((code, idx) => {
+    codes.forEach((code) => {
       const card = document.createElement('div');
       card.className = 'cas-simple-card';
       card.dataset.code = code;
@@ -774,36 +942,87 @@
       digitEl.textContent = code;
       top.appendChild(digitEl);
 
-      if (!isDec) {
-        const decSub = document.createElement('span');
-        decSub.className = 'cas-simple-sub';
-        decSub.textContent = String(idx);
-        top.appendChild(decSub);
+      if (isDec) {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'cas-simple-input';
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        input.placeholder = '—';
+        input.value = source[code] || '';
+
+        input.addEventListener('input', () => {
+          source[code] = input.value;
+          scheduleSave();
+          updateSimpleConflictsInPlace();
+        });
+
+        input.addEventListener('blur', () => {
+          const formatted = formatTokenList(input.value);
+          input.value = formatted;
+          source[code] = formatted;
+          scheduleSave();
+          updateSimpleConflictsInPlace();
+        });
+
+        card.append(top, input);
+      } else {
+        const splitWrap = document.createElement('div');
+        splitWrap.className = 'cas-simple-split';
+
+        const numInput = document.createElement('input');
+        numInput.type = 'text';
+        numInput.className = 'cas-simple-input cas-simple-split-num';
+        numInput.inputMode = 'numeric';
+        numInput.autocomplete = 'off';
+        numInput.spellcheck = false;
+        numInput.placeholder = 'N.º';
+        numInput.title = 'Número asociado';
+        numInput.value = binNumSource[code] || '';
+
+        numInput.addEventListener('input', () => {
+          binNumSource[code] = numInput.value;
+          scheduleSave();
+          updateSimpleConflictsInPlace();
+        });
+
+        numInput.addEventListener('blur', () => {
+          const formatted = formatBinaryNumberList(numInput.value);
+          numInput.value = formatted;
+          if (formatted) binNumSource[code] = formatted;
+          else delete binNumSource[code];
+          scheduleSave();
+          updateSimpleConflictsInPlace();
+        });
+
+        const letInput = document.createElement('input');
+        letInput.type = 'text';
+        letInput.className = 'cas-simple-input cas-simple-split-let';
+        letInput.autocomplete = 'off';
+        letInput.spellcheck = false;
+        letInput.placeholder = 'Letras';
+        letInput.title = 'Consonantes / atajos de teclado';
+        letInput.value = binLetSource[code] || '';
+
+        letInput.addEventListener('input', () => {
+          binLetSource[code] = letInput.value;
+          scheduleSave();
+          updateSimpleConflictsInPlace();
+        });
+
+        letInput.addEventListener('blur', () => {
+          const formatted = formatTokenList(letInput.value);
+          letInput.value = formatted;
+          if (formatted) binLetSource[code] = formatted;
+          else delete binLetSource[code];
+          scheduleSave();
+          updateSimpleConflictsInPlace();
+        });
+
+        splitWrap.append(numInput, letInput);
+        card.append(top, splitWrap);
       }
 
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'cas-simple-input';
-      input.autocomplete = 'off';
-      input.spellcheck = false;
-      input.placeholder = '—';
-      input.value = source[code] || '';
-
-      input.addEventListener('input', () => {
-        source[code] = input.value;
-        scheduleSave();
-        updateSimpleConflictsInPlace();
-      });
-
-      input.addEventListener('blur', () => {
-        const formatted = formatTokenList(input.value);
-        input.value = formatted;
-        source[code] = formatted;
-        scheduleSave();
-        updateSimpleConflictsInPlace();
-      });
-
-      card.append(top, input);
       frag.appendChild(card);
     });
 
@@ -813,26 +1032,36 @@
 
   function renderAdvancedSubtabs() {
     els.subviewTabs.innerHTML = '';
-    if (ui.discipline !== 'decimals') {
-      els.subviewTabs.classList.add('hidden');
-      return;
-    }
-
     els.subviewTabs.classList.remove('hidden');
-    const tabs = [
-      { id: '1', label: '0–9' },
-      { id: '2', label: '00–99' },
-      { id: '3', label: '000–999' }
-    ];
+
+    const isDec = ui.discipline === 'decimals';
+    const tabs = isDec
+      ? [
+          { id: '1', label: '0–9' },
+          { id: '2', label: '00–99' },
+          { id: '3', label: '000–999' }
+        ]
+      : [
+          { id: '1', label: '1 fila' },
+          { id: '2', label: '2 filas' },
+          { id: '3', label: '3 filas' }
+        ];
+    const currentId = isDec ? ui.decimalSubview : ui.binarySubview;
 
     tabs.forEach((t) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `cas-subview-btn${ui.decimalSubview === t.id ? ' active' : ''}`;
+      btn.className = `cas-subview-btn${currentId === t.id ? ' active' : ''}`;
       btn.textContent = t.label;
       btn.addEventListener('click', () => {
-        if (ui.decimalSubview === t.id) return;
-        ui.decimalSubview = t.id;
+        if (isDec) {
+          if (ui.decimalSubview === t.id) return;
+          ui.decimalSubview = t.id;
+        } else {
+          if (ui.binarySubview === t.id) return;
+          ui.binarySubview = t.id;
+          ui.binaryRenderLimit = 256;
+        }
         ui.editingChipDigit = null;
         resetClearAllConfirm();
         renderAdvancedView();
@@ -1032,14 +1261,21 @@
     const analysis = analyzeAdvancedBinaries(ui.binaryBits);
     els.derivedBar.innerHTML = '';
     const chipsWrap = document.createElement('div');
-    chipsWrap.className = 'cas-derived-chips';
-    const count = Object.keys(analysis.lookup).length;
-    const summary = document.createElement('span');
-    summary.textContent =
-      count > 0
-        ? `Atajos automáticos activos: ${count} cadenas`
-        : 'Escribe tus palabras para deducir la consonante inicial de cada cadena.';
-    chipsWrap.appendChild(summary);
+    chipsWrap.className = `cas-derived-chips${ui.binaryBits === 4 ? ' is-bin-4-grid' : ''}`;
+
+    generateBinaryCodes(ui.binaryBits).forEach((chunk) => {
+      const toks = analysis.chunkToTokens.get(chunk) || [];
+      const hasConflict = toks.some((t) => analysis.conflictTokens.has(t));
+      const chip = document.createElement('span');
+      chip.className = `cas-derived-chip${hasConflict ? ' conflict' : ''}`;
+      const strongEl = document.createElement('strong');
+      strongEl.textContent = chunk;
+      const spanEl = document.createElement('span');
+      spanEl.textContent = toks.length > 0 ? toks.join(', ') : '—';
+      chip.append(strongEl, spanEl);
+      chipsWrap.appendChild(chip);
+    });
+
     els.derivedBar.append(chipsWrap, buildClearAllButton());
 
     if (ui.importError) {
@@ -1050,7 +1286,7 @@
       analysis.conflictTokens.forEach((codes, tok) => {
         parts.push(`"${tok}" (${codes.join(', ')})`);
       });
-      els.advWarning.textContent = `Conflicto de atajo: ${parts.join(' · ')}`;
+      els.advWarning.textContent = `Conflicto de consonante: ${parts.join(' · ')}`;
       els.advWarning.classList.remove('hidden');
     } else {
       els.advWarning.classList.add('hidden');
@@ -1074,7 +1310,8 @@
 
   function getCodesForAdvancedView() {
     if (ui.discipline === 'binaries') {
-      return generateBinaryCodes(ui.binaryBits);
+      const rows = Number(ui.binarySubview) || 2;
+      return generateBinaryCodes(ui.binaryBits * rows);
     }
 
     const len = Number(ui.decimalSubview) || 2;
@@ -1113,6 +1350,7 @@
       return true;
     });
 
+    els.advancedGrid.classList.toggle('is-binary-4col', !isDec);
     els.advancedGrid.innerHTML = '';
 
     if (filtered.length === 0) {
@@ -1123,15 +1361,29 @@
     }
 
     const frag = document.createDocumentFragment();
+    const binRows = !isDec ? Number(ui.binarySubview) || 2 : 1;
+    const visibleList =
+      !isDec && !query && filtered.length > ui.binaryRenderLimit
+        ? filtered.slice(0, ui.binaryRenderLimit)
+        : filtered;
 
-    filtered.forEach((code) => {
+    visibleList.forEach((code) => {
       const tile = document.createElement('div');
-      tile.className = 'cas-tile';
+      tile.className = `cas-tile${!isDec && binRows > 1 ? ' is-stacked-tile' : ''}`;
       tile.dataset.code = code;
 
       const codeEl = document.createElement('span');
-      codeEl.className = `cas-tile-code${isWideCode ? ' wide' : ''}`;
-      codeEl.textContent = code;
+      codeEl.className = `cas-tile-code${isWideCode ? ' wide' : ''}${binRows > 1 ? ' is-stacked' : ''}`;
+      if (!isDec && binRows > 1) {
+        for (let i = 0; i < code.length; i += ui.binaryBits) {
+          const lineEl = document.createElement('span');
+          lineEl.className = 'cas-bin-line';
+          lineEl.textContent = code.slice(i, i + ui.binaryBits);
+          codeEl.appendChild(lineEl);
+        }
+      } else {
+        codeEl.textContent = code;
+      }
 
       const input = document.createElement('input');
       input.type = 'text';
@@ -1140,6 +1392,20 @@
       input.spellcheck = false;
       input.placeholder = '—';
       input.value = wordsMap[code] || '';
+
+      if (!isDec && binRows === 1) {
+        const mappedNum = data.binaries.simpleNumbersByBits?.[ui.binaryBits]?.[code] || '';
+        const borrowInfo = getDecimalBorrowInfo(mappedNum);
+        if (borrowInfo) {
+          codeEl.title = `Número asociado: ${borrowInfo.num}`;
+          if (!input.value.trim() && borrowInfo.source === 'word') {
+            input.placeholder = `Dec (${borrowInfo.num}): ${borrowInfo.text}`;
+            tile.classList.add('has-decimal-borrow');
+          } else {
+            input.placeholder = `N.º ${borrowInfo.num}`;
+          }
+        }
+      }
 
       input.addEventListener('input', () => {
         ui.importError = '';
@@ -1167,11 +1433,64 @@
         }
       });
 
-      tile.append(codeEl, input);
+      let numInput = null;
+      if (!isDec && binRows === 1) {
+        const numMap = data.binaries.simpleNumbersByBits[ui.binaryBits];
+        numInput = document.createElement('input');
+        numInput.type = 'text';
+        numInput.className = 'cas-tile-num-input';
+        numInput.inputMode = 'numeric';
+        numInput.autocomplete = 'off';
+        numInput.spellcheck = false;
+        numInput.maxLength = 6;
+        numInput.placeholder = 'N.º';
+        numInput.title = 'Número asociado a esta cadena';
+        numInput.value = numMap[code] || '';
+
+        numInput.addEventListener('input', () => {
+          ui.importError = '';
+          resetClearAllConfirm();
+          numMap[code] = numInput.value;
+          scheduleSave();
+        });
+
+        numInput.addEventListener('blur', () => {
+          const formatted = formatBinaryNumberList(numInput.value);
+          numInput.value = formatted;
+          if (formatted) numMap[code] = formatted;
+          else delete numMap[code];
+          scheduleSave();
+          const borrow = getDecimalBorrowInfo(formatted);
+          if (borrow && !input.value.trim() && borrow.source === 'word') {
+            input.placeholder = `Dec (${borrow.num}): ${borrow.text}`;
+            tile.classList.add('has-decimal-borrow');
+          } else {
+            input.placeholder = borrow ? `N.º ${borrow.num}` : '—';
+            tile.classList.remove('has-decimal-borrow');
+          }
+        });
+      }
+
+      if (numInput) {
+        tile.append(codeEl, numInput, input);
+      } else {
+        tile.append(codeEl, input);
+      }
       frag.appendChild(tile);
     });
 
     els.advancedGrid.appendChild(frag);
+    if (visibleList.length < filtered.length) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'auto-btn cas-load-more-btn';
+      moreBtn.textContent = `Mostrar más (${visibleList.length}/${filtered.length})`;
+      moreBtn.addEventListener('click', () => {
+        ui.binaryRenderLimit += 256;
+        renderAdvancedView();
+      });
+      els.advancedGrid.appendChild(moreBtn);
+    }
     updateAdvancedDerivedAndConflicts();
   }
 
@@ -1278,7 +1597,71 @@
     }
   }
 
+  async function importDecimalsIntoBinary() {
+    if (ui.discipline !== 'binaries') return;
+    resetClearAllConfirm();
+    const bits = ui.binaryBits;
+    const baseCodes = generateBinaryCodes(bits);
+    const numMap = data.binaries.simpleNumbersByBits?.[bits] || {};
+
+    const primaryNumByChunk = new Map();
+    baseCodes.forEach((c) => {
+      const nums = parseBinaryNumberList(numMap[c] || '');
+      if (nums.length > 0) primaryNumByChunk.set(c, nums[0]);
+    });
+
+    if (primaryNumByChunk.size === 0) {
+      ui.importError =
+        'Asocia las cadenas de binarios a números en "1 fila" antes de importar el casillero decimal.';
+      updateAdvancedDerivedAndConflicts();
+      return;
+    }
+
+    const decWords = data.decimals?.words || {};
+    const targetWords = data.binaries.wordsByBits[bits];
+    const codes = getCodesForAdvancedView();
+    let importedCount = 0;
+
+    codes.forEach((code) => {
+      if ((targetWords[code] || '').trim()) return;
+      let combinedNum = '';
+      let valid = true;
+      for (let i = 0; i < code.length; i += bits) {
+        const chunk = code.slice(i, i + bits);
+        const num = primaryNumByChunk.get(chunk);
+        if (!num) {
+          valid = false;
+          break;
+        }
+        combinedNum += num;
+      }
+      if (!valid || !combinedNum) return;
+      const decWord = (decWords[combinedNum] || '').trim();
+      if (decWord) {
+        targetWords[code] = decWord;
+        importedCount++;
+      }
+    });
+
+    if (importedCount === 0) {
+      ui.importError =
+        'No se encontraron palabras nuevas en tu casillero decimal para los números asociados.';
+      updateAdvancedDerivedAndConflicts();
+      return;
+    }
+
+    ui.importError = '';
+    await saveNow();
+    renderAdvancedView();
+  }
+
   // --- EVENTOS DEL MODAL ---
+  if (els.btnImportDecimals) {
+    els.btnImportDecimals.addEventListener('click', () => {
+      importDecimalsIntoBinary();
+    });
+  }
+
   els.btnClose.addEventListener('click', () => close());
 
   els.modal.addEventListener('click', (e) => {
@@ -1326,8 +1709,15 @@
   });
 
   els.btnSimpleDefault.addEventListener('click', () => {
-    if (ui.discipline !== 'decimals') return;
-    data.decimals.simpleLetters = { ...STANDARD_DECIMAL_LETTERS };
+    if (ui.discipline === 'decimals') {
+      data.decimals.simpleLetters = { ...STANDARD_DECIMAL_LETTERS };
+    } else {
+      const nextMap = {};
+      generateBinaryCodes(ui.binaryBits).forEach((code, idx) => {
+        nextMap[code] = String(idx);
+      });
+      data.binaries.simpleNumbersByBits[ui.binaryBits] = nextMap;
+    }
     scheduleSave();
     renderSimpleView();
   });
@@ -1336,6 +1726,7 @@
     if (ui.discipline === 'decimals') {
       data.decimals.simpleLetters = createEmptyDecimalSimpleMap();
     } else {
+      data.binaries.simpleNumbersByBits[ui.binaryBits] = {};
       data.binaries.simpleLettersByBits[ui.binaryBits] = {};
     }
     scheduleSave();
@@ -1417,7 +1808,8 @@
 
   function open(discipline = 'decimals', binaryBits = 3) {
     ui.discipline = discipline === 'binaries' ? 'binaries' : 'decimals';
-    ui.binaryBits = [2, 3, 4, 5].includes(Number(binaryBits)) ? Number(binaryBits) : 3;
+    ui.binaryBits = [2, 3, 4].includes(Number(binaryBits)) ? Number(binaryBits) : 3;
+    ui.binaryRenderLimit = 256;
     ui.editingChipDigit = null;
     ui.importError = '';
     resetClearAllConfirm();
@@ -1440,6 +1832,7 @@
     updateSearchClearButton();
     els.modal.classList.add('hidden');
     saveNow();
+    window.dispatchEvent(new CustomEvent('speed-memory-casillero-updated'));
   }
 
   function handleEscape() {
@@ -1467,13 +1860,38 @@
 
   function getHotkeyLookup(discipline = 'decimals', binaryBits = 3) {
     const mode = getCurrentMode(discipline);
+    if (discipline === 'binaries') {
+      const simple = analyzeSimpleMap('binaries', binaryBits);
+      if (mode === 'simple') {
+        return simple.lookup;
+      }
+      const adv = analyzeAdvancedBinaries(binaryBits);
+      return { ...simple.numLookup, ...adv.lookup };
+    }
     if (mode === 'simple') {
       return analyzeSimpleMap(discipline, binaryBits).lookup;
     }
-    if (discipline === 'decimals') {
-      return analyzeAdvancedDecimals().lookup;
+    return analyzeAdvancedDecimals().lookup;
+  }
+
+  function hasBinaryNumberMap(binaryBits = 3) {
+    return Object.keys(analyzeSimpleMap('binaries', binaryBits).numLookup).length > 0;
+  }
+
+  function getBinaryPrimaryNumber(code, binaryBits = 3) {
+    const nums = parseBinaryNumberList(data.binaries?.simpleNumbersByBits?.[binaryBits]?.[code] || '');
+    return nums[0] || '';
+  }
+
+  function getBinaryDisplayWord(code, binaryBits = 3) {
+    const ownWord = (data.binaries?.wordsByBits?.[binaryBits]?.[code] || '').trim();
+    if (ownWord) return ownWord;
+    const mappedNum = data.binaries?.simpleNumbersByBits?.[binaryBits]?.[code] || '';
+    const borrow = getDecimalBorrowInfo(mappedNum);
+    if (borrow && borrow.source === 'word') {
+      return `${borrow.text} (${borrow.num})`;
     }
-    return analyzeAdvancedBinaries(binaryBits).lookup;
+    return borrow ? `#${borrow.num}` : '';
   }
 
   function getHotkeySummaryText(discipline = 'decimals', binaryBits = 3) {
@@ -1503,6 +1921,9 @@
     handleEscape,
     isOpen,
     getHotkeyLookup,
-    getHotkeySummaryText
+    getHotkeySummaryText,
+    hasBinaryNumberMap,
+    getBinaryPrimaryNumber,
+    getBinaryDisplayWord
   };
 })();

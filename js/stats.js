@@ -222,6 +222,9 @@
       if (discipline === 'decimals') {
         return (cas.decimals?.words?.[code] || '').trim();
       }
+      if (discipline === 'binaries' && typeof code === 'string' && /^[01]{2,5}$/.test(code)) {
+        return window.CasilleroManager?.getBinaryDisplayWord?.(code, code.length) || '';
+      }
       return '';
     } catch {
       return '';
@@ -795,7 +798,9 @@
 
     ui.lastWorstCodes = worst.slice(0, 20).map((it) => it.code);
     if (els.btnDrillWorst) {
-      const canDrill = ui.discipline === 'decimals' && ui.lastWorstCodes.length > 0;
+      const canDrill =
+        (ui.discipline === 'decimals' || ui.discipline === 'binaries') &&
+        ui.lastWorstCodes.length > 0;
       els.btnDrillWorst.disabled = !canDrill;
       els.btnDrillWorst.textContent =
         canDrill ? `Entrenar estos (${ui.lastWorstCodes.length})` : 'Entrenar estos';

@@ -204,6 +204,14 @@
         result.decimalFreeBlockSize = blk;
       }
     } else if (disc === 'binaries') {
+      const binLen = Number(rawPanel.binaryLength);
+      if (Number.isInteger(binLen) && binLen >= 1 && binLen <= 200) {
+        result.binaryLength = binLen;
+      }
+      const binBlk = Number(rawPanel.binaryFreeBlockSize);
+      if ([1, 2, 3, 4].includes(binBlk)) {
+        result.binaryFreeBlockSize = binBlk;
+      }
       const binCount = Number(rawPanel.binaryChainCount);
       if (Number.isInteger(binCount) && binCount >= 1 && binCount <= 80) {
         result.binaryChainCount = binCount;
@@ -327,14 +335,23 @@
     activeDecimalPanelId: null,
 
     // Binarios
-    binaryBitLength: 3,
-    binaryChainCount: 6,
-    binaryLayout: 'stack2', // 'stack2' | 'stack3' | 'inline' | 'free'
+    binaryLength: 12,
+    binaryCols: 3, // 2 | 3 | 4
+    binaryRows: 1, // 1 | 2 | 3
+    binaryGrouping: 'grid', // 'grid' | 'free'
+    binaryFreeBlockSize: 3, // 1, 2, 3 o 4
+    binaryFreeRows: 1, // 1, 2 o 3
     allowedBinariesByBits: {
+      1: generateAllBinaryStrings(1),
       2: generateAllBinaryStrings(2),
       3: generateAllBinaryStrings(3),
-      4: generateAllBinaryStrings(4),
-      5: generateAllBinaryStrings(5)
+      4: generateAllBinaryStrings(4)
+    },
+    allowedBinaryGroupsByBits: {
+      1: null,
+      2: null,
+      3: null,
+      4: null
     },
     activeBinaryPanelId: null,
     freeDraftSlotsByDiscipline: {
@@ -364,12 +381,18 @@
     editorTouchMode: 'move',
     editorUndoStack: [],
     editorRedoStack: [],
+    editorEnteredFromStandard: false,
+    editorDirty: false,
+    editorStandardBaseline: null,
     editorClipboard: null,
     editorReorderState: null,
     pasteRepeatCount: 0,
     decGroupsRenderLimit: GROUPS_RENDER_BATCH,
     lastDecGroupAnchor: null,
+    binGroupsRenderLimit: GROUPS_RENDER_BATCH,
+    lastBinGroupAnchor: null,
     savedCustomGroupsByDigit: {},
+    savedCustomBinaryGroupsByChain: {},
     presetOverwriteMode: false,
     renamingPresetId: null,
     panelOverwriteMode: false,
@@ -383,6 +406,7 @@
     mobileSlotReplaceOnNextDigit: false,
     lastSlotMouseFocusAt: 0,
     mobileUseSystemKeyboard: false,
+    binaryRecallInputMode: 'bits',
     resultReviewingCorrect: false,
     capturingHotkey: null,
     startKeyArmed: false,
@@ -479,6 +503,7 @@
     btnDecLenInc: document.getElementById('btn-dec-len-inc'),
     inputDecLength: document.getElementById('input-dec-length'),
     decGroupBtns: document.querySelectorAll('.dec-group-btn'),
+    btnDecFreeToggle: document.getElementById('btn-dec-free-toggle'),
     decFreeOptions: document.getElementById('dec-free-options'),
     decBlockBtns: document.querySelectorAll('.dec-block-btn'),
     btnOpenDecEditor: document.getElementById('btn-open-dec-editor'),
@@ -500,18 +525,29 @@
 
     // Binarios
     sectionBinaries: document.getElementById('section-binaries'),
-    binBitsBtns: document.querySelectorAll('.bin-bits-btn'),
     btnBinLenDec: document.getElementById('btn-bin-len-dec'),
     btnBinLenInc: document.getElementById('btn-bin-len-inc'),
-    inputBinChains: document.getElementById('input-bin-chains'),
-    binTotalBitsLabel: document.getElementById('bin-total-bits-label'),
-    binLayoutBtns: document.querySelectorAll('.bin-layout-btn'),
+    inputBinLength: document.getElementById('input-bin-length'),
+    binColsBtns: document.querySelectorAll('.bin-cols-btn'),
+    binRowsBtns: document.querySelectorAll('.bin-rows-btn'),
+    btnBinFreeToggle: document.getElementById('btn-bin-free-toggle'),
+    binBlockBtns: document.querySelectorAll('.bin-block-btn'),
     binFreeOptions: document.getElementById('bin-free-options'),
     btnOpenBinEditor: document.getElementById('btn-open-bin-editor'),
     btnBinPoolAll: document.getElementById('btn-bin-pool-all'),
     btnBinPoolNone: document.getElementById('btn-bin-pool-none'),
+    btnBinGroupsSettings: document.getElementById('btn-bin-groups-settings'),
     binPoolContainer: document.getElementById('bin-pool-container'),
     binPoolCount: document.getElementById('bin-pool-count'),
+    binGroupsPopover: document.getElementById('bin-groups-popover'),
+    binGroupsTitle: document.getElementById('bin-groups-title'),
+    binGroupsCount: document.getElementById('bin-groups-count'),
+    btnCloseBinGroups: document.getElementById('btn-close-bin-groups'),
+    inputBinGroupsSearch: document.getElementById('input-bin-groups-search'),
+    btnBinGroupsAll: document.getElementById('btn-bin-groups-all'),
+    btnBinGroupsNone: document.getElementById('btn-bin-groups-none'),
+    binGroupsGrid: document.getElementById('bin-groups-grid'),
+    btnBinGroupsMore: document.getElementById('btn-bin-groups-more'),
 
     // Vistas
     views: {
@@ -591,6 +627,8 @@
     sequenceDisplay: document.getElementById('sequence-display'),
     recallSlotsBoard: document.getElementById('recall-slots-board'),
     hotkeyHintBar: document.getElementById('hotkey-hint-bar'),
+    binRecallModeBar: document.getElementById('bin-recall-mode-bar'),
+    binInputModeBtns: document.querySelectorAll('.bin-input-mode-btn'),
     answerInput: document.getElementById('answer-input'),
     answerCounter: document.getElementById('answer-counter'),
     mobileNumpad: document.getElementById('mobile-numpad'),
@@ -746,28 +784,42 @@
         decimalLength,
         decimalGrouping,
         blockSize: decimalGrouping === 'free' ? blockSize : null,
-        panelId:
-          decimalGrouping === 'free'
-            ? getEffectivePanelIdForCompare('decimals', profile.activeDecimalPanelId)
+        freeSlots:
+          decimalGrouping === 'free' && Array.isArray(profile.freeDraftSlots)
+            ? cloneSlots(profile.freeDraftSlots)
             : null,
         allowedDecimals,
         normalizedGroups
       });
     }
 
-    const binaryBitLength = [2, 3, 4, 5].includes(Number(profile.binaryBitLength))
-      ? Number(profile.binaryBitLength)
-      : DEFAULT_CONFIG.binaryBitLength;
-    const binaryChainCount = Number.isFinite(Number(profile.binaryChainCount))
-      ? Math.min(80, Math.max(1, parseInt(profile.binaryChainCount, 10)))
-      : DEFAULT_CONFIG.binaryChainCount;
-    const binaryLayout = ['stack2', 'stack3', 'inline', 'free'].includes(profile.binaryLayout)
-      ? profile.binaryLayout
-      : 'stack2';
-    const rawBinPool = profile.allowedBinariesByBits?.[binaryBitLength];
+    const binaryLength = Number.isFinite(Number(profile.binaryLength))
+      ? Math.min(200, Math.max(1, parseInt(profile.binaryLength, 10)))
+      : DEFAULT_CONFIG.binaryLength;
+    const binaryCols = [2, 3, 4].includes(Number(profile.binaryCols))
+      ? Number(profile.binaryCols)
+      : DEFAULT_CONFIG.binaryCols;
+    const binaryRows = [1, 2, 3].includes(Number(profile.binaryRows))
+      ? Number(profile.binaryRows)
+      : DEFAULT_CONFIG.binaryRows;
+    const binaryGrouping = profile.binaryGrouping === 'free' ? 'free' : 'grid';
+    const binaryFreeBlockSize = [1, 2, 3, 4].includes(Number(profile.binaryFreeBlockSize))
+      ? Number(profile.binaryFreeBlockSize)
+      : binaryCols;
+    const binaryFreeRows = [1, 2, 3].includes(Number(profile.binaryFreeRows))
+      ? Number(profile.binaryFreeRows)
+      : binaryRows;
+    const effBits = binaryGrouping === 'free' ? binaryFreeBlockSize : binaryCols;
+    const effRows = binaryGrouping === 'free' ? binaryFreeRows : binaryRows;
+    const rawBinPool = profile.allowedBinariesByBits?.[effBits];
     const allowedBinaries = Array.isArray(rawBinPool)
       ? Array.from(new Set(rawBinPool)).sort()
-      : generateAllBinaryStrings(binaryBitLength);
+      : generateAllBinaryStrings(effBits);
+    const binGroupKey = `${effBits}x${effRows}`;
+    const rawBinGroups = profile.allowedBinaryGroupsByBits?.[binGroupKey];
+    const normalizedBinGroups = Array.isArray(rawBinGroups)
+      ? Array.from(new Set(rawBinGroups)).sort()
+      : null;
 
     return JSON.stringify({
       disc,
@@ -776,14 +828,18 @@
       fontSize,
       zenX: anchor.x,
       zenY: anchor.y,
-      binaryBitLength,
-      binaryChainCount,
-      binaryLayout,
-      panelId:
-        binaryLayout === 'free'
-          ? getEffectivePanelIdForCompare('binaries', profile.activeBinaryPanelId)
+      binaryLength,
+      binaryCols,
+      binaryRows,
+      binaryGrouping,
+      blockSize: binaryGrouping === 'free' ? binaryFreeBlockSize : null,
+      freeRows: binaryGrouping === 'free' ? binaryFreeRows : null,
+      freeSlots:
+        binaryGrouping === 'free' && Array.isArray(profile.freeDraftSlots)
+          ? cloneSlots(profile.freeDraftSlots)
           : null,
-      allowedBinaries
+      allowedBinaries,
+      normalizedBinGroups
     });
   }
 
@@ -840,10 +896,14 @@
 
     return {
       ...base,
-      binaryBitLength: DEFAULT_CONFIG.binaryBitLength,
-      binaryChainCount: DEFAULT_CONFIG.binaryChainCount,
-      binaryLayout: DEFAULT_CONFIG.binaryLayout,
+      binaryLength: DEFAULT_CONFIG.binaryLength,
+      binaryCols: DEFAULT_CONFIG.binaryCols,
+      binaryRows: DEFAULT_CONFIG.binaryRows,
+      binaryGrouping: DEFAULT_CONFIG.binaryGrouping,
+      binaryFreeBlockSize: DEFAULT_CONFIG.binaryFreeBlockSize,
+      binaryFreeRows: DEFAULT_CONFIG.binaryFreeRows,
       allowedBinariesByBits: structuredClone(DEFAULT_CONFIG.allowedBinariesByBits),
+      allowedBinaryGroupsByBits: {},
       activeBinaryPanelId: null
     };
   }
@@ -971,26 +1031,44 @@
       }
     } else {
       if (
-        [2, 3, 4, 5].includes(Number(profile.binaryBitLength)) &&
-        Number(profile.binaryBitLength) !== def.binaryBitLength
+        Number.isFinite(Number(profile.binaryLength)) &&
+        parseInt(profile.binaryLength, 10) !== def.binaryLength
       ) {
-        out.binaryBitLength = Number(profile.binaryBitLength);
+        out.binaryLength = Math.min(200, Math.max(1, parseInt(profile.binaryLength, 10)));
+      }
+      if ([2, 3, 4].includes(Number(profile.binaryCols)) && Number(profile.binaryCols) !== def.binaryCols) {
+        out.binaryCols = Number(profile.binaryCols);
+      }
+      if ([1, 2, 3].includes(Number(profile.binaryRows)) && Number(profile.binaryRows) !== def.binaryRows) {
+        out.binaryRows = Number(profile.binaryRows);
+      }
+      if (profile.binaryGrouping === 'free' && profile.binaryGrouping !== def.binaryGrouping) {
+        out.binaryGrouping = 'free';
       }
       if (
-        Number.isFinite(Number(profile.binaryChainCount)) &&
-        parseInt(profile.binaryChainCount, 10) !== def.binaryChainCount
+        [1, 2, 3, 4].includes(Number(profile.binaryFreeBlockSize)) &&
+        Number(profile.binaryFreeBlockSize) !== def.binaryFreeBlockSize
       ) {
-        out.binaryChainCount = Math.min(80, Math.max(1, parseInt(profile.binaryChainCount, 10)));
+        out.binaryFreeBlockSize = Number(profile.binaryFreeBlockSize);
       }
       if (
-        ['stack2', 'stack3', 'inline', 'free'].includes(profile.binaryLayout) &&
-        profile.binaryLayout !== def.binaryLayout
+        [1, 2, 3].includes(Number(profile.binaryFreeRows)) &&
+        Number(profile.binaryFreeRows) !== def.binaryFreeRows
       ) {
-        out.binaryLayout = profile.binaryLayout;
+        out.binaryFreeRows = Number(profile.binaryFreeRows);
       }
       const compBin = compactAllowedBinaries(profile.allowedBinariesByBits);
       if (compBin) {
         out.allowedBinariesByBits = compBin;
+      }
+      if (isPlainJsonObj(profile.allowedBinaryGroupsByBits)) {
+        const compBinGrp = {};
+        Object.entries(profile.allowedBinaryGroupsByBits).forEach(([k, v]) => {
+          if (Array.isArray(v)) compBinGrp[k] = [...v];
+        });
+        if (Object.keys(compBinGrp).length > 0) {
+          out.allowedBinaryGroupsByBits = compBinGrp;
+        }
       }
       if (profile.activeBinaryPanelId) {
         out.activeBinaryPanelId = profile.activeBinaryPanelId;
@@ -1053,21 +1131,34 @@
       };
       expanded.activeDecimalPanelId = sanitizeSafeId(profile.activeDecimalPanelId);
     } else {
-      expanded.binaryBitLength = [2, 3, 4, 5].includes(Number(profile.binaryBitLength))
-        ? Number(profile.binaryBitLength)
-        : def.binaryBitLength;
-      expanded.binaryChainCount = Number.isFinite(Number(profile.binaryChainCount))
-        ? Math.min(80, Math.max(1, parseInt(profile.binaryChainCount, 10)))
-        : def.binaryChainCount;
-      expanded.binaryLayout = ['stack2', 'stack3', 'inline', 'free'].includes(profile.binaryLayout)
-        ? profile.binaryLayout
-        : def.binaryLayout;
+      expanded.binaryLength = Number.isFinite(Number(profile.binaryLength))
+        ? Math.min(200, Math.max(1, parseInt(profile.binaryLength, 10)))
+        : def.binaryLength;
+      expanded.binaryCols = [2, 3, 4].includes(Number(profile.binaryCols))
+        ? Number(profile.binaryCols)
+        : def.binaryCols;
+      expanded.binaryRows = [1, 2, 3].includes(Number(profile.binaryRows))
+        ? Number(profile.binaryRows)
+        : def.binaryRows;
+      expanded.binaryGrouping = profile.binaryGrouping === 'free' ? 'free' : 'grid';
+      expanded.binaryFreeBlockSize = [1, 2, 3, 4].includes(Number(profile.binaryFreeBlockSize))
+        ? Number(profile.binaryFreeBlockSize)
+        : expanded.binaryCols;
+      expanded.binaryFreeRows = [1, 2, 3].includes(Number(profile.binaryFreeRows))
+        ? Number(profile.binaryFreeRows)
+        : expanded.binaryRows;
       expanded.allowedBinariesByBits = {
+        1: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[1], 1),
         2: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[2], 2),
         3: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[3], 3),
-        4: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[4], 4),
-        5: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[5], 5)
+        4: sanitizeBinaryListForBits(profile.allowedBinariesByBits?.[4], 4)
       };
+      expanded.allowedBinaryGroupsByBits = {};
+      if (isPlainJsonObj(profile.allowedBinaryGroupsByBits)) {
+        Object.entries(profile.allowedBinaryGroupsByBits).forEach(([k, v]) => {
+          if (Array.isArray(v)) expanded.allowedBinaryGroupsByBits[k] = [...v];
+        });
+      }
       expanded.activeBinaryPanelId = sanitizeSafeId(profile.activeBinaryPanelId);
     }
 
@@ -1090,9 +1181,12 @@
       'decimalGrouping',
       'decimalFreeBlockSize',
       'activeDecimalPanelId',
-      'binaryBitLength',
-      'binaryChainCount',
-      'binaryLayout',
+      'binaryLength',
+      'binaryCols',
+      'binaryRows',
+      'binaryGrouping',
+      'binaryFreeBlockSize',
+      'binaryFreeRows',
       'activeBinaryPanelId',
       'snapToGrid',
       'gridSnapStep'
@@ -1259,10 +1353,14 @@
 
     return {
       ...base,
-      binaryBitLength: DEFAULT_CONFIG.binaryBitLength,
-      binaryChainCount: DEFAULT_CONFIG.binaryChainCount,
-      binaryLayout: DEFAULT_CONFIG.binaryLayout,
+      binaryLength: DEFAULT_CONFIG.binaryLength,
+      binaryCols: DEFAULT_CONFIG.binaryCols,
+      binaryRows: DEFAULT_CONFIG.binaryRows,
+      binaryGrouping: DEFAULT_CONFIG.binaryGrouping,
+      binaryFreeBlockSize: DEFAULT_CONFIG.binaryFreeBlockSize,
+      binaryFreeRows: DEFAULT_CONFIG.binaryFreeRows,
       allowedBinariesByBits: structuredClone(DEFAULT_CONFIG.allowedBinariesByBits),
+      allowedBinaryGroupsByBits: {},
       activeBinaryPanelId: null
     };
   }
@@ -1304,10 +1402,14 @@
 
     return {
       ...base,
-      binaryBitLength: config.binaryBitLength,
-      binaryChainCount: config.binaryChainCount,
-      binaryLayout: config.binaryLayout,
+      binaryLength: config.binaryLength,
+      binaryCols: config.binaryCols,
+      binaryRows: config.binaryRows,
+      binaryGrouping: config.binaryGrouping,
+      binaryFreeBlockSize: config.binaryFreeBlockSize,
+      binaryFreeRows: config.binaryFreeRows,
       allowedBinariesByBits: structuredClone(config.allowedBinariesByBits),
+      allowedBinaryGroupsByBits: structuredClone(config.allowedBinaryGroupsByBits || {}),
       activeBinaryPanelId: config.activeBinaryPanelId,
       freeDraftSlots: Array.isArray(config.freeDraftSlotsByDiscipline?.binaries)
         ? cloneSlots(config.freeDraftSlotsByDiscipline.binaries)
@@ -1373,22 +1475,41 @@
         config.freeDraftSlotsByDiscipline.decimals = matched ? cloneSlots(matched.slots) : null;
       }
     } else {
-      if ([2, 3, 4, 5].includes(Number(profile.binaryBitLength))) {
-        config.binaryBitLength = Number(profile.binaryBitLength);
+      if (Number.isFinite(Number(profile.binaryLength))) {
+        config.binaryLength = Math.min(200, Math.max(1, parseInt(profile.binaryLength, 10)));
       }
-      if (Number.isFinite(Number(profile.binaryChainCount))) {
-        config.binaryChainCount = Math.min(80, Math.max(1, parseInt(profile.binaryChainCount, 10)));
+      if ([2, 3, 4].includes(Number(profile.binaryCols))) {
+        config.binaryCols = Number(profile.binaryCols);
       }
-      if (['stack2', 'stack3', 'inline', 'free'].includes(profile.binaryLayout)) {
-        config.binaryLayout = profile.binaryLayout;
+      if ([1, 2, 3].includes(Number(profile.binaryRows))) {
+        config.binaryRows = Number(profile.binaryRows);
+      }
+      if (profile.binaryGrouping === 'free' || profile.binaryGrouping === 'grid') {
+        config.binaryGrouping = profile.binaryGrouping;
+      } else if (profile.binaryLayout === 'free') {
+        config.binaryGrouping = 'free';
+      } else {
+        config.binaryGrouping = 'grid';
+      }
+      if ([1, 2, 3, 4].includes(Number(profile.binaryFreeBlockSize))) {
+        config.binaryFreeBlockSize = Number(profile.binaryFreeBlockSize);
+      }
+      if ([1, 2, 3].includes(Number(profile.binaryFreeRows))) {
+        config.binaryFreeRows = Number(profile.binaryFreeRows);
       }
       if (isPlainJsonObj(profile.allowedBinariesByBits)) {
         config.allowedBinariesByBits = {
+          1: sanitizeBinaryListForBits(profile.allowedBinariesByBits[1], 1),
           2: sanitizeBinaryListForBits(profile.allowedBinariesByBits[2], 2),
           3: sanitizeBinaryListForBits(profile.allowedBinariesByBits[3], 3),
-          4: sanitizeBinaryListForBits(profile.allowedBinariesByBits[4], 4),
-          5: sanitizeBinaryListForBits(profile.allowedBinariesByBits[5], 5)
+          4: sanitizeBinaryListForBits(profile.allowedBinariesByBits[4], 4)
         };
+      }
+      config.allowedBinaryGroupsByBits = {};
+      if (isPlainJsonObj(profile.allowedBinaryGroupsByBits)) {
+        Object.entries(profile.allowedBinaryGroupsByBits).forEach(([k, v]) => {
+          if (Array.isArray(v)) config.allowedBinaryGroupsByBits[k] = [...v];
+        });
       }
       if ('activeBinaryPanelId' in profile) {
         config.activeBinaryPanelId = sanitizeSafeId(profile.activeBinaryPanelId);
@@ -1530,8 +1651,7 @@
     const merged = structuredClone(DEFAULT_CONFIG);
     if (!isPlainJsonObj(saved)) return merged;
 
-    // Mientras Binarios esté desactivado, forzar Decimales
-    merged.discipline = 'decimals';
+    merged.discipline = saved.discipline === 'binaries' ? 'binaries' : 'decimals';
     merged.mode = saved.mode === 'fast' ? 'fast' : 'slow';
 
     const durVal = Number(saved.duration);
@@ -1575,21 +1695,62 @@
     };
     merged.activeDecimalPanelId = sanitizeSafeId(saved.activeDecimalPanelId);
 
-    merged.binaryBitLength = [2, 3, 4, 5].includes(Number(saved.binaryBitLength))
-      ? Number(saved.binaryBitLength)
-      : DEFAULT_CONFIG.binaryBitLength;
-    const binChains = parseInt(saved.binaryChainCount, 10);
-    merged.binaryChainCount = Number.isFinite(binChains)
-      ? Math.min(80, Math.max(1, binChains))
-      : DEFAULT_CONFIG.binaryChainCount;
-    merged.binaryLayout = ['stack2', 'stack3', 'inline', 'free'].includes(saved.binaryLayout)
-      ? saved.binaryLayout
-      : DEFAULT_CONFIG.binaryLayout;
+    const rawBinLen = parseInt(saved.binaryLength, 10);
+    if (Number.isFinite(rawBinLen)) {
+      merged.binaryLength = Math.min(200, Math.max(1, rawBinLen));
+    } else if (Number.isFinite(parseInt(saved.binaryChainCount, 10))) {
+      const legacyBits = [2, 3, 4].includes(Number(saved.binaryBitLength)) ? Number(saved.binaryBitLength) : 3;
+      merged.binaryLength = Math.min(200, Math.max(1, parseInt(saved.binaryChainCount, 10) * legacyBits));
+    } else {
+      merged.binaryLength = DEFAULT_CONFIG.binaryLength;
+    }
+
+    if ([2, 3, 4].includes(Number(saved.binaryCols))) {
+      merged.binaryCols = Number(saved.binaryCols);
+    } else if (['2', '3', '4'].includes(saved.binaryGrouping)) {
+      merged.binaryCols = Number(saved.binaryGrouping);
+    } else if ([2, 3, 4].includes(Number(saved.binaryBitLength))) {
+      merged.binaryCols = Number(saved.binaryBitLength);
+    } else {
+      merged.binaryCols = DEFAULT_CONFIG.binaryCols;
+    }
+
+    if ([1, 2, 3].includes(Number(saved.binaryRows))) {
+      merged.binaryRows = Number(saved.binaryRows);
+    } else if (saved.binaryLayout === 'stack2') {
+      merged.binaryRows = 2;
+    } else if (saved.binaryLayout === 'stack3') {
+      merged.binaryRows = 3;
+    } else {
+      merged.binaryRows = DEFAULT_CONFIG.binaryRows;
+    }
+
+    if (saved.binaryGrouping === 'free' || saved.binaryLayout === 'free') {
+      merged.binaryGrouping = 'free';
+    } else {
+      merged.binaryGrouping = 'grid';
+    }
+
+    merged.binaryFreeBlockSize = [1, 2, 3, 4].includes(Number(saved.binaryFreeBlockSize))
+      ? Number(saved.binaryFreeBlockSize)
+      : [2, 3, 4].includes(Number(saved.binaryBitLength))
+        ? Number(saved.binaryBitLength)
+        : DEFAULT_CONFIG.binaryFreeBlockSize;
+    merged.binaryFreeRows = [1, 2, 3].includes(Number(saved.binaryFreeRows))
+      ? Number(saved.binaryFreeRows)
+      : merged.binaryRows;
+
     merged.allowedBinariesByBits = {
+      1: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[1], 1),
       2: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[2], 2),
       3: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[3], 3),
-      4: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[4], 4),
-      5: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[5], 5)
+      4: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[4], 4)
+    };
+    merged.allowedBinaryGroupsByBits = {
+      1: Array.isArray(saved.allowedBinaryGroupsByBits?.[1]) ? sanitizeBinaryListForBits(saved.allowedBinaryGroupsByBits[1], 2) : null,
+      2: Array.isArray(saved.allowedBinaryGroupsByBits?.[2]) ? sanitizeBinaryListForBits(saved.allowedBinaryGroupsByBits[2], 4) : null,
+      3: Array.isArray(saved.allowedBinaryGroupsByBits?.[3]) ? sanitizeBinaryListForBits(saved.allowedBinaryGroupsByBits[3], 6) : null,
+      4: Array.isArray(saved.allowedBinaryGroupsByBits?.[4]) ? sanitizeBinaryListForBits(saved.allowedBinaryGroupsByBits[4], 8) : null
     };
     merged.activeBinaryPanelId = sanitizeSafeId(saved.activeBinaryPanelId);
 
@@ -2285,6 +2446,190 @@
     renderIdlePreview();
   }
 
+  function getBinaryGroupPoolKey(cols = getCurrentBinaryGroupSize(), rows = getCurrentBinaryRows()) {
+    return `${cols}x${rows}`;
+  }
+
+  function splitCodeIntoRows(code, cols) {
+    const out = [];
+    for (let i = 0; i < code.length; i += cols) {
+      out.push(code.slice(i, i + cols));
+    }
+    return out;
+  }
+
+  function getCustomBinaryGroupPool(cols = getCurrentBinaryGroupSize(), rows = getCurrentBinaryRows()) {
+    const key = getBinaryGroupPoolKey(cols, rows);
+    const val = config.allowedBinaryGroupsByBits?.[key];
+    return Array.isArray(val) ? val : null;
+  }
+
+  function updateBinaryGroupsButtonState() {
+    if (!els.btnBinGroupsSettings || !els.binGroupsPopover) return;
+    const isOpen = !els.binGroupsPopover.classList.contains('hidden');
+    const hasCustomFilter = getCustomBinaryGroupPool() !== null;
+    els.btnBinGroupsSettings.textContent = 'Ajustes';
+    els.btnBinGroupsSettings.classList.toggle('active', isOpen);
+    els.btnBinGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
+    els.btnBinGroupsSettings.title = hasCustomFilter
+      ? 'Filtro personalizado de agrupaciones activo'
+      : 'Elegir agrupaciones específicas permitidas';
+  }
+
+  function closeBinGroupsPopover() {
+    if (!els.binGroupsPopover) return;
+    els.binGroupsPopover.classList.add('hidden');
+    els.binGroupsPopover.style.maxHeight = '';
+    updateBinaryGroupsButtonState();
+  }
+
+  function isBinaryChainPartialInCustomMode(
+    chain,
+    cols = getCurrentBinaryGroupSize(),
+    rows = getCurrentBinaryRows()
+  ) {
+    const customPool = getCustomBinaryGroupPool(cols, rows);
+    if (customPool === null) return false;
+    const activeBase = new Set(config.allowedBinariesByBits?.[cols] || []);
+    if (!activeBase.has(chain)) return false;
+    const allGroups = generateAllBinaryStrings(cols * rows);
+    const totalWith = allGroups.filter((g) => splitCodeIntoRows(g, cols).includes(chain)).length;
+    const presentNow = customPool.filter((g) => splitCodeIntoRows(g, cols).includes(chain)).length;
+    return presentNow > 0 && presentNow < totalWith;
+  }
+
+  function syncAllowedBinaryChainsFromGroups(
+    cols = getCurrentBinaryGroupSize(),
+    rows = getCurrentBinaryRows()
+  ) {
+    const customPool = getCustomBinaryGroupPool(cols, rows);
+    if (customPool === null) {
+      config.allowedBinariesByBits[cols] = generateAllBinaryStrings(cols);
+      return;
+    }
+    const present = new Set();
+    customPool.forEach((grp) => {
+      splitCodeIntoRows(grp, cols).forEach((chunk) => present.add(chunk));
+    });
+    const allChains = generateAllBinaryStrings(cols);
+    config.allowedBinariesByBits[cols] = allChains.filter((c) => present.has(c));
+  }
+
+  function renderBinGroupsPopover() {
+    if (!els.binGroupsGrid || !els.binGroupsPopover) return;
+    const cols = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    const allGroups = generateAllBinaryStrings(cols * rows);
+    const customPool = getCustomBinaryGroupPool(cols, rows);
+    const baseSet = new Set(config.allowedBinariesByBits?.[cols] || []);
+    const activeSet =
+      customPool === null
+        ? baseSet.size === 1 << cols
+          ? null
+          : new Set(allGroups.filter((g) => splitCodeIntoRows(g, cols).every((c) => baseSet.has(c))))
+        : new Set(customPool);
+    const activeCount = activeSet === null ? allGroups.length : activeSet.size;
+    const query = (els.inputBinGroupsSearch?.value || '').trim().toLowerCase();
+
+    if (els.binGroupsTitle) {
+      els.binGroupsTitle.textContent =
+        rows === 1 ? `Cadenas de ${cols} bits` : `Agrupaciones (${rows}×${cols} bits)`;
+    }
+    if (els.binGroupsCount) els.binGroupsCount.textContent = `(${activeCount}/${allGroups.length})`;
+
+    const filtered = query
+      ? allGroups.filter((grp) => {
+          if (grp.includes(query)) return true;
+          const nums = splitCodeIntoRows(grp, cols)
+            .map((c) => window.CasilleroManager?.getBinaryPrimaryNumber?.(c, cols) || '')
+            .join(' ');
+          return nums.toLowerCase().includes(query);
+        })
+      : allGroups;
+    const visible = filtered.slice(0, runtime.binGroupsRenderLimit);
+
+    els.binGroupsGrid.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    visible.forEach((grp) => {
+      const isActive = activeSet === null || activeSet.has(grp);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `dec-group-chip ${isActive ? 'active' : ''}`;
+      btn.dataset.group = grp;
+      if (rows > 1) {
+        splitCodeIntoRows(grp, cols).forEach((line) => {
+          const lineEl = document.createElement('span');
+          lineEl.className = 'bin-chip-line';
+          lineEl.textContent = line;
+          btn.appendChild(lineEl);
+        });
+      } else {
+        btn.textContent = grp;
+      }
+      btn.addEventListener('click', (e) => {
+        abortTrainingToIdle();
+        toggleBinaryGroupItem(grp, cols, rows, allGroups, e.shiftKey);
+      });
+      frag.appendChild(btn);
+    });
+
+    els.binGroupsGrid.appendChild(frag);
+    if (els.btnBinGroupsMore) {
+      els.btnBinGroupsMore.classList.toggle('hidden', filtered.length <= visible.length);
+    }
+    updateBinaryGroupsButtonState();
+  }
+
+  function toggleBinaryGroupItem(grp, cols, rows, allGroups, useShift = false) {
+    const key = getBinaryGroupPoolKey(cols, rows);
+    const current = getCustomBinaryGroupPool(cols, rows);
+    const baseSet = new Set(config.allowedBinariesByBits?.[cols] || []);
+    const initialList =
+      current === null
+        ? allGroups.filter((g) => splitCodeIntoRows(g, cols).every((c) => baseSet.has(c)))
+        : current;
+    const nextSet = new Set(initialList);
+
+    if (useShift && runtime.lastBinGroupAnchor && runtime.lastBinGroupAnchor.key === key) {
+      const anchor = runtime.lastBinGroupAnchor;
+      const idxA = allGroups.indexOf(anchor.code);
+      const idxB = allGroups.indexOf(grp);
+      if (idxA !== -1 && idxB !== -1) {
+        const start = Math.min(idxA, idxB);
+        const end = Math.max(idxA, idxB);
+        for (let i = start; i <= end; i++) {
+          if (anchor.active) nextSet.add(allGroups[i]);
+          else nextSet.delete(allGroups[i]);
+        }
+        runtime.lastBinGroupAnchor = { key, code: grp, active: anchor.active };
+      } else {
+        const willAdd = !nextSet.has(grp);
+        if (willAdd) nextSet.add(grp);
+        else nextSet.delete(grp);
+        runtime.lastBinGroupAnchor = { key, code: grp, active: willAdd };
+      }
+    } else {
+      const willAdd = !nextSet.has(grp);
+      if (willAdd) nextSet.add(grp);
+      else nextSet.delete(grp);
+      runtime.lastBinGroupAnchor = { key, code: grp, active: willAdd };
+    }
+
+    if (!config.allowedBinaryGroupsByBits) config.allowedBinaryGroupsByBits = {};
+    if (nextSet.size === allGroups.length) {
+      config.allowedBinaryGroupsByBits[key] = null;
+    } else {
+      config.allowedBinaryGroupsByBits[key] = allGroups.filter((g) => nextSet.has(g));
+    }
+
+    syncAllowedBinaryChainsFromGroups(cols, rows);
+    showWarning('');
+    persistConfig();
+    renderBinaryPool();
+    renderBinGroupsPopover();
+    renderIdlePreview();
+  }
+
   // --- GESTIÓN DE ATAJOS PERSONALIZABLES ---
   function renderHotkeySettings() {
     const counts = new Map();
@@ -2349,7 +2694,28 @@
   function isFreeModeActive() {
     return config.discipline === 'decimals'
       ? config.decimalGrouping === 'free'
-      : config.binaryLayout === 'free';
+      : config.binaryGrouping === 'free';
+  }
+
+  function getCurrentBinaryGroupSize() {
+    if (config.binaryGrouping === 'free') {
+      return config.binaryFreeBlockSize || 3;
+    }
+    return config.binaryCols || 3;
+  }
+
+  function getCurrentBinaryRows() {
+    return [1, 2, 3].includes(Number(config.binaryRows)) ? Number(config.binaryRows) : 1;
+  }
+
+  function getBinaryStandardLayout() {
+    const r = getCurrentBinaryRows();
+    return r === 2 ? 'stack2' : r === 3 ? 'stack3' : 'inline';
+  }
+
+  function getCurrentBinaryLayout() {
+    if (config.binaryGrouping === 'free') return 'free';
+    return getBinaryStandardLayout();
   }
 
   function getActivePanelIdKey() {
@@ -2488,6 +2854,48 @@
     return sizes;
   }
 
+  function getBinaryFreeSlotSizes(
+    slots = null,
+    totalDigits = config.binaryLength,
+    defaultSize = config.binaryFreeBlockSize
+  ) {
+    const safeTotal = Math.max(1, Number(totalDigits) || 1);
+    const safeDef = [1, 2, 3, 4].includes(Number(defaultSize)) ? Number(defaultSize) : 3;
+    const sizes = [];
+    let used = 0;
+    let idx = 0;
+    while (used < safeTotal) {
+      const rawSize = slots && slots[idx] ? Number(slots[idx].size) : NaN;
+      const cap = Number.isInteger(rawSize) && rawSize >= 1 ? rawSize : safeDef;
+      const take = Math.min(cap, safeTotal - used);
+      sizes.push(take);
+      used += take;
+      idx++;
+    }
+    return sizes;
+  }
+
+  function getActiveFreeDefaultSize() {
+    return config.discipline === 'decimals'
+      ? config.decimalFreeBlockSize
+      : config.binaryFreeBlockSize;
+  }
+
+  function getActiveFreeSlotSizes(slots = null, totalDigits = null, defaultSize = null) {
+    if (config.discipline === 'decimals') {
+      return getDecimalFreeSlotSizes(
+        slots,
+        totalDigits ?? config.decimalLength,
+        defaultSize ?? config.decimalFreeBlockSize
+      );
+    }
+    return getBinaryFreeSlotSizes(
+      slots,
+      totalDigits ?? config.binaryLength,
+      defaultSize ?? config.binaryFreeBlockSize
+    );
+  }
+
   function getSlotCountForCurrentConfig() {
     if (config.discipline === 'decimals') {
       if (isFreeModeActive()) {
@@ -2498,14 +2906,20 @@
       }
       return Math.ceil(config.decimalLength / config.decimalFreeBlockSize);
     }
-    return config.binaryChainCount;
+    if (isFreeModeActive()) {
+      const rawSlots = getRawFreeSlots('binaries');
+      if (rawSlots && rawSlots.some((s) => Number.isInteger(s?.size))) {
+        return getBinaryFreeSlotSizes(rawSlots).length;
+      }
+    }
+    return Math.ceil(config.binaryLength / config.binaryFreeBlockSize);
   }
 
   function getCurrentCharsPerItem() {
     if (config.discipline === 'decimals') {
       return getCurrentDecimalGroupSize();
     }
-    return config.binaryBitLength;
+    return getCurrentBinaryGroupSize();
   }
 
   function getStageReferenceDimensions() {
@@ -2570,13 +2984,98 @@
     return slots;
   }
 
+  function buildStackedGridSlots(count, charsPerSlot, rowsPerStack = 2, refDims = null) {
+    if (count <= 0) return [];
+    const baseDims = getStageReferenceDimensions();
+    const refH = refDims?.refH || baseDims.refH;
+    const fontSize = refDims?.fontSize || getEffectiveFontSize(config.fontSize, false);
+    const { maxCols, stepXPct, stepYPct } = getUniformGridMetrics(charsPerSlot, refDims);
+
+    const stackCount = Math.ceil(count / rowsPerStack);
+    const stackRows = Math.ceil(stackCount / maxCols);
+    const minItemPx = refDims?.minVerticalRoom ? 1.24 * fontSize + 4 : 0.92 * fontSize;
+    const innerStepYPct = Math.max(3, (minItemPx / refH) * 100);
+    const groupGapYPct = Math.max(5.5, ((0.8 * fontSize) / refH) * 100);
+    const groupStepYPct = rowsPerStack * innerStepYPct + groupGapYPct;
+
+    const totalHeightPct =
+      (stackRows - 1) * groupStepYPct + (Math.min(count, rowsPerStack) - 1) * innerStepYPct;
+    const startY = Math.max(8, 50 - totalHeightPct / 2);
+
+    const matrixCols = Math.min(stackCount, maxCols);
+    const matrixSpanPct = (matrixCols - 1) * stepXPct;
+    const startX = 50 - matrixSpanPct / 2;
+
+    const slots = [];
+    for (let i = 0; i < count; i++) {
+      const s = Math.floor(i / rowsPerStack);
+      const rInStack = i % rowsPerStack;
+      const sr = Math.floor(s / maxCols);
+      const sc = s % maxCols;
+
+      const x = roundCoord(Math.max(4, Math.min(96, startX + sc * stepXPct)));
+      const y = roundCoord(
+        Math.max(6, Math.min(94, startY + sr * groupStepYPct + rInStack * innerStepYPct))
+      );
+      slots.push({ x, y });
+    }
+    return slots;
+  }
+
+  function buildStandardSlots(
+    disc,
+    count,
+    charsPerSlot = disc === 'decimals' ? getCurrentDecimalGroupSize() : getCurrentBinaryGroupSize(),
+    layoutOrGroup = disc === 'decimals' ? config.decimalGrouping : getBinaryStandardLayout(),
+    refDims = null
+  ) {
+    if (disc === 'binaries' && (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3')) {
+      return buildStackedGridSlots(count, charsPerSlot, layoutOrGroup === 'stack2' ? 2 : 3, refDims);
+    }
+    return buildCompactRowSlots(count, charsPerSlot, refDims);
+  }
+
+  function computeStandardMobileFontSize(
+    disc,
+    count,
+    charsPerSlot,
+    layoutOrGroup,
+    boardW,
+    boardH,
+    baseFs
+  ) {
+    let effectiveFs = Math.max(14, Math.min(baseFs, 28));
+    const isStacked =
+      disc === 'binaries' && (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3');
+    const rowsPerStack = layoutOrGroup === 'stack2' ? 2 : 3;
+
+    while (effectiveFs > 13) {
+      const { maxCols } = getUniformGridMetrics(charsPerSlot, {
+        refW: boardW,
+        refH: boardH,
+        fontSize: effectiveFs
+      });
+      let neededH;
+      if (isStacked) {
+        const stackCount = Math.ceil(count / rowsPerStack);
+        const stackRows = Math.ceil(stackCount / maxCols);
+        neededH = stackRows * (rowsPerStack * (1.38 * effectiveFs + 6) + 12);
+      } else {
+        const rows = Math.ceil(count / maxCols);
+        neededH = rows * (1.36 * effectiveFs + 10);
+      }
+      if (neededH <= boardH * 0.88) break;
+      effectiveFs = Math.max(13, effectiveFs - 2);
+    }
+    return effectiveFs;
+  }
+
   function getDecimalSlotAlignMissingChars(
     itemLen,
     slotObj,
-    baseSize = getCurrentDecimalGroupSize(),
-    disc = config.discipline
+    baseSize = getCurrentCharsPerItem()
   ) {
-    if (disc !== 'decimals' || baseSize <= 1) return 0;
+    if (baseSize <= 1) return 0;
     if (itemLen <= 0 || itemLen >= baseSize) return 0;
     if (slotObj && Number.isInteger(slotObj.size) && slotObj.size < baseSize) return 0;
     return baseSize - itemLen;
@@ -2584,7 +3083,7 @@
 
   function buildPositionedItemsHTML(items, slots) {
     const safeCoords = [];
-    const baseSize = getCurrentDecimalGroupSize();
+    const baseSize = getCurrentCharsPerItem();
     const html = items
       .map((text, idx) => {
         const pos = slots[idx];
@@ -2612,7 +3111,7 @@
   }
 
   function ensureSlotsLength(slots, neededCount) {
-    const freshLayout = buildCompactRowSlots(neededCount);
+    const freshLayout = buildStandardSlots(config.discipline, neededCount);
     if (!Array.isArray(slots) || slots.length === 0) {
       return freshLayout;
     }
@@ -2641,7 +3140,7 @@
       if (activePanel && Array.isArray(activePanel.slots) && activePanel.slots.length > 0) {
         working = cloneSlots(activePanel.slots);
       } else {
-        working = buildCompactRowSlots(count);
+        working = buildStandardSlots(disc, count);
       }
       config.freeDraftSlotsByDiscipline[disc] = working;
     }
@@ -2649,10 +3148,13 @@
     return config.freeDraftSlotsByDiscipline[disc];
   }
 
-  function setEditorTargetSlots(newSlots) {
+  function setEditorTargetSlots(newSlots, { markDirty = true } = {}) {
     const disc = config.discipline;
     if (!config.freeDraftSlotsByDiscipline) {
       config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+    }
+    if (markDirty && runtime.phase === 'EDITOR') {
+      runtime.editorDirty = true;
     }
     config.freeDraftSlotsByDiscipline[disc] = cloneSlots(newSlots);
     syncActivePanelMatch(disc);
@@ -2665,13 +3167,34 @@
 
   // --- GENERADORES ALEATORIOS Y VISTA PREVIA ---
   function getActiveBinaryPool() {
-    return config.allowedBinariesByBits[config.binaryBitLength] || [];
+    return config.allowedBinariesByBits[getCurrentBinaryGroupSize()] || [];
   }
 
   function cryptoRandomInt(max) {
     const arr = new Uint32Array(1);
     crypto.getRandomValues(arr);
     return arr[0] % max;
+  }
+
+  function chunkBinarySequence(seq) {
+    if (isFreeModeActive()) {
+      const slotSizes = getBinaryFreeSlotSizes(getRawFreeSlots('binaries'), seq.length);
+      const items = [];
+      let pos = 0;
+      slotSizes.forEach((len) => {
+        if (pos < seq.length) {
+          items.push(seq.slice(pos, pos + len));
+          pos += len;
+        }
+      });
+      return items;
+    }
+    const chunkSize = getCurrentBinaryGroupSize();
+    const items = [];
+    for (let i = 0; i < seq.length; i += chunkSize) {
+      items.push(seq.slice(i, i + chunkSize));
+    }
+    return items;
   }
 
   function chunkDecimalSequence(seq) {
@@ -2717,12 +3240,26 @@
       return { items: chunkDecimalSequence(seq), fullSequence: seq };
     }
 
-    const pool = getActiveBinaryPool();
-    const items = [];
-    for (let i = 0; i < config.binaryChainCount; i++) {
-      items.push(pool[cryptoRandomInt(pool.length)]);
+    const chunkSize = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    const customGroups = getCustomBinaryGroupPool(chunkSize, rows);
+    if (customGroups !== null) {
+      const neededGroups = Math.ceil(config.binaryLength / (chunkSize * rows));
+      let seq = '';
+      for (let i = 0; i < neededGroups; i++) {
+        seq += customGroups[cryptoRandomInt(customGroups.length)];
+      }
+      seq = seq.slice(0, config.binaryLength);
+      return { items: chunkBinarySequence(seq), fullSequence: seq };
     }
-    return { items, fullSequence: items.join('') };
+    const pool = getActiveBinaryPool();
+    const neededGroups = Math.ceil(config.binaryLength / chunkSize);
+    let seq = '';
+    for (let i = 0; i < neededGroups; i++) {
+      seq += pool[cryptoRandomInt(pool.length)];
+    }
+    seq = seq.slice(0, config.binaryLength);
+    return { items: chunkBinarySequence(seq), fullSequence: seq };
   }
 
   function generatePreviewItems() {
@@ -2749,14 +3286,28 @@
       return chunkDecimalSequence(seq);
     }
 
+    const chunkSize = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    const customGroups = getCustomBinaryGroupPool(chunkSize, rows);
+    if (customGroups !== null) {
+      if (customGroups.length === 0) return [];
+      const neededGroups = Math.ceil(config.binaryLength / (chunkSize * rows));
+      let seq = '';
+      for (let i = 0; i < neededGroups; i++) {
+        seq += customGroups[i % customGroups.length];
+      }
+      seq = seq.slice(0, config.binaryLength);
+      return chunkBinarySequence(seq);
+    }
     const pool = getActiveBinaryPool();
     if (pool.length === 0) return [];
-
-    const items = [];
-    for (let i = 0; i < config.binaryChainCount; i++) {
-      items.push(pool[i % pool.length]);
+    const neededGroups = Math.ceil(config.binaryLength / chunkSize);
+    let seq = '';
+    for (let i = 0; i < neededGroups; i++) {
+      seq += pool[i % pool.length];
     }
-    return items;
+    seq = seq.slice(0, config.binaryLength);
+    return chunkBinarySequence(seq);
   }
 
   const EYE_OPEN_SVG =
@@ -2816,42 +3367,24 @@
     }
 
     const boxWidth = box.clientWidth || 440;
-    const { refW } = getStageReferenceDimensions();
-    const scaledSize = Math.max(7, Math.round(config.fontSize * (boxWidth / refW) * 10) / 10);
+    const boxHeight = box.clientHeight || Math.round(boxWidth / CANVAS_ASPECT_RATIO);
+    const { refW, refH } = getStageReferenceDimensions();
+    const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
+    const scaledSize = Math.max(7, Math.round(config.fontSize * previewScale * 10) / 10);
 
-    if (isFreeModeActive() || config.discipline === 'decimals') {
-      const slots = isFreeModeActive()
-        ? getWorkingFreeSlots(config.discipline, items.length)
-        : buildCompactRowSlots(items.length, getCurrentDecimalGroupSize());
-      if (!slots) return;
-      const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(items, slots);
-      setPreviewHtml(
-        `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`,
-        { type: 'free', scaledSize, items, slots: safeCoords }
-      );
-      return;
-    }
-
-    let innerHTML = '';
-    let extraClass = '';
-    let snapshot;
-    if (config.binaryLayout === 'stack2') {
-      innerHTML = renderStackedHTML(items, 2);
-      extraClass = ' bin-stacked-mode';
-      snapshot = { type: 'stacked', scaledSize, rowsPerWord: 2, items };
-    } else if (config.binaryLayout === 'stack3') {
-      innerHTML = renderStackedHTML(items, 3);
-      extraClass = ' bin-stacked-mode';
-      snapshot = { type: 'stacked', scaledSize, rowsPerWord: 3, items };
-    } else {
-      const { maxCols } = getUniformGridMetrics(getCurrentCharsPerItem());
-      innerHTML = renderLinearRowChunksHTML(items);
-      snapshot = { type: 'linear', scaledSize, maxCols, items };
-    }
-
+    const slots = isFreeModeActive()
+      ? getWorkingFreeSlots(config.discipline, items.length)
+      : buildStandardSlots(
+          config.discipline,
+          items.length,
+          getCurrentCharsPerItem(),
+          config.discipline === 'decimals' ? config.decimalGrouping : getBinaryStandardLayout()
+        );
+    if (!slots) return;
+    const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(items, slots);
     setPreviewHtml(
-      `<div class="idle-preview-content${extraClass}" style="font-size:${scaledSize}px;">${innerHTML}</div>`,
-      snapshot
+      `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`,
+      { type: 'free', scaledSize, items, slots: safeCoords }
     );
   }
 
@@ -2960,15 +3493,17 @@
     const decOpen = runtime.phase === 'EDITOR' && config.discipline === 'decimals';
     const binOpen = runtime.phase === 'EDITOR' && config.discipline === 'binaries';
 
-    els.btnOpenDecEditor.textContent = decOpen
-      ? 'Cerrar editor de panel libre'
-      : 'Abrir editor de panel libre';
-    els.btnOpenDecEditor.classList.toggle('active', decOpen);
+    if (els.btnOpenDecEditor) {
+      els.btnOpenDecEditor.textContent = decOpen ? 'Cerrar panel' : 'Panel';
+      els.btnOpenDecEditor.classList.toggle('active', decOpen);
+      els.btnOpenDecEditor.classList.toggle('has-custom-filter', config.decimalGrouping === 'free');
+    }
 
-    els.btnOpenBinEditor.textContent = binOpen
-      ? 'Cerrar editor de panel binario'
-      : 'Abrir editor de panel binario';
-    els.btnOpenBinEditor.classList.toggle('active', binOpen);
+    if (els.btnOpenBinEditor) {
+      els.btnOpenBinEditor.textContent = binOpen ? 'Cerrar panel' : 'Panel';
+      els.btnOpenBinEditor.classList.toggle('active', binOpen);
+      els.btnOpenBinEditor.classList.toggle('has-custom-filter', config.binaryGrouping === 'free');
+    }
   }
 
   function updateZenState() {
@@ -3120,19 +3655,20 @@
     els.sectionDecimals.classList.toggle('hidden', !isDec);
     els.sectionBinaries.classList.toggle('hidden', isDec);
 
+    if (isDec && els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
+      closeBinGroupsPopover();
+    }
     if (!isDec && !els.decGroupsPopover.classList.contains('hidden')) {
       closeDecGroupsPopover();
     }
 
     // Decimales
     els.inputDecLength.value = config.decimalLength;
+    const isDecFree = config.decimalGrouping === 'free';
+    const activeDecGroup = isDecFree ? String(config.decimalFreeBlockSize) : config.decimalGrouping;
     els.decGroupBtns.forEach((btn) =>
-      btn.classList.toggle('active', btn.dataset.group === config.decimalGrouping)
+      btn.classList.toggle('active', btn.dataset.group === activeDecGroup)
     );
-    els.decBlockBtns.forEach((btn) =>
-      btn.classList.toggle('active', Number(btn.dataset.block) === config.decimalFreeBlockSize)
-    );
-    els.decFreeOptions.classList.toggle('hidden', config.decimalGrouping !== 'free');
     renderDecimalPool();
     updateDecimalGroupsButtonState();
     if (!els.decGroupsPopover.classList.contains('hidden')) {
@@ -3146,28 +3682,29 @@
     }
 
     // Binarios
-    els.binBitsBtns.forEach((btn) =>
-      btn.classList.toggle('active', Number(btn.dataset.bits) === config.binaryBitLength)
-    );
-    els.inputBinChains.value = config.binaryChainCount;
-    els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+    if (els.inputBinLength) {
+      els.inputBinLength.value = config.binaryLength;
+    }
     if (els.mobileCountRailWrap) {
       els.mobileCountRailWrap.hidden = !isMobileViewport();
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = isDec ? '200' : '80';
-      els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryChainCount;
-      els.inputMobileEditorCount.setAttribute(
-        'aria-label',
-        isDec ? 'Cantidad de dígitos' : 'Cantidad de cadenas'
-      );
+      els.inputMobileEditorCount.max = '200';
+      els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryLength;
+      els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
     }
-    els.binLayoutBtns.forEach((btn) =>
-      btn.classList.toggle('active', btn.dataset.layout === config.binaryLayout)
+    els.binColsBtns.forEach((btn) =>
+      btn.classList.toggle('active', Number(btn.dataset.cols) === config.binaryCols)
     );
-    els.binFreeOptions.classList.toggle('hidden', config.binaryLayout !== 'free');
+    els.binRowsBtns.forEach((btn) =>
+      btn.classList.toggle('active', Number(btn.dataset.rows) === config.binaryRows)
+    );
     renderBinaryPool();
+    updateBinaryGroupsButtonState();
+    if (els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
+      renderBinGroupsPopover();
+    }
 
     const isFastMode = config.mode === 'fast';
     const hasHistory = isFastMode && runtime.lastAttempt !== null;
@@ -3300,24 +3837,76 @@
   }
 
   function renderBinaryPool() {
-    const bits = config.binaryBitLength;
+    const bits = getCurrentBinaryGroupSize();
     const allChains = generateAllBinaryStrings(bits);
     const activeSet = new Set(getActiveBinaryPool());
 
-    els.binPoolCount.textContent = `(${activeSet.size}/${allChains.length})`;
     els.binPoolContainer.innerHTML = '';
 
-    allChains.forEach((chain, decValue) => {
+    allChains.forEach((chain) => {
+      const isActive = activeSet.has(chain);
+      const isPartial = isActive && isBinaryChainPartialInCustomMode(chain, bits);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `binary-chip ${activeSet.has(chain) ? 'active' : ''}`;
-      btn.innerHTML = `<span class="bin-str">${chain}</span><span class="bin-dec">${decValue}</span>`;
-      btn.addEventListener('click', () => {
+      btn.className = `binary-chip${isActive ? ' active' : ''}${isPartial ? ' partial' : ''}`;
+      btn.innerHTML = `<span class="bin-str">${chain}</span>`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
         abortTrainingToIdle();
-        const set = new Set(getActiveBinaryPool());
-        if (set.has(chain)) set.delete(chain);
-        else set.add(chain);
-        config.allowedBinariesByBits[bits] = allChains.filter((c) => set.has(c));
+        const rows = getCurrentBinaryRows();
+        const customPool = getCustomBinaryGroupPool(bits, rows);
+        if (customPool !== null) {
+          const key = getBinaryGroupPoolKey(bits, rows);
+          const allGroups = generateAllBinaryStrings(bits * rows);
+          const nextSet = new Set(customPool);
+          const totalWith = allGroups.filter((g) => splitCodeIntoRows(g, bits).includes(chain)).length;
+          const presentNow = customPool.filter((g) => splitCodeIntoRows(g, bits).includes(chain));
+          let action;
+          if (presentNow.length === 0) {
+            action = 'custom';
+          } else if (presentNow.length < totalWith) {
+            runtime.savedCustomBinaryGroupsByChain[`${key}:${chain}`] = [...presentNow];
+            action = 'full';
+          } else {
+            action = 'off';
+          }
+
+          if (action === 'off') {
+            allGroups.forEach((g) => {
+              if (splitCodeIntoRows(g, bits).includes(chain)) nextSet.delete(g);
+            });
+          } else if (action === 'custom') {
+            const savedSubset = runtime.savedCustomBinaryGroupsByChain?.[`${key}:${chain}`];
+            const activeSetWithNew = new Set([...activeSet, chain]);
+            if (Array.isArray(savedSubset) && savedSubset.length > 0) {
+              savedSubset.forEach((g) => {
+                if (splitCodeIntoRows(g, bits).every((c) => activeSetWithNew.has(c))) nextSet.add(g);
+              });
+            } else {
+              allGroups.forEach((g) => {
+                if (
+                  splitCodeIntoRows(g, bits).includes(chain) &&
+                  splitCodeIntoRows(g, bits).every((c) => activeSetWithNew.has(c))
+                ) {
+                  nextSet.add(g);
+                }
+              });
+            }
+          } else {
+            allGroups.forEach((g) => {
+              if (splitCodeIntoRows(g, bits).includes(chain)) nextSet.add(g);
+            });
+          }
+
+          config.allowedBinaryGroupsByBits[key] =
+            nextSet.size === allGroups.length ? null : allGroups.filter((g) => nextSet.has(g));
+          syncAllowedBinaryChainsFromGroups(bits, rows);
+        } else {
+          const set = new Set(getActiveBinaryPool());
+          if (set.has(chain)) set.delete(chain);
+          else set.add(chain);
+          config.allowedBinariesByBits[bits] = allChains.filter((c) => set.has(c));
+        }
         showWarning('');
         persistConfig();
         syncUI();
@@ -3344,25 +3933,17 @@
     el.style.fontSize = `${getEffectiveFontSize(config.fontSize, isFreeModeActive())}px`;
     el.classList.remove('free-mode', 'bin-stacked-mode');
 
-    if (isFreeModeActive() || config.discipline === 'decimals') {
-      const slots = isFreeModeActive()
-        ? getWorkingFreeSlots(config.discipline, items.length)
-        : buildCompactRowSlots(items.length, getCurrentDecimalGroupSize());
-      if (!slots) return;
-      el.classList.add('free-mode');
-      el.innerHTML = buildPositionedItemsHTML(items, slots).html;
-      return;
-    }
-
-    if (config.binaryLayout === 'stack2') {
-      el.classList.add('bin-stacked-mode');
-      el.innerHTML = renderStackedHTML(items, 2);
-    } else if (config.binaryLayout === 'stack3') {
-      el.classList.add('bin-stacked-mode');
-      el.innerHTML = renderStackedHTML(items, 3);
-    } else {
-      el.innerHTML = renderLinearRowChunksHTML(items);
-    }
+    const slots = isFreeModeActive()
+      ? getWorkingFreeSlots(config.discipline, items.length)
+      : buildStandardSlots(
+          config.discipline,
+          items.length,
+          getCurrentCharsPerItem(),
+          config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout()
+        );
+    if (!slots) return;
+    el.classList.add('free-mode');
+    el.innerHTML = buildPositionedItemsHTML(items, slots).html;
   }
 
   // --- MOTOR DE ENTRENAMIENTO ---
@@ -3384,9 +3965,16 @@
         return false;
       }
     }
-    if (config.discipline === 'binaries' && getActiveBinaryPool().length === 0) {
-      showWarning('Selecciona al menos una cadena binaria permitida antes de empezar.');
-      return false;
+    if (config.discipline === 'binaries') {
+      const customPairs = getCustomBinaryGroupPool();
+      if (customPairs !== null && customPairs.length === 0) {
+        showWarning('Selecciona al menos una agrupación binaria permitida antes de empezar.');
+        return false;
+      }
+      if (customPairs === null && getActiveBinaryPool().length === 0) {
+        showWarning('Selecciona al menos una cadena binaria permitida antes de empezar.');
+        return false;
+      }
     }
     showWarning('');
     return true;
@@ -3459,9 +4047,13 @@
     if (freeActive) {
       const workingSlots = getWorkingFreeSlots(config.discipline, runtime.currentItems.length);
       slotsSnapshot = workingSlots ? workingSlots.map((s) => ({ ...s })) : null;
-    } else if (config.discipline === 'decimals') {
-      const groupSize = Number(config.decimalGrouping) || 2;
-      slotsSnapshot = buildCompactRowSlots(runtime.currentItems.length, groupSize);
+    } else {
+      slotsSnapshot = buildStandardSlots(
+        config.discipline,
+        runtime.currentItems.length,
+        getCurrentCharsPerItem(),
+        config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout()
+      );
     }
 
     runtime.lastAttempt = {
@@ -3473,8 +4065,10 @@
       fullSequence: runtime.fullSequence,
       decimalGrouping: config.decimalGrouping,
       decimalFreeBlockSize: config.decimalFreeBlockSize,
-      binaryLayout: config.binaryLayout,
-      binaryBitLength: config.binaryBitLength,
+      binaryGrouping: config.binaryGrouping,
+      binaryLayout: getCurrentBinaryLayout(),
+      binaryFreeBlockSize: config.binaryFreeBlockSize,
+      binaryBitLength: getCurrentBinaryGroupSize(),
       isFree: freeActive,
       panelName: panel ? panel.name : null,
       slots: slotsSnapshot
@@ -3503,6 +4097,17 @@
       Boolean(armReplaceIfFull) && Boolean(activeInp) && activeInp.value.length >= expLen;
   }
 
+  function hasBinaryCasilleroMap() {
+    return (
+      config.discipline === 'binaries' &&
+      Boolean(window.CasilleroManager?.hasBinaryNumberMap?.(getCurrentBinaryGroupSize()))
+    );
+  }
+
+  function isBinaryCasilleroInputActive() {
+    return hasBinaryCasilleroMap() && runtime.binaryRecallInputMode === 'casillero';
+  }
+
   function applyMobileRecallInputMode({ focusSystemKeyboard = false } = {}) {
     const input = els.answerInput;
     if (!input) return;
@@ -3510,6 +4115,16 @@
     const mobile = isMobileViewport();
     const useNumpad = mobile && !runtime.mobileUseSystemKeyboard;
     const slotInputs = runtime.recallUsingSlotMode ? runtime.recallSlotInputs : [];
+    const showBinModeBar = hasBinaryCasilleroMap();
+    const binCasActive = isBinaryCasilleroInputActive();
+
+    if (els.binRecallModeBar) {
+      els.binRecallModeBar.classList.toggle('hidden', !showBinModeBar);
+      els.binInputModeBtns.forEach((btn) => {
+        const mode = btn.dataset.binInputMode;
+        btn.classList.toggle('active', mode === (binCasActive ? 'casillero' : 'bits'));
+      });
+    }
 
     if (useNumpad) {
       input.readOnly = true;
@@ -3530,10 +4145,10 @@
       if (els.mobileNumpad) els.mobileNumpad.classList.remove('hidden');
       if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
 
-      const isBin = config.discipline === 'binaries';
+      const isBinDirectOnly = config.discipline === 'binaries' && !binCasActive;
       els.mobileNumpadDigitBtns.forEach((btn) => {
         const d = btn.dataset.digit;
-        btn.disabled = isBin && d !== '0' && d !== '1';
+        btn.disabled = isBinDirectOnly && d !== '0' && d !== '1';
       });
     } else if (mobile) {
       input.readOnly = false;
@@ -3569,7 +4184,7 @@
       });
       els.hotkeyHintBar.textContent = window.CasilleroManager.getHotkeySummaryText(
         config.discipline,
-        config.binaryBitLength
+        getCurrentBinaryGroupSize()
       );
       if (els.mobileNumpad) els.mobileNumpad.classList.add('hidden');
       if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
@@ -3578,6 +4193,114 @@
 
   function appendRecallDigit(digit) {
     if (runtime.phase !== 'RECALL') return;
+
+    if (config.discipline === 'binaries' && isBinaryCasilleroInputActive()) {
+      if (!/^[0-9]$/.test(digit)) return;
+      if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
+        const inputs = runtime.recallSlotInputs;
+        let idx = Math.max(0, Math.min(inputs.length - 1, runtime.mobileActiveSlotIdx));
+        const lookup = window.CasilleroManager.getHotkeyLookup('binaries', getCurrentBinaryGroupSize());
+        const lookupKeys = Object.keys(lookup);
+        const isPrefixOfLonger = (seq) => lookupKeys.some((k) => k.length > seq.length && k.startsWith(seq));
+        const now = performance.now();
+
+        // 1) Intentar completar número de varias cifras en la casilla actual (ej: 1 -> 12)
+        if (runtime.recallPending && runtime.recallPending.slotIndex === idx) {
+          const pend = runtime.recallPending;
+          const keyIsIndependent = Boolean(lookup[digit]);
+          const windowMs = keyIsIndependent ? 400 : 650;
+          if (now - pend.time <= windowMs) {
+            const combined = pend.seq + digit;
+            const combinedMapped = lookup[combined];
+            const combinedCanExtend = isPrefixOfLonger(combined);
+            if (combinedMapped || combinedCanExtend) {
+              const inp = inputs[idx];
+              if (combinedMapped && inp) {
+                runtime.recallSparseSnapshot = null;
+                inp.value = combinedMapped.slice(0, Number(inp.dataset.expectedLen) || combinedMapped.length);
+                updateRecallSlotVisualState(inp);
+                updateAnswerCounter();
+                if (combinedCanExtend) {
+                  runtime.recallPending = { slotIndex: idx, seq: combined, start: 0, end: inp.value.length, time: now };
+                  setMobileActiveRecallSlot(idx, { armReplaceIfFull: false });
+                } else {
+                  runtime.recallPending = null;
+                  if (idx + 1 < inputs.length) {
+                    setMobileActiveRecallSlot(idx + 1, { armReplaceIfFull: true });
+                  } else {
+                    setMobileActiveRecallSlot(idx, { armReplaceIfFull: false });
+                  }
+                }
+              } else {
+                runtime.recallPending = { ...pend, seq: combined, time: now };
+              }
+              return;
+            }
+          }
+          runtime.recallPending = null;
+        }
+
+        // 2) Nuevo dígito: si la casilla actual está llena (y no armada para reemplazar), saltar a la siguiente con espacio
+        let inp = inputs[idx];
+        let expLen = Number(inp?.dataset?.expectedLen) || 1;
+        if (!inp) return;
+        if (runtime.mobileSlotReplaceOnNextDigit) {
+          inp.value = '';
+          runtime.mobileSlotReplaceOnNextDigit = false;
+        }
+        if (inp.value.length >= expLen) {
+          if (idx + 1 < inputs.length) {
+            idx++;
+            inp = inputs[idx];
+            expLen = Number(inp.dataset.expectedLen) || 1;
+          } else {
+            return;
+          }
+        }
+
+        const mapped = lookup[digit];
+        const canExtend = isPrefixOfLonger(digit);
+        if (!mapped && !canExtend) return;
+
+        runtime.recallSparseSnapshot = null;
+        if (mapped) {
+          const room = expLen - inp.value.length;
+          const prevVal = inp.value;
+          inp.value = (prevVal + mapped.slice(0, room)).slice(0, expLen);
+          updateRecallSlotVisualState(inp);
+          updateAnswerCounter();
+          if (canExtend) {
+            runtime.recallPending = {
+              slotIndex: idx,
+              seq: digit,
+              start: prevVal.length,
+              end: inp.value.length,
+              time: now
+            };
+            setMobileActiveRecallSlot(idx, { armReplaceIfFull: false });
+          } else {
+            runtime.recallPending = null;
+            if (inp.value.length >= expLen && idx + 1 < inputs.length) {
+              setMobileActiveRecallSlot(idx + 1, { armReplaceIfFull: true });
+            } else {
+              setMobileActiveRecallSlot(idx, { armReplaceIfFull: false });
+            }
+          }
+        } else {
+          // Prefijo sin mapeo propio (ej: "1" cuando solo existe "12")
+          runtime.recallPending = {
+            slotIndex: idx,
+            seq: digit,
+            start: inp.value.length,
+            end: inp.value.length,
+            time: now
+          };
+          setMobileActiveRecallSlot(idx, { armReplaceIfFull: false });
+        }
+        return;
+      }
+    }
+
     if (config.discipline === 'binaries' && digit !== '0' && digit !== '1') return;
 
     if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
@@ -3986,7 +4709,7 @@
       if (e.key.length !== 1) return;
 
       const keyLower = e.key.toLowerCase();
-      const lookup = window.CasilleroManager.getHotkeyLookup(config.discipline, config.binaryBitLength);
+      const lookup = window.CasilleroManager.getHotkeyLookup(config.discipline, getCurrentBinaryGroupSize());
       const lookupKeys = Object.keys(lookup);
       const isPrefixOfLonger = (seq) => lookupKeys.some((k) => k.length > seq.length && k.startsWith(seq));
       const now = performance.now();
@@ -4021,13 +4744,30 @@
 
       // 2) Procesar tecla actual
       const mapped = lookup[keyLower];
+      const binCasilleroActive = isBinaryCasilleroInputActive();
       const isDirectDigit =
-        config.discipline === 'binaries' ? /^[01]$/.test(e.key) : /^[0-9]$/.test(e.key);
+        config.discipline === 'binaries'
+          ? !binCasilleroActive && /^[01]$/.test(e.key)
+          : /^[0-9]$/.test(e.key);
       const toInsert = mapped ?? (isDirectDigit ? e.key : null);
       const canExtend = isPrefixOfLonger(keyLower);
 
       if (!toInsert && !canExtend) {
         e.preventDefault();
+        return;
+      }
+
+      // En Casillero binario, si pulsa un número mapeado sobre una casilla ya llena (tras completar un prefijo o al editar),
+      // permitir reemplazarla limpiamente si la selección o el cursor está en ella.
+      if (binCasilleroActive && mapped) {
+        e.preventDefault();
+        const replaceWhole = start === 0 && end === input.value.length;
+        const useStart = replaceWhole ? 0 : start;
+        const useEnd = replaceWhole ? input.value.length : end;
+        insertRecallTextIntoSlot(slotIdx, mapped, useStart, useEnd, {
+          pendingSeq: canExtend ? keyLower : null,
+          time: now
+        });
         return;
       }
 
@@ -4097,110 +4837,66 @@
     board.style.fontSize = `${baseFs}px`;
     runtime.recallSlotInputs = new Array(items.length);
 
-    if (isFreeModeActive() || config.discipline === 'decimals') {
-      const stageW = els.stage.clientWidth || getStageReferenceDimensions().refW;
-      const stageH = els.stage.clientHeight || getStageReferenceDimensions().refH;
-      const boardW = board.clientWidth || stageW;
-      const boardH = board.clientHeight || stageH;
-      let effectiveFs = baseFs;
-      let slots = null;
+    const stageW = els.stage.clientWidth || getStageReferenceDimensions().refW;
+    const stageH = els.stage.clientHeight || getStageReferenceDimensions().refH;
+    const boardW = board.clientWidth || stageW;
+    const boardH = board.clientHeight || stageH;
+    let effectiveFs = baseFs;
+    let slots = null;
 
-      if (isFreeModeActive()) {
-        if (mobile) {
-          const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
-          effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
-        } else {
-          const editorCanvasH = stageW / CANVAS_ASPECT_RATIO;
-          const recallScale = Math.min(1, boardW / stageW, boardH / editorCanvasH);
-          effectiveFs = Math.max(12, Math.round(baseFs * recallScale * 10) / 10);
-        }
-        board.style.fontSize = `${effectiveFs}px`;
-        slots = getWorkingFreeSlots(config.discipline, items.length);
+    if (isFreeModeActive()) {
+      if (mobile) {
+        const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
+        effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
       } else {
-        const groupSize = getCurrentDecimalGroupSize();
-        if (mobile) {
-          effectiveFs = Math.max(14, Math.min(baseFs, 28));
-          while (effectiveFs > 13) {
-            const { maxCols } = getUniformGridMetrics(groupSize, {
-              refW: boardW,
-              refH: boardH,
-              fontSize: effectiveFs
-            });
-            const rows = Math.ceil(items.length / maxCols);
-            const neededH = rows * (1.36 * effectiveFs + 10);
-            if (neededH <= boardH * 0.88) break;
-            effectiveFs = Math.max(13, effectiveFs - 2);
-          }
-          board.style.fontSize = `${effectiveFs}px`;
-        }
-        slots = buildCompactRowSlots(items.length, groupSize, {
-          refW: mobile ? boardW : stageW,
-          refH: boardH,
-          minVerticalRoom: true,
-          fontSize: mobile ? effectiveFs : undefined
-        });
+        const editorCanvasH = stageW / CANVAS_ASPECT_RATIO;
+        const recallScale = Math.min(1, boardW / stageW, boardH / editorCanvasH);
+        effectiveFs = Math.max(12, Math.round(baseFs * recallScale * 10) / 10);
       }
-
-      if (slots) {
-        board.classList.add('free-mode');
-        const baseGroupSize = getCurrentDecimalGroupSize();
-        const frag = document.createDocumentFragment();
-        items.forEach((itemStr, idx) => {
-          const pos = slots[idx] || { x: 50, y: 50 };
-          const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos.x) || 0)));
-          const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos.y) || 0)));
-          const alignMissing = getDecimalSlotAlignMissingChars(itemStr.length, pos, baseGroupSize);
-          const inp = createRecallSlotInput(idx, itemStr, { x: safeX, y: safeY, alignMissing });
-          if (preservedValues && typeof preservedValues[idx] === 'string') {
-            inp.value = preservedValues[idx].slice(0, itemStr.length);
-            updateRecallSlotVisualState(inp);
-          }
-          frag.appendChild(inp);
-        });
-        board.appendChild(frag);
-        return;
+      board.style.fontSize = `${effectiveFs}px`;
+      slots = getWorkingFreeSlots(config.discipline, items.length);
+    } else {
+      const charsPerItem = getCurrentCharsPerItem();
+      const layoutOrGroup =
+        config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+      if (mobile) {
+        effectiveFs = computeStandardMobileFontSize(
+          config.discipline,
+          items.length,
+          charsPerItem,
+          layoutOrGroup,
+          boardW,
+          boardH,
+          baseFs
+        );
+        board.style.fontSize = `${effectiveFs}px`;
       }
+      slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
+        refW: mobile ? boardW : stageW,
+        refH: boardH,
+        minVerticalRoom: true,
+        fontSize: mobile ? effectiveFs : undefined
+      });
     }
 
-    if (config.binaryLayout === 'stack2' || config.binaryLayout === 'stack3') {
-      board.classList.add('bin-stacked-mode');
-      const rowsPerWord = config.binaryLayout === 'stack2' ? 2 : 3;
+    if (slots) {
+      board.classList.add('free-mode');
+      const baseGroupSize = getCurrentCharsPerItem();
       const frag = document.createDocumentFragment();
-      for (let i = 0; i < items.length; i += rowsPerWord) {
-        const stack = document.createElement('div');
-        stack.className = 'bin-word-stack';
-        for (let r = 0; r < rowsPerWord && i + r < items.length; r++) {
-          const idx = i + r;
-          const inp = createRecallSlotInput(idx, items[idx]);
-          if (preservedValues && typeof preservedValues[idx] === 'string') {
-            inp.value = preservedValues[idx].slice(0, items[idx].length);
-            updateRecallSlotVisualState(inp);
-          }
-          stack.appendChild(inp);
-        }
-        frag.appendChild(stack);
-      }
-      board.appendChild(frag);
-      return;
-    }
-
-    const { maxCols } = getUniformGridMetrics(getCurrentCharsPerItem());
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < items.length; i += maxCols) {
-      const row = document.createElement('div');
-      row.className = 'seq-row';
-      for (let c = 0; c < maxCols && i + c < items.length; c++) {
-        const idx = i + c;
-        const inp = createRecallSlotInput(idx, items[idx]);
+      items.forEach((itemStr, idx) => {
+        const pos = slots[idx] || { x: 50, y: 50 };
+        const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos.x) || 0)));
+        const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos.y) || 0)));
+        const alignMissing = getDecimalSlotAlignMissingChars(itemStr.length, pos, baseGroupSize);
+        const inp = createRecallSlotInput(idx, itemStr, { x: safeX, y: safeY, alignMissing });
         if (preservedValues && typeof preservedValues[idx] === 'string') {
-          inp.value = preservedValues[idx].slice(0, items[idx].length);
+          inp.value = preservedValues[idx].slice(0, itemStr.length);
           updateRecallSlotVisualState(inp);
         }
-        row.appendChild(inp);
-      }
-      frag.appendChild(row);
+        frag.appendChild(inp);
+      });
+      board.appendChild(frag);
     }
-    board.appendChild(frag);
   }
 
   function finishMemorizePhase() {
@@ -4215,6 +4911,7 @@
     runtime.recallPending = null;
     runtime.recallSparseSnapshot = null;
     runtime.mobileUseSystemKeyboard = false;
+    runtime.binaryRecallInputMode = hasBinaryCasilleroMap() ? 'casillero' : 'bits';
     setView('RECALL');
     updateZenState();
 
@@ -4286,7 +4983,7 @@
         mode: config.mode,
         length: expected.length,
         duration: config.duration,
-        grouping: config.discipline === 'decimals' ? config.decimalGrouping : config.binaryLayout,
+        grouping: config.discipline === 'decimals' ? config.decimalGrouping : config.binaryGrouping,
         chunkSize: getCurrentCharsPerItem(),
         items: [...runtime.currentItems],
         expected,
@@ -4313,7 +5010,7 @@
       els.btnReviewResult.classList.remove('active');
       els.btnReviewResult.setAttribute('aria-pressed', 'false');
       els.btnReviewResult.disabled = isPerfect;
-      els.btnReviewResult.classList.toggle('hidden', !(isFreeModeActive() || config.discipline === 'decimals'));
+      els.btnReviewResult.classList.remove('hidden');
     }
     renderSlowDiffResult(expected, typed);
     if (statsLimitReached) {
@@ -4347,7 +5044,7 @@
     const container = els.resultDiff;
     if (!container) return;
 
-    if (isFreeModeActive() || config.discipline === 'decimals') {
+    if (true) {
       if (els.views.RESULT) els.views.RESULT.classList.add('spatial-result-mode');
       container.classList.add('is-spatial');
       const stageW = els.stage.clientWidth || getStageReferenceDimensions().refW;
@@ -4370,22 +5067,21 @@
         }
         slots = getWorkingFreeSlots(config.discipline, items.length);
       } else {
-        const groupSize = getCurrentDecimalGroupSize();
+        const charsPerItem = getCurrentCharsPerItem();
+        const layoutOrGroup =
+          config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
         if (mobile) {
-          effectiveFs = Math.max(14, Math.min(baseFs, 28));
-          while (effectiveFs > 13) {
-            const { maxCols } = getUniformGridMetrics(groupSize, {
-              refW: boardW,
-              refH: boardH,
-              fontSize: effectiveFs
-            });
-            const rows = Math.ceil(items.length / maxCols);
-            const neededH = rows * (1.36 * effectiveFs + 10);
-            if (neededH <= boardH * 0.88) break;
-            effectiveFs = Math.max(13, effectiveFs - 2);
-          }
+          effectiveFs = computeStandardMobileFontSize(
+            config.discipline,
+            items.length,
+            charsPerItem,
+            layoutOrGroup,
+            boardW,
+            boardH,
+            baseFs
+          );
         }
-        slots = buildCompactRowSlots(items.length, groupSize, {
+        slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
           refW: mobile ? boardW : stageW,
           refH: boardH,
           minVerticalRoom: true,
@@ -4395,7 +5091,7 @@
 
       if (slots) {
         container.style.fontSize = `${effectiveFs}px`;
-        const baseGroupSize = getCurrentDecimalGroupSize();
+        const baseGroupSize = getCurrentCharsPerItem();
         let cursor = 0;
         let html = '';
         items.forEach((itemStr, idx) => {
@@ -4506,7 +5202,7 @@
 
     let html = '';
 
-    if ((att.isFree || att.discipline === 'decimals') && (att.slots || att.discipline === 'decimals')) {
+    if (att.slots || att.discipline === 'decimals' || att.discipline === 'binaries') {
       if (els.views.HISTORY) els.views.HISTORY.classList.add('spatial-history-mode');
       els.historyDisplay.classList.add('is-spatial');
 
@@ -4516,9 +5212,14 @@
       const boardH = els.historyDisplay.clientHeight || stageH;
       const mobile = isMobileViewport();
       const baseFs = getEffectiveFontSize(att.fontSize, Boolean(att.isFree));
-      const baseGroupSize = att.isFree
-        ? att.decimalFreeBlockSize || 2
-        : Number(att.decimalGrouping) || 2;
+      const baseGroupSize =
+        att.discipline === 'decimals'
+          ? att.isFree
+            ? att.decimalFreeBlockSize || 2
+            : Number(att.decimalGrouping) || 2
+          : att.binaryBitLength || 3;
+      const layoutOrGroup =
+        att.discipline === 'decimals' ? att.decimalGrouping : att.binaryLayout;
       let effectiveFs = baseFs;
       let slots = null;
 
@@ -4534,20 +5235,17 @@
         slots = att.slots;
       } else {
         if (mobile) {
-          effectiveFs = Math.max(14, Math.min(baseFs, 28));
-          while (effectiveFs > 13) {
-            const { maxCols } = getUniformGridMetrics(baseGroupSize, {
-              refW: boardW,
-              refH: boardH,
-              fontSize: effectiveFs
-            });
-            const rows = Math.ceil(att.items.length / maxCols);
-            const neededH = rows * (1.36 * effectiveFs + 10);
-            if (neededH <= boardH * 0.88) break;
-            effectiveFs = Math.max(13, effectiveFs - 2);
-          }
+          effectiveFs = computeStandardMobileFontSize(
+            att.discipline,
+            att.items.length,
+            baseGroupSize,
+            layoutOrGroup,
+            boardW,
+            boardH,
+            baseFs
+          );
         }
-        slots = buildCompactRowSlots(att.items.length, baseGroupSize, {
+        slots = buildStandardSlots(att.discipline, att.items.length, baseGroupSize, layoutOrGroup, {
           refW: mobile ? boardW : stageW,
           refH: boardH,
           minVerticalRoom: true,
@@ -4602,7 +5300,8 @@
       slots: cloneSlots(getEditorTargetSlots()),
       decimalLength: config.decimalLength,
       decimalFreeBlockSize: config.decimalFreeBlockSize,
-      binaryChainCount: config.binaryChainCount
+      binaryLength: config.binaryLength,
+      binaryFreeBlockSize: config.binaryFreeBlockSize
     };
   }
 
@@ -4612,22 +5311,23 @@
     if ([1, 2, 3].includes(Number(snap.decimalFreeBlockSize))) {
       config.decimalFreeBlockSize = Number(snap.decimalFreeBlockSize);
     }
-    config.binaryChainCount = snap.binaryChainCount;
+    if (Number.isFinite(Number(snap.binaryLength))) {
+      config.binaryLength = Number(snap.binaryLength);
+    }
+    if ([1, 2, 3, 4].includes(Number(snap.binaryFreeBlockSize))) {
+      config.binaryFreeBlockSize = Number(snap.binaryFreeBlockSize);
+    }
     const isDec = config.discipline === 'decimals';
     els.inputDecLength.value = config.decimalLength;
-    els.inputBinChains.value = config.binaryChainCount;
-    els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+    if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
     if (els.mobileCountRailWrap) {
       els.mobileCountRailWrap.hidden = !isMobileViewport();
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = isDec ? '200' : '80';
-      els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryChainCount;
-      els.inputMobileEditorCount.setAttribute(
-        'aria-label',
-        isDec ? 'Cantidad de dígitos' : 'Cantidad de cadenas'
-      );
+      els.inputMobileEditorCount.max = '200';
+      els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryLength;
+      els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
     }
     els.decBlockBtns.forEach((btn) =>
       btn.classList.toggle('active', Number(btn.dataset.block) === config.decimalFreeBlockSize)
@@ -4688,8 +5388,7 @@
   function copySlotsFromIndices(indices) {
     if (!indices || indices.length === 0) return;
     const targetSlots = getEditorTargetSlots();
-    const slotSizes =
-      config.discipline === 'decimals' ? getDecimalFreeSlotSizes(targetSlots) : null;
+    const slotSizes = getActiveFreeSlotSizes(targetSlots);
     const sorted = [...indices].sort((a, b) => a - b);
     const copied = sorted
       .map((idx) => {
@@ -4724,29 +5423,25 @@
     exitEditorReorderMode();
 
     const count = getSlotCountForCurrentConfig();
+    const defSize = getActiveFreeDefaultSize();
+    const curTotalLen = config.discipline === 'decimals' ? config.decimalLength : config.binaryLength;
     let toPaste = [];
-    let addedDecimalDigits = 0;
+    let addedDigits = 0;
 
-    if (config.discipline === 'decimals') {
-      let remainingDigits = 200 - config.decimalLength;
-      if (remainingDigits <= 0) return;
-      for (let i = 0; i < runtime.editorClipboard.length; i++) {
-        const orig = runtime.editorClipboard[i];
-        const sz = Number.isInteger(orig.size) ? orig.size : config.decimalFreeBlockSize;
-        if (sz <= remainingDigits) {
-          toPaste.push({ ...orig, size: sz });
-          remainingDigits -= sz;
-          addedDecimalDigits += sz;
-        } else {
-          break;
-        }
+    let remainingDigits = 200 - curTotalLen;
+    if (remainingDigits <= 0) return;
+    for (let i = 0; i < runtime.editorClipboard.length; i++) {
+      const orig = runtime.editorClipboard[i];
+      const sz = Number.isInteger(orig.size) ? orig.size : defSize;
+      if (sz <= remainingDigits) {
+        toPaste.push({ ...orig, size: sz });
+        remainingDigits -= sz;
+        addedDigits += sz;
+      } else {
+        break;
       }
-      if (toPaste.length === 0) return;
-    } else {
-      const room = 80 - count;
-      if (room <= 0) return;
-      toPaste = runtime.editorClipboard.slice(0, room);
     }
+    if (toPaste.length === 0) return;
 
     const snapBefore = captureEditorSnapshot();
     const targetSlots = getEditorTargetSlots().slice(0, count);
@@ -4800,21 +5495,19 @@
 
       const newIdx = targetSlots.length;
       const nextSlot = { x: nx, y: ny };
-      if (config.discipline === 'decimals' && Number.isInteger(orig.size) && orig.size !== config.decimalFreeBlockSize) {
+      if (Number.isInteger(orig.size) && orig.size !== defSize) {
         nextSlot.size = orig.size;
       }
       targetSlots.push(nextSlot);
       newIndices.add(newIdx);
     });
 
-    const newCount = targetSlots.length;
     if (config.discipline === 'decimals') {
-      config.decimalLength = Math.min(200, config.decimalLength + addedDecimalDigits);
+      config.decimalLength = Math.min(200, config.decimalLength + addedDigits);
       els.inputDecLength.value = config.decimalLength;
     } else {
-      config.binaryChainCount = Math.min(80, newCount);
-      els.inputBinChains.value = config.binaryChainCount;
-      els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+      config.binaryLength = Math.min(200, config.binaryLength + addedDigits);
+      if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
     }
 
     pushEditorUndoSnapshot(snapBefore);
@@ -4844,22 +5537,19 @@
 
     const snapBefore = captureEditorSnapshot();
     const targetSlots = getEditorTargetSlots().slice(0, count);
-    const slotSizes =
-      config.discipline === 'decimals' ? getDecimalFreeSlotSizes(targetSlots) : null;
+    const slotSizes = getActiveFreeSlotSizes(targetSlots);
     const remainingSlots = targetSlots.filter((_, idx) => !toDelete.has(idx));
-    const newCount = remainingSlots.length;
+    const remainingDigits = slotSizes.reduce(
+      (sum, sz, idx) => (toDelete.has(idx) ? sum : sum + sz),
+      0
+    );
 
     if (config.discipline === 'decimals') {
-      const remainingDigits = slotSizes.reduce(
-        (sum, sz, idx) => (toDelete.has(idx) ? sum : sum + sz),
-        0
-      );
       config.decimalLength = Math.max(1, remainingDigits);
       els.inputDecLength.value = config.decimalLength;
     } else {
-      config.binaryChainCount = Math.max(1, newCount);
-      els.inputBinChains.value = config.binaryChainCount;
-      els.binTotalBitsLabel.textContent = `${config.binaryChainCount * config.binaryBitLength} bits`;
+      config.binaryLength = Math.max(1, remainingDigits);
+      if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
     }
 
     pushEditorUndoSnapshot(snapBefore);
@@ -4949,7 +5639,6 @@
   }
 
   function mergeSelectedDecimalSlots() {
-    if (config.discipline !== 'decimals') return;
     exitEditorReorderMode();
     const count = getSlotCountForCurrentConfig();
     const selected = Array.from(runtime.selectedSlots)
@@ -4960,9 +5649,10 @@
     const allSlots = getEditorTargetSlots();
     const visible = allSlots.slice(0, count);
     const trailing = allSlots.slice(count);
-    const slotSizes = getDecimalFreeSlotSizes(visible);
+    const defSize = getActiveFreeDefaultSize();
+    const slotSizes = getActiveFreeSlotSizes(visible);
 
-    const mergedSize = selected.reduce((sum, idx) => sum + (slotSizes[idx] || config.decimalFreeBlockSize), 0);
+    const mergedSize = selected.reduce((sum, idx) => sum + (slotSizes[idx] || defSize), 0);
     const isContiguous = selected.every((val, i) => i === 0 || val === selected[i - 1] + 1);
 
     let mx = visible[selected[0]].x;
@@ -4984,7 +5674,7 @@
           x: roundCoord(Math.max(3, Math.min(97, mx))),
           y: roundCoord(Math.max(5, Math.min(95, my)))
         };
-        if (mergedSize !== config.decimalFreeBlockSize) {
+        if (mergedSize !== defSize) {
           mergedSlot.size = mergedSize;
         }
         nextVisible.push(mergedSlot);
@@ -5000,10 +5690,10 @@
   }
 
   function canSplitDecimalSlots(indices) {
-    if (config.discipline !== 'decimals' || !indices || indices.length === 0) return false;
+    if (!indices || indices.length === 0) return false;
     const count = getSlotCountForCurrentConfig();
     const allSlots = getEditorTargetSlots();
-    const slotSizes = getDecimalFreeSlotSizes(allSlots.slice(0, count));
+    const slotSizes = getActiveFreeSlotSizes(allSlots.slice(0, count));
     return indices.some((idx) => idx >= 0 && idx < count && (slotSizes[idx] || 1) > 1);
   }
 
@@ -5015,8 +5705,8 @@
     const allSlots = getEditorTargetSlots();
     const visible = allSlots.slice(0, count);
     const trailing = allSlots.slice(count);
-    const slotSizes = getDecimalFreeSlotSizes(visible);
-    const defSize = config.decimalFreeBlockSize;
+    const slotSizes = getActiveFreeSlotSizes(visible);
+    const defSize = getActiveFreeDefaultSize();
 
     const targetSet = new Set(indices.filter((idx) => idx >= 0 && idx < count));
     const hasAboveDefault = Array.from(targetSet).some((idx) => (slotSizes[idx] || 1) > defSize);
@@ -5301,7 +5991,7 @@
       }
     ];
 
-    if (config.discipline === 'decimals') {
+    {
       const canMerge = isSelected && runtime.selectedSlots.size >= 2;
       const splitTargets = isSelected ? reorderTargets : [slotIdx];
       const canSplit = canSplitDecimalSlots(splitTargets);
@@ -5506,13 +6196,25 @@
       config.decimalLength = getPanelTargetCount(panel, 'decimals');
       syncAllowedDigitsFromCurrentGroups();
     } else if (disc === 'binaries') {
-      config.binaryChainCount = getPanelTargetCount(panel, 'binaries');
+      if ([1, 2, 3, 4].includes(Number(panel.binaryFreeBlockSize))) {
+        config.binaryFreeBlockSize = Number(panel.binaryFreeBlockSize);
+        if ([2, 3, 4].includes(config.binaryFreeBlockSize)) {
+          config.binaryCols = config.binaryFreeBlockSize;
+        }
+      }
+      if ([1, 2, 3].includes(Number(panel.binaryFreeRows))) {
+        config.binaryFreeRows = Number(panel.binaryFreeRows);
+        config.binaryRows = config.binaryFreeRows;
+      }
+      config.binaryLength = getPanelTargetCount(panel, 'binaries');
     }
     if (!config.freeDraftSlotsByDiscipline) {
       config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
     }
     config.freeDraftSlotsByDiscipline[disc] = cloneSlots(panel.slots);
     config[getActivePanelIdKey()] = panel.id;
+    runtime.editorDirty = true;
+    runtime.editorEnteredFromStandard = false;
     runtime.selectedSlots.clear();
     clearEditorHistory();
     showWarning('');
@@ -5835,7 +6537,9 @@
         newPanel.decimalLength = config.decimalLength;
         newPanel.decimalFreeBlockSize = config.decimalFreeBlockSize;
       } else if (disc === 'binaries') {
-        newPanel.binaryChainCount = config.binaryChainCount;
+        newPanel.binaryLength = config.binaryLength;
+        newPanel.binaryFreeBlockSize = config.binaryFreeBlockSize;
+        newPanel.binaryFreeRows = config.binaryFreeRows;
       }
       panels.push(newPanel);
     }
@@ -5845,6 +6549,8 @@
       config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
     }
     config.freeDraftSlotsByDiscipline[disc] = cloneSlots(currentSlots);
+    runtime.editorDirty = true;
+    runtime.editorEnteredFromStandard = false;
     runtime.panelOverwriteMode = false;
     els.inputNewPanelName.value = '';
     showWarning('');
@@ -6029,14 +6735,17 @@
       return slot;
     };
 
+    const isBinStacked = config.discipline === 'binaries' && getCurrentBinaryRows() > 1;
+    const binRowsPerStack = isBinStacked ? getCurrentBinaryRows() : 1;
+
     if (!config.snapToGrid || !els.layoutCanvas) {
-      return buildCompactRowSlots(count).map(preserveSize);
+      return buildStandardSlots(config.discipline, count).map(preserveSize);
     }
 
     const { stepX, stepY } = getEditorGridSteps();
     const nodes = els.layoutCanvas.querySelectorAll('.draggable-slot');
     if (nodes.length < count) {
-      return buildCompactRowSlots(count).map(preserveSize);
+      return buildStandardSlots(config.discipline, count).map(preserveSize);
     }
 
     const colsArr = [];
@@ -6053,6 +6762,15 @@
     const maxCanvasRows = Math.max(6, Math.floor(86 / stepY));
 
     const hasMixedWidths = colsArr.slice(0, -1).some((c) => c !== colsArr[0]);
+    if (isBinStacked && !hasMixedWidths) {
+      return buildStandardSlots(
+        'binaries',
+        count,
+        getCurrentBinaryGroupSize(),
+        getBinaryStandardLayout()
+      ).map(preserveSize);
+    }
+
     if (!hasMixedWidths) {
       const boxCols = colsArr[0];
       const boxRows = Math.max(...rowsArr);
@@ -6168,12 +6886,21 @@
     btnResetRow.title = 'Coloca todos los bloques en matriz ordenada';
     btnResetRow.addEventListener('click', () => {
       exitEditorReorderMode();
-      const count = getSlotCountForCurrentConfig();
-      const currentSlots = getEditorTargetSlots();
       const snapBefore = captureEditorSnapshot();
       pushEditorUndoSnapshot(snapBefore);
-      const resetSlots = buildGridAlignedMatrixSlots(count, currentSlots);
-      setEditorTargetSlots(resetSlots);
+      const disc = config.discipline;
+      const defBlock = disc === 'decimals' ? config.decimalFreeBlockSize : config.binaryFreeBlockSize;
+      const totalLen = disc === 'decimals' ? config.decimalLength : config.binaryLength;
+      const stdCount = Math.ceil(totalLen / defBlock);
+      const resetSlots = buildStandardSlots(
+        disc,
+        stdCount,
+        defBlock,
+        disc === 'decimals' ? String(defBlock) : getBinaryStandardLayout()
+      );
+      runtime.editorEnteredFromStandard = true;
+      runtime.editorDirty = false;
+      setEditorTargetSlots(resetSlots, { markDirty: false });
       runtime.selectedSlots.clear();
       renderEditorCanvas();
     });
@@ -6204,14 +6931,23 @@
       }
       return sample;
     }
-    const bits = config.binaryBitLength;
-    return (idx % (1 << bits)).toString(2).padStart(bits, '0');
+    const bits = getCurrentBinaryGroupSize();
+    const full = (idx % (1 << bits)).toString(2).padStart(bits, '0');
+    if (Array.isArray(slotSizes)) {
+      const len = slotSizes[idx] || bits;
+      if (len <= bits) return full.slice(0, len);
+      let out = '';
+      while (out.length < len) out += full;
+      return out.slice(0, len);
+    }
+    return full;
   }
 
   function getCanvasFontScale() {
     const canvasWidth = els.layoutCanvas.clientWidth || 720;
-    const { refW } = getStageReferenceDimensions();
-    return canvasWidth / refW;
+    const canvasHeight = els.layoutCanvas.clientHeight || Math.round(canvasWidth / CANVAS_ASPECT_RATIO);
+    const { refW, refH } = getStageReferenceDimensions();
+    return Math.min(canvasWidth / refW, canvasHeight / refH);
   }
 
   function updateEditorSlotFontSizes() {
@@ -6388,9 +7124,8 @@
       els.layoutCanvas.appendChild(els.editorGridSvg);
     }
 
-    const slotSizes =
-      config.discipline === 'decimals' ? getDecimalFreeSlotSizes(visibleSlots) : null;
-    const baseGroupSize = getCurrentDecimalGroupSize();
+    const slotSizes = getActiveFreeSlotSizes(visibleSlots);
+    const baseGroupSize = getCurrentCharsPerItem();
 
     visibleSlots.forEach((slot, idx) => {
       const sampleText = getSampleTextForSlot(idx, slotSizes);
@@ -6647,6 +7382,7 @@
       }
 
       if (moved) {
+        runtime.editorDirty = true;
         pushEditorUndoSnapshot(snapBeforeDrag);
         syncActivePanelMatch(config.discipline);
         persistConfig();
@@ -6818,6 +7554,7 @@
 
     if (Math.abs(clampedDx) < 0.001 && Math.abs(clampedDy) < 0.001) return;
 
+    runtime.editorDirty = true;
     pushEditorUndoSnapshot(captureEditorSnapshot());
 
     indices.forEach((idx) => {
@@ -6902,6 +7639,30 @@
   });
 
   function goToIdle() {
+    if (runtime.phase === 'EDITOR') {
+      const disc = config.discipline;
+      if (runtime.editorEnteredFromStandard && !runtime.editorDirty) {
+        // Entró desde modo estándar y no editó nada (o pulsó Restablecer): volver al modo predeterminado
+        if (disc === 'decimals') {
+          config.decimalGrouping =
+            runtime.editorStandardBaseline ||
+            (config.decimalFreeBlockSize === 3 ? '3' : '2');
+        } else {
+          config.binaryGrouping = 'grid';
+        }
+        if (config.freeDraftSlotsByDiscipline) {
+          config.freeDraftSlotsByDiscipline[disc] = null;
+        }
+        persistConfig();
+      } else {
+        // Mantiene vigente la configuración de panel libre actual
+        persistConfig();
+      }
+    }
+    runtime.editorEnteredFromStandard = false;
+    runtime.editorDirty = false;
+    runtime.editorStandardBaseline = null;
+
     clearTimers();
     exitEditorReorderMode();
     hideEditorContextMenu();
@@ -7009,6 +7770,12 @@
     });
   }
 
+  if (els.binGroupsPopover) {
+    els.binGroupsPopover.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+  }
+
   document.addEventListener('click', () => {
     if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) {
       closeDesktopMenu();
@@ -7018,6 +7785,9 @@
     }
     if (!els.decGroupsPopover.classList.contains('hidden')) {
       closeDecGroupsPopover();
+    }
+    if (els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
+      closeBinGroupsPopover();
     }
     if (!els.presetsPopover.classList.contains('hidden')) {
       closePresetsPopover();
@@ -7491,7 +8261,7 @@
     if (isTrainingPhase()) {
       abortTrainingToIdle();
     }
-    window.CasilleroManager.open(config.discipline, config.binaryBitLength);
+    window.CasilleroManager.open(config.discipline, getCurrentBinaryGroupSize());
   }
 
   els.btnOpenCasillero.addEventListener('click', openCasilleroFromAnyPhase);
@@ -8051,14 +8821,27 @@
   els.decGroupBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       abortTrainingToIdle();
-      config.decimalGrouping = btn.dataset.group;
+      const nextSize = Number(btn.dataset.group);
+      if (runtime.phase === 'EDITOR') {
+        if (config.decimalFreeBlockSize !== nextSize) {
+          pushEditorUndoSnapshot(captureEditorSnapshot());
+          config.decimalFreeBlockSize = nextSize;
+          if (runtime.editorEnteredFromStandard && !runtime.editorDirty) {
+            runtime.editorStandardBaseline = btn.dataset.group;
+          }
+          const newCount = getSlotCountForCurrentConfig();
+          setEditorTargetSlots(buildCompactRowSlots(newCount, nextSize), {
+            markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+          });
+          runtime.selectedSlots.clear();
+        }
+      } else {
+        config.decimalGrouping = btn.dataset.group;
+      }
       runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
       syncAllowedDigitsFromCurrentGroups();
       showWarning('');
       persistConfig();
-      if (runtime.phase === 'EDITOR' && config.decimalGrouping !== 'free') {
-        goToIdle();
-      }
       syncUI();
     });
   });
@@ -8114,51 +8897,32 @@
   });
 
   // Binarios
-  els.binBitsBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      abortTrainingToIdle();
-      config.binaryBitLength = Number(btn.dataset.bits);
-      if (!getActivePanel('binaries')) {
-        runtime.draftSlots = buildCompactRowSlots(config.binaryChainCount, config.binaryBitLength);
-      }
-      showWarning('');
-      persistConfig();
-      syncUI();
-    });
-  });
-
-  function changeBinaryChains(delta) {
+  function changeBinaryLength(delta) {
     abortTrainingToIdle();
-    const nextVal = Math.min(80, Math.max(1, config.binaryChainCount + delta));
-    if (nextVal === config.binaryChainCount) return;
+    const nextVal = Math.min(200, Math.max(1, config.binaryLength + delta));
+    if (nextVal === config.binaryLength) return;
     if (runtime.phase === 'EDITOR') {
       pushEditorUndoSnapshot(captureEditorSnapshot());
     }
-    config.binaryChainCount = nextVal;
+    config.binaryLength = nextVal;
     syncActivePanelMatch('binaries');
-    if (!getActivePanel('binaries')) {
-      runtime.draftSlots = buildCompactRowSlots(config.binaryChainCount, config.binaryBitLength);
-    }
     persistConfig();
     syncUI();
   }
 
-  bindHoldStepperButton(els.btnBinLenDec, () => changeBinaryChains(-1));
-  bindHoldStepperButton(els.btnBinLenInc, () => changeBinaryChains(1));
-  setupNumberInputControls(els.inputBinChains, (delta) => changeBinaryChains(delta));
+  bindHoldStepperButton(els.btnBinLenDec, () => changeBinaryLength(-1));
+  bindHoldStepperButton(els.btnBinLenInc, () => changeBinaryLength(1));
+  setupNumberInputControls(els.inputBinLength, (delta) => changeBinaryLength(delta));
 
-  els.inputBinChains.addEventListener('input', () => {
+  els.inputBinLength.addEventListener('input', () => {
     if (isTrainingPhase()) abortTrainingToIdle();
   });
 
-  els.inputBinChains.addEventListener('change', () => {
+  els.inputBinLength.addEventListener('change', () => {
     abortTrainingToIdle();
-    const val = parseInt(els.inputBinChains.value, 10);
-    config.binaryChainCount = Number.isFinite(val) ? Math.min(80, Math.max(1, val)) : 6;
+    const val = parseInt(els.inputBinLength.value, 10);
+    config.binaryLength = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 12;
     syncActivePanelMatch('binaries');
-    if (!getActivePanel('binaries')) {
-      runtime.draftSlots = buildCompactRowSlots(config.binaryChainCount, config.binaryBitLength);
-    }
     persistConfig();
     syncUI();
   });
@@ -8167,7 +8931,7 @@
     if (config.discipline === 'decimals') {
       changeDecimalLength(delta);
     } else {
-      changeBinaryChains(delta);
+      changeBinaryLength(delta);
     }
   }
 
@@ -8191,15 +8955,12 @@
         config.decimalLength = nextVal;
         syncActivePanelMatch('decimals');
       } else {
-        const nextVal = Number.isFinite(val) ? Math.min(80, Math.max(1, val)) : 6;
-        if (runtime.phase === 'EDITOR' && nextVal !== config.binaryChainCount) {
+        const nextVal = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 12;
+        if (runtime.phase === 'EDITOR' && nextVal !== config.binaryLength) {
           pushEditorUndoSnapshot(captureEditorSnapshot());
         }
-        config.binaryChainCount = nextVal;
+        config.binaryLength = nextVal;
         syncActivePanelMatch('binaries');
-        if (!getActivePanel('binaries')) {
-          runtime.draftSlots = buildCompactRowSlots(config.binaryChainCount, config.binaryBitLength);
-        }
       }
       persistConfig();
       syncUI();
@@ -8213,34 +8974,178 @@
     els.btnMobileEditorRedo.addEventListener('click', () => redoEditor());
   }
 
-  els.binLayoutBtns.forEach((btn) => {
+  els.binColsBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       abortTrainingToIdle();
-      config.binaryLayout = btn.dataset.layout;
+      const nextCols = Number(btn.dataset.cols);
+      config.binaryCols = nextCols;
+      if (runtime.phase === 'EDITOR') {
+        if (config.binaryFreeBlockSize !== nextCols) {
+          pushEditorUndoSnapshot(captureEditorSnapshot());
+          config.binaryFreeBlockSize = nextCols;
+          const newCount = getSlotCountForCurrentConfig();
+          const layout = config.binaryRows === 2 ? 'stack2' : config.binaryRows === 3 ? 'stack3' : 'inline';
+          setEditorTargetSlots(buildStandardSlots('binaries', newCount, nextCols, layout), {
+            markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+          });
+          runtime.selectedSlots.clear();
+        }
+      } else {
+        config.binaryGrouping = 'grid';
+      }
+      runtime.binGroupsRenderLimit = GROUPS_RENDER_BATCH;
+      syncAllowedBinaryChainsFromGroups();
       showWarning('');
       persistConfig();
-      if (runtime.phase === 'EDITOR' && config.binaryLayout !== 'free') {
-        goToIdle();
-      }
       syncUI();
     });
   });
 
-  els.btnBinPoolAll.addEventListener('click', () => {
+  els.binRowsBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      abortTrainingToIdle();
+      const nextRows = Number(btn.dataset.rows);
+      config.binaryRows = nextRows;
+      if (runtime.phase === 'EDITOR') {
+        pushEditorUndoSnapshot(captureEditorSnapshot());
+        config.binaryFreeRows = nextRows;
+        const newCount = getSlotCountForCurrentConfig();
+        const cols = getCurrentBinaryGroupSize();
+        const layout = nextRows === 2 ? 'stack2' : nextRows === 3 ? 'stack3' : 'inline';
+        setEditorTargetSlots(buildStandardSlots('binaries', newCount, cols, layout), {
+          markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+        });
+        runtime.selectedSlots.clear();
+      } else {
+        config.binaryGrouping = 'grid';
+      }
+      runtime.binGroupsRenderLimit = GROUPS_RENDER_BATCH;
+      syncAllowedBinaryChainsFromGroups();
+      showWarning('');
+      persistConfig();
+      syncUI();
+    });
+  });
+
+  els.binBlockBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      abortTrainingToIdle();
+      const newBlockSize = Number(btn.dataset.block);
+      if (config.binaryFreeBlockSize === newBlockSize) return;
+
+      if (runtime.phase === 'EDITOR') {
+        pushEditorUndoSnapshot(captureEditorSnapshot());
+      }
+
+      config.binaryFreeBlockSize = newBlockSize;
+
+      const newCount = getSlotCountForCurrentConfig();
+      const freshSlots = buildCompactRowSlots(newCount, newBlockSize);
+      setEditorTargetSlots(freshSlots);
+
+      runtime.selectedSlots.clear();
+      persistConfig();
+      syncUI();
+    });
+  });
+
+  els.btnBinPoolAll.addEventListener('click', (e) => {
+    e.stopPropagation();
     abortTrainingToIdle();
-    const bits = config.binaryBitLength;
+    const bits = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    const key = getBinaryGroupPoolKey(bits, rows);
+    runtime.lastBinGroupAnchor = null;
+    runtime.savedCustomBinaryGroupsByChain = {};
+    if (config.allowedBinaryGroupsByBits) config.allowedBinaryGroupsByBits[key] = null;
     config.allowedBinariesByBits[bits] = generateAllBinaryStrings(bits);
     showWarning('');
     persistConfig();
     syncUI();
   });
 
-  els.btnBinPoolNone.addEventListener('click', () => {
+  els.btnBinPoolNone.addEventListener('click', (e) => {
+    e.stopPropagation();
     abortTrainingToIdle();
-    config.allowedBinariesByBits[config.binaryBitLength] = [];
+    const bits = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    const key = getBinaryGroupPoolKey(bits, rows);
+    runtime.lastBinGroupAnchor = null;
+    runtime.savedCustomBinaryGroupsByChain = {};
+    if (config.allowedBinaryGroupsByBits) config.allowedBinaryGroupsByBits[key] = null;
+    config.allowedBinariesByBits[bits] = [];
     persistConfig();
     syncUI();
   });
+
+  if (els.btnBinGroupsSettings && els.binGroupsPopover) {
+    els.btnBinGroupsSettings.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeHotkeysPopover();
+      closePresetsPopover();
+      const willOpen = els.binGroupsPopover.classList.contains('hidden');
+      if (willOpen) {
+        runtime.binGroupsRenderLimit = GROUPS_RENDER_BATCH;
+        els.binGroupsPopover.classList.remove('hidden');
+        renderBinGroupsPopover();
+        if (els.inputBinGroupsSearch && !isMobileViewport()) {
+          els.inputBinGroupsSearch.focus();
+        }
+      } else {
+        closeBinGroupsPopover();
+      }
+    });
+  }
+
+  if (els.btnCloseBinGroups) {
+    els.btnCloseBinGroups.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeBinGroupsPopover();
+    });
+  }
+
+  if (els.inputBinGroupsSearch) {
+    els.inputBinGroupsSearch.addEventListener('input', () => {
+      runtime.binGroupsRenderLimit = GROUPS_RENDER_BATCH;
+      renderBinGroupsPopover();
+    });
+  }
+
+  if (els.btnBinGroupsMore) {
+    els.btnBinGroupsMore.addEventListener('click', () => {
+      runtime.binGroupsRenderLimit += GROUPS_RENDER_BATCH;
+      renderBinGroupsPopover();
+    });
+  }
+
+  if (els.btnBinGroupsAll) {
+    els.btnBinGroupsAll.addEventListener('click', () => {
+      abortTrainingToIdle();
+      runtime.lastBinGroupAnchor = null;
+      const bits = getCurrentBinaryGroupSize();
+      config.allowedBinaryGroupsByBits[bits] = null;
+      syncAllowedBinaryChainsFromGroups(bits);
+      showWarning('');
+      persistConfig();
+      renderBinaryPool();
+      renderBinGroupsPopover();
+      renderIdlePreview();
+    });
+  }
+
+  if (els.btnBinGroupsNone) {
+    els.btnBinGroupsNone.addEventListener('click', () => {
+      abortTrainingToIdle();
+      runtime.lastBinGroupAnchor = null;
+      const bits = getCurrentBinaryGroupSize();
+      config.allowedBinaryGroupsByBits[bits] = [];
+      syncAllowedBinaryChainsFromGroups(bits);
+      persistConfig();
+      renderBinaryPool();
+      renderBinGroupsPopover();
+      renderIdlePreview();
+    });
+  }
 
   // Tamaño de dígitos
   function applyFontSizeChange(nextSize) {
@@ -8409,8 +9314,74 @@
   });
 
   // Editor
-  els.btnOpenDecEditor.addEventListener('click', toggleEditor);
-  els.btnOpenBinEditor.addEventListener('click', toggleEditor);
+  if (els.btnOpenDecEditor) {
+    els.btnOpenDecEditor.addEventListener('click', () => {
+      if (runtime.phase === 'EDITOR') {
+        toggleEditor();
+        return;
+      }
+      if (config.decimalGrouping !== 'free') {
+        runtime.editorEnteredFromStandard = true;
+        runtime.editorDirty = false;
+        runtime.editorStandardBaseline = config.decimalGrouping;
+        config.decimalFreeBlockSize = Number(config.decimalGrouping) || 2;
+        config.decimalGrouping = 'free';
+        config.activeDecimalPanelId = null;
+        if (!config.freeDraftSlotsByDiscipline) {
+          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+        }
+        const count = getSlotCountForCurrentConfig();
+        config.freeDraftSlotsByDiscipline.decimals = cloneSlots(
+          buildCompactRowSlots(count, config.decimalFreeBlockSize)
+        );
+        persistConfig();
+      } else {
+        runtime.editorEnteredFromStandard = false;
+        runtime.editorDirty = true;
+        runtime.editorStandardBaseline = null;
+      }
+      openEditor();
+    });
+  }
+  if (els.btnOpenBinEditor) {
+    els.btnOpenBinEditor.addEventListener('click', () => {
+      if (runtime.phase === 'EDITOR') {
+        toggleEditor();
+        return;
+      }
+      if (config.binaryGrouping !== 'free') {
+        runtime.editorEnteredFromStandard = true;
+        runtime.editorDirty = false;
+        runtime.editorStandardBaseline = 'grid';
+        config.binaryFreeBlockSize = config.binaryCols || 3;
+        config.binaryFreeRows = config.binaryRows || 1;
+        config.binaryGrouping = 'free';
+        config.activeBinaryPanelId = null;
+        if (!config.freeDraftSlotsByDiscipline) {
+          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+        }
+        const count = getSlotCountForCurrentConfig();
+        const layout = config.binaryRows === 2 ? 'stack2' : config.binaryRows === 3 ? 'stack3' : 'inline';
+        config.freeDraftSlotsByDiscipline.binaries = cloneSlots(
+          buildStandardSlots('binaries', count, config.binaryFreeBlockSize, layout)
+        );
+        persistConfig();
+        syncUI();
+      } else {
+        runtime.editorEnteredFromStandard = false;
+        runtime.editorDirty = true;
+        runtime.editorStandardBaseline = null;
+        if ([2, 3, 4].includes(Number(config.binaryFreeBlockSize))) {
+          config.binaryCols = Number(config.binaryFreeBlockSize);
+        }
+        if ([1, 2, 3].includes(Number(config.binaryFreeRows))) {
+          config.binaryRows = Number(config.binaryFreeRows);
+        }
+        syncUI();
+      }
+      openEditor();
+    });
+  }
   els.btnCloseEditor.addEventListener('click', goToIdle);
   if (els.btnCancelReorder) {
     els.btnCancelReorder.addEventListener('click', (e) => {
@@ -8466,21 +9437,23 @@
     });
   }
 
-  els.inputNewPanelName.addEventListener('input', () => {
-    if (runtime.panelOverwriteMode && els.inputNewPanelName.value.trim().length > 0) {
-      runtime.panelOverwriteMode = false;
-      updateEditorPanelHeaderUI();
-    }
-    showPanelsNote('');
-    renderPanelsPopover();
-  });
+  if (els.inputNewPanelName) {
+    els.inputNewPanelName.addEventListener('input', () => {
+      if (runtime.panelOverwriteMode && els.inputNewPanelName.value.trim().length > 0) {
+        runtime.panelOverwriteMode = false;
+        updateEditorPanelHeaderUI();
+      }
+      showPanelsNote('');
+      renderPanelsPopover();
+    });
 
-  els.inputNewPanelName.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleSavePanelClick();
-    }
-  });
+    els.inputNewPanelName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSavePanelClick();
+      }
+    });
+  }
 
   if (els.btnImportSinglePanel && els.inputImportSinglePanel) {
     els.btnImportSinglePanel.addEventListener('click', () => {
@@ -8608,7 +9581,7 @@
     });
   }
 
-  // Reacopla todas las fichas a la cuadrícula vigente (con undo opcional)
+  // Reacopla todas las fichas a la cuadrícula vigente sin provocar solapamientos
   function resnapAllSlotsToGrid({ recordUndo = true } = {}) {
     if (!config.snapToGrid || runtime.phase !== 'EDITOR') {
       fitSlotBoxesToGrid();
@@ -8620,20 +9593,78 @@
     const before = recordUndo ? captureEditorSnapshot() : null;
     let changed = false;
     const next = cloneSlots(targetSlots);
-    for (let i = 0; i < Math.min(count, next.length); i++) {
+    const limit = Math.min(count, next.length);
+
+    const cRect = els.layoutCanvas?.getBoundingClientRect();
+    const canvasH = cRect?.height || 400;
+    const { stepX, stepY } = getEditorGridSteps();
+    const baseSize = getEffectiveFontSize(config.fontSize, true);
+    const previewFs = Math.max(6, baseSize * getCanvasFontScale());
+    const minTextDyPct = Math.max(stepY, Math.ceil((((0.92 * previewFs) / canvasH) * 100) / stepY) * stepY);
+
+    const items = [];
+    for (let i = 0; i < limit; i++) {
       const node = els.layoutCanvas.querySelector(`.draggable-slot[data-slot-idx="${i}"]`);
       const half = getSlotHalfSizePct(node);
-      const snapped = snapSlotBoxToGrid(next[i].x, next[i].y, half.halfW, half.halfH);
-      const nx = roundCoord(snapped.x);
-      const ny = roundCoord(snapped.y);
-      if (Math.abs(nx - next[i].x) > 0.001 || Math.abs(ny - next[i].y) > 0.001) {
-        next[i] = { ...next[i], x: nx, y: ny };
+      items.push({
+        idx: i,
+        origX: next[i].x,
+        origY: next[i].y,
+        halfW: half.halfW,
+        halfH: half.halfH
+      });
+    }
+
+    // Procesar de arriba a abajo y de izquierda a derecha para evitar que dos filas cercanas colapsen al mismo renglón
+    const ordered = [...items].sort((a, b) =>
+      Math.abs(a.origY - b.origY) > 0.5 ? a.origY - b.origY : a.origX - b.origX
+    );
+    const placed = [];
+
+    ordered.forEach((it) => {
+      const snapped = snapSlotBoxToGrid(it.origX, it.origY, it.halfW, it.halfH);
+      let nx = snapped.x;
+      let ny = snapped.y;
+
+      // Comprobar contra fichas ya colocadas que compartan columna y estuvieran separadas antes de ajustar
+      for (let p = 0; p < placed.length; p++) {
+        const prev = placed[p];
+        const origDx = Math.abs(it.origX - prev.origX);
+        const origDy = it.origY - prev.origY;
+        const xOverlap = Math.abs(nx - prev.x) < (it.halfW + prev.halfW) * 0.75;
+        if (xOverlap && origDy > 0.5) {
+          const minDy = Math.min(minTextDyPct, Math.ceil(origDy / stepY) * stepY);
+          const safeMinDy = Math.max(minTextDyPct, minDy);
+          if (ny - prev.y < safeMinDy - 0.05) {
+            const stepsNeeded = Math.ceil((prev.y + safeMinDy - ny) / stepY);
+            ny = Math.min(96, ny + stepsNeeded * stepY);
+          }
+        } else if (Math.abs(ny - prev.y) < minTextDyPct * 0.6 && origDx > 0.5) {
+          const minDx = Math.max(stepX, Math.ceil((it.halfW + prev.halfW) / stepX) * stepX);
+          if (Math.abs(nx - prev.x) < minDx - 0.05) {
+            const dir = it.origX >= prev.origX ? 1 : -1;
+            const targetX = prev.x + dir * minDx;
+            const stepsX = Math.round((targetX - nx) / stepX);
+            nx = Math.max(3, Math.min(97, nx + stepsX * stepX));
+          }
+        }
+      }
+
+      nx = roundCoord(nx);
+      ny = roundCoord(ny);
+      placed.push({ ...it, x: nx, y: ny });
+
+      if (Math.abs(nx - next[it.idx].x) > 0.001 || Math.abs(ny - next[it.idx].y) > 0.001) {
+        next[it.idx] = { ...next[it.idx], x: nx, y: ny };
         changed = true;
       }
-    }
+    });
+
     if (changed) {
       if (recordUndo && before) pushEditorUndoSnapshot(before);
-      setEditorTargetSlots(next);
+      setEditorTargetSlots(next, {
+        markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+      });
     }
     renderEditorCanvas();
   }
@@ -8820,8 +9851,26 @@
   }
 
   function applyTargetedDrill({ discipline, granularity, codes }) {
-    if (discipline !== 'decimals' || !Array.isArray(codes) || codes.length === 0) return;
+    if ((discipline !== 'decimals' && discipline !== 'binaries') || !Array.isArray(codes) || codes.length === 0) return;
     abortTrainingToIdle();
+
+    if (discipline === 'binaries') {
+      const bits = [2, 3, 4].includes(Number(granularity)) ? Number(granularity) : getCurrentBinaryGroupSize() || 3;
+      const binRegex = new RegExp(`^[01]{${bits}}$`);
+      const validCodes = Array.from(new Set(codes.filter((c) => typeof c === 'string' && binRegex.test(c)))).sort();
+      if (validCodes.length === 0) return;
+      config.discipline = 'binaries';
+      config.binaryGrouping = String(bits);
+      config.allowedBinariesByBits[bits] = validCodes;
+      config.mode = 'slow';
+      persistConfig();
+      goToIdle();
+      showWarning(
+        `Entrenamiento enfocado activo: ${validCodes.length} ${validCodes.length === 1 ? 'cadena seleccionada' : 'cadenas seleccionadas'} desde Estadísticas.`
+      );
+      return;
+    }
+
     const size = [1, 2, 3].includes(Number(granularity)) ? Number(granularity) : 2;
 
     if (size === 1) {
@@ -8925,6 +9974,14 @@
   }
 
   els.btnStart.addEventListener('click', startRound);
+  window.addEventListener('speed-memory-casillero-updated', () => {
+    if (config.discipline === 'binaries') {
+      renderBinaryPool();
+    }
+    if (runtime.phase === 'RECALL') {
+      applyMobileRecallInputMode();
+    }
+  });
   els.btnCancelSlow.addEventListener('click', abortTrainingToIdle);
   els.btnSubmitSlow.addEventListener('click', submitSlowAnswer);
   if (els.btnReviewResult) {
@@ -8977,6 +10034,20 @@
       applyMobileRecallInputMode();
     });
   }
+
+  els.binInputModeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (runtime.phase !== 'RECALL') return;
+      const nextMode = btn.dataset.binInputMode === 'casillero' ? 'casillero' : 'bits';
+      if (runtime.binaryRecallInputMode === nextMode) return;
+      runtime.binaryRecallInputMode = nextMode;
+      runtime.recallPending = null;
+      applyMobileRecallInputMode();
+      if (!isMobileViewport() && runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
+        focusRecallSlot(runtime.mobileActiveSlotIdx || 0, 'end');
+      }
+    });
+  });
 
   // --- ATAJOS DE TECLADO GLOBALES (KEYDOWN + KEYUP) ---
   window.addEventListener('blur', () => {
@@ -9066,6 +10137,11 @@
       if (!els.decGroupsPopover.classList.contains('hidden')) {
         e.preventDefault();
         closeDecGroupsPopover();
+        return;
+      }
+      if (els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        closeBinGroupsPopover();
         return;
       }
       if (!els.presetsPopover.classList.contains('hidden')) {
@@ -9264,10 +10340,10 @@
         switchTimeSlot('4');
       } else if (e.key === '+' || e.key === 'ArrowUp') {
         e.preventDefault();
-        config.discipline === 'decimals' ? changeDecimalLength(1) : changeBinaryChains(1);
+        config.discipline === 'decimals' ? changeDecimalLength(1) : changeBinaryLength(1);
       } else if (e.key === '-' || e.key === 'ArrowDown') {
         e.preventDefault();
-        config.discipline === 'decimals' ? changeDecimalLength(-1) : changeBinaryChains(-1);
+        config.discipline === 'decimals' ? changeDecimalLength(-1) : changeBinaryLength(-1);
       }
     }
   });

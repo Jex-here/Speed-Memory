@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=69" />
+  <link rel="stylesheet" href="css/styles.css?v=79" />
   <script>
     (function () {
       try {
@@ -84,7 +84,7 @@
 
     <nav class="discipline-tabs" aria-label="Disciplinas">
       <button class="tab-btn active" data-discipline="decimals">Decimales</button>
-      <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Binarios</button>
+      <button class="tab-btn" data-discipline="binaries">Binarios</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Figuras</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Matrices</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Cartas</button>
@@ -186,7 +186,7 @@
       <span class="group-label">Disciplinas</span>
       <div class="mobile-drawer-list">
         <button type="button" class="tab-btn active" data-discipline="decimals">Decimales</button>
-        <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Binarios</button>
+        <button type="button" class="tab-btn" data-discipline="binaries">Binarios</button>
         <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Figuras</button>
         <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Matrices</button>
         <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Cartas</button>
@@ -328,24 +328,13 @@
         </section>
 
         <section class="control-group">
-          <label class="group-label">Agrupación visual</label>
+          <div class="label-row">
+            <label class="group-label">Agrupación visual</label>
+            <button type="button" id="btn-open-dec-editor" class="pool-settings-btn" title="Abrir editor de panel libre">Panel</button>
+          </div>
           <div class="segmented">
             <button class="dec-group-btn active" data-group="2">2</button>
             <button class="dec-group-btn" data-group="3">3</button>
-            <button class="dec-group-btn" data-group="free">Personalizado</button>
-          </div>
-          <div id="dec-free-options" class="sub-panel hidden">
-            <div class="label-row">
-              <span class="sub-label">Dígitos por ficha arrastrable</span>
-            </div>
-            <div class="segmented compact-seg">
-              <button class="dec-block-btn" data-block="1">1</button>
-              <button class="dec-block-btn active" data-block="2">2</button>
-              <button class="dec-block-btn" data-block="3">3</button>
-            </div>
-            <button type="button" id="btn-open-dec-editor" class="outline-btn">
-              Abrir editor de panel libre
-            </button>
           </div>
         </section>
 
@@ -396,51 +385,79 @@
       <!-- CONTROLES EXCLUSIVOS DE BINARIOS -->
       <div id="section-binaries" class="discipline-section hidden">
         <section class="control-group">
-          <label class="group-label">Longitud de cadena binaria</label>
-          <div class="segmented">
-            <button class="bin-bits-btn" data-bits="2">2 bits</button>
-            <button class="bin-bits-btn active" data-bits="3">3 bits</button>
-            <button class="bin-bits-btn" data-bits="4">4 bits</button>
-            <button class="bin-bits-btn" data-bits="5">5 bits</button>
-          </div>
-        </section>
-
-        <section class="control-group">
-          <div class="label-row">
-            <label class="group-label">Cantidad de cadenas</label>
-            <span id="bin-total-bits-label" class="subtle">18 bits</span>
-          </div>
+          <label class="group-label">Cantidad de dígitos</label>
           <div class="stepper">
             <button id="btn-bin-len-dec" class="step-btn" type="button">−</button>
-            <input type="number" id="input-bin-chains" inputmode="numeric" min="1" max="80" step="1" value="6" />
+            <input type="number" id="input-bin-length" inputmode="numeric" min="1" max="200" step="1" value="12" />
             <button id="btn-bin-len-inc" class="step-btn" type="button">+</button>
           </div>
         </section>
 
         <section class="control-group">
-          <label class="group-label">Disposición de bloques</label>
-          <div class="segmented">
-            <button class="bin-layout-btn active" data-layout="stack2">2 filas</button>
-            <button class="bin-layout-btn" data-layout="stack3">3 filas</button>
-            <button class="bin-layout-btn" data-layout="inline">Línea</button>
-            <button class="bin-layout-btn" data-layout="free">Libre</button>
+          <div class="label-row">
+            <label class="group-label">Agrupación visual</label>
+            <button type="button" id="btn-open-bin-editor" class="pool-settings-btn" title="Abrir editor de panel libre">Panel</button>
           </div>
-          <div id="bin-free-options" class="sub-panel hidden">
-            <button type="button" id="btn-open-bin-editor" class="outline-btn">
-              Abrir editor de panel binario
-            </button>
+          <div class="bin-group-split">
+            <div class="bin-group-col">
+              <span class="sub-label">Columnas</span>
+              <div class="segmented compact-seg">
+                <button type="button" class="bin-cols-btn" data-cols="2">2</button>
+                <button type="button" class="bin-cols-btn active" data-cols="3">3</button>
+                <button type="button" class="bin-cols-btn" data-cols="4">4</button>
+              </div>
+            </div>
+            <div class="bin-group-col">
+              <span class="sub-label">Filas</span>
+              <div class="segmented compact-seg">
+                <button type="button" class="bin-rows-btn active" data-rows="1">1</button>
+                <button type="button" class="bin-rows-btn" data-rows="2">2</button>
+                <button type="button" class="bin-rows-btn" data-rows="3">3</button>
+              </div>
+            </div>
           </div>
         </section>
 
         <section class="control-group">
           <div class="label-row">
-            <label class="group-label">Cadenas permitidas <span id="bin-pool-count" class="subtle"></span></label>
+            <label class="group-label">Cadenas permitidas</label>
             <div class="mini-actions">
               <button type="button" id="btn-bin-pool-all">Todos</button>
               <button type="button" id="btn-bin-pool-none">Ninguno</button>
+              <button type="button" id="btn-bin-groups-settings" class="pool-settings-btn" title="Elegir agrupaciones específicas permitidas">
+                Ajustes
+              </button>
             </div>
           </div>
           <div id="bin-pool-container" class="binary-pool-grid"></div>
+
+          <!-- VISOR FLOTANTE DE AGRUPACIONES BINARIAS PERMITIDAS -->
+          <div id="bin-groups-popover" class="sub-panel dec-groups-popover hidden">
+            <div class="groups-pop-header">
+              <div>
+                <span id="bin-groups-title" class="groups-pop-title">Agrupaciones (2 filas)</span>
+                <span id="bin-groups-count" class="subtle"></span>
+              </div>
+              <button type="button" id="btn-close-bin-groups" class="zoom-mini-btn" title="Cerrar">✕</button>
+            </div>
+
+            <div class="groups-pop-toolbar">
+              <input
+                type="text"
+                id="input-bin-groups-search"
+                class="text-input groups-search-input"
+                placeholder="Buscar bits o N.º..."
+                autocomplete="off"
+              />
+              <div class="mini-actions">
+                <button type="button" id="btn-bin-groups-all">Todos</button>
+                <button type="button" id="btn-bin-groups-none">Ninguno</button>
+              </div>
+            </div>
+
+            <div id="bin-groups-grid" class="dec-groups-grid bin-groups-grid"></div>
+            <button type="button" id="btn-bin-groups-more" class="auto-btn hidden">Mostrar más...</button>
+          </div>
         </section>
       </div>
 
@@ -555,23 +572,6 @@
         </div>
 
         <div class="editor-subbar">
-          <div class="toolbar-group editor-panels-trigger-group">
-            <button
-              type="button"
-              id="btn-toggle-panels-popover"
-              class="editor-panels-btn"
-              title="Abrir paneles guardados"
-              aria-label="Abrir paneles guardados"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
-              </svg>
-              <span id="editor-active-panel-dot" class="preset-active-dot"></span>
-              <span id="editor-active-panel-label" class="editor-active-panel-label">Sin guardar</span>
-              <span id="editor-panels-count" class="subtle">(0)</span>
-            </button>
-          </div>
-
           <div class="toolbar-group editor-grid-controls">
             <button
               type="button"
@@ -593,45 +593,6 @@
           </div>
 
           <div id="editor-auto-actions" class="toolbar-group"></div>
-
-          <!-- DESPLEGABLE DE PANELES GUARDADOS (IDÉNTICO A CONFIGURACIONES) -->
-          <div id="panels-popover" class="sub-panel panels-popover hidden">
-            <div class="groups-pop-header">
-              <div>
-                <span id="panels-pop-title" class="groups-pop-title">Paneles</span>
-                <span id="panels-pop-subtitle" class="subtle"></span>
-              </div>
-              <button type="button" id="btn-close-panels-popover" class="zoom-mini-btn" title="Cerrar">✕</button>
-            </div>
-
-            <div class="presets-save-row">
-              <input
-                type="text"
-                id="input-new-panel-name"
-                class="text-input presets-name-input"
-                placeholder="Buscar o guardar panel..."
-                maxlength="40"
-                autocomplete="off"
-              />
-              <button type="button" id="btn-save-panel-pop" class="secondary-btn compact-btn">Guardar</button>
-            </div>
-
-            <div id="panels-overwrite-banner" class="presets-overwrite-banner hidden">
-              <span id="panels-overwrite-text">Pulsa el panel que quieras sobrescribir</span>
-              <button type="button" id="btn-cancel-panel-overwrite" class="mini-link-btn">Cancelar</button>
-            </div>
-
-            <p id="panels-folder-note" class="presets-folder-note hidden"></p>
-
-            <div id="panels-list" class="presets-list"></div>
-
-            <div class="presets-footer">
-              <span class="presets-hint presets-hint-desktop">Clic derecho para editar</span>
-              <span class="presets-hint presets-hint-touch">Pulsa ⋮ para opciones</span>
-              <button type="button" id="btn-import-single-panel" class="mini-link-btn">Cargar .json…</button>
-              <input type="file" id="input-import-single-panel" accept=".json" hidden />
-            </div>
-          </div>
         </div>
 
         <div id="editor-reorder-banner" class="editor-reorder-banner hidden" role="status">
@@ -777,6 +738,10 @@
           placeholder=""
         />
         <p id="hotkey-hint-bar" class="hotkey-hint-bar"></p>
+        <div id="bin-recall-mode-bar" class="bin-recall-mode-bar hidden" role="group" aria-label="Modo de entrada binaria">
+          <button type="button" class="bin-input-mode-btn active" data-bin-input-mode="bits">0 / 1</button>
+          <button type="button" class="bin-input-mode-btn" data-bin-input-mode="casillero">Casillero (0–9)</button>
+        </div>
         <button type="button" id="btn-mobile-show-numpad" class="mobile-keyboard-switch-btn hidden">
           Volver a botones numéricos
         </button>
@@ -824,7 +789,7 @@
       <div class="cas-top-bar">
         <div class="discipline-tabs">
           <button class="cas-disc-btn active" data-disc="decimals">Decimales</button>
-          <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Binarios</button>
+          <button class="cas-disc-btn" data-disc="binaries">Binarios</button>
           <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
           <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
           <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
@@ -835,7 +800,6 @@
             <button class="cas-bits-btn" data-bits="2">2 bits</button>
             <button class="cas-bits-btn active" data-bits="3">3 bits</button>
             <button class="cas-bits-btn" data-bits="4">4 bits</button>
-            <button class="cas-bits-btn" data-bits="5">5 bits</button>
           </div>
 
           <div class="discipline-tabs cas-mode-tabs" role="tablist" aria-label="Modo de casillero">
@@ -883,6 +847,7 @@
             </div>
 
             <div class="cas-io-group">
+              <button type="button" id="btn-cas-import-decimals" class="icon-btn cas-io-btn hidden" title="Importar casillero decimal" aria-label="Importar casillero decimal">→</button>
               <button type="button" id="btn-cas-export" class="icon-btn cas-io-btn" title="Exportar casillero (.json)">↓</button>
               <button type="button" id="btn-cas-import" class="icon-btn cas-io-btn" title="Importar casillero (.json)">↑</button>
               <input type="file" id="input-cas-import" accept=".json" hidden />
@@ -1027,7 +992,7 @@
       <div class="cas-top-bar stats-top-bar">
         <div class="discipline-tabs">
           <button type="button" class="stats-disc-btn active" data-stats-disc="decimals">Decimales</button>
-          <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Binarios</button>
+          <button type="button" class="stats-disc-btn" data-stats-disc="binaries">Binarios</button>
           <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
           <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
           <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
@@ -1209,7 +1174,7 @@
             : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
         }
 
-        var disc = 'decimals';
+        var disc = cfg.discipline === 'binaries' ? 'binaries' : 'decimals';
         var isDec = disc === 'decimals';
 
         document.querySelectorAll('.tab-btn:not(.disabled)').forEach(function (b) {
@@ -1241,14 +1206,14 @@
         // Decimales
         var inputDecLen = document.getElementById('input-dec-length');
         if (inputDecLen && cfg.decimalLength != null) inputDecLen.value = cfg.decimalLength;
+        var decFreeMode = cfg.decimalGrouping === 'free';
+        var decBlock = Number(cfg.decimalFreeBlockSize) || 2;
+        var activeDecGroup = decFreeMode ? String(decBlock) : cfg.decimalGrouping;
         document.querySelectorAll('.dec-group-btn').forEach(function (b) {
-          b.classList.toggle('active', b.dataset.group === cfg.decimalGrouping);
+          b.classList.toggle('active', b.dataset.group === activeDecGroup);
         });
-        document.querySelectorAll('.dec-block-btn').forEach(function (b) {
-          b.classList.toggle('active', Number(b.dataset.block) === Number(cfg.decimalFreeBlockSize));
-        });
-        var decFree = document.getElementById('dec-free-options');
-        if (decFree) decFree.classList.toggle('hidden', cfg.decimalGrouping !== 'free');
+        var btnDecEditor = document.getElementById('btn-open-dec-editor');
+        if (btnDecEditor) btnDecEditor.classList.toggle('has-custom-filter', decFreeMode);
 
         var decPoolEl = document.getElementById('dec-pool-container');
         if (decPoolEl) {
@@ -1261,34 +1226,34 @@
         }
 
         // Binarios
-        var bits = Number(cfg.binaryBitLength) || 3;
-        var chains = Number(cfg.binaryChainCount) || 6;
-        document.querySelectorAll('.bin-bits-btn').forEach(function (b) {
-          b.classList.toggle('active', Number(b.dataset.bits) === bits);
+        var binLen = Number(cfg.binaryLength) || (Number(cfg.binaryChainCount) ? Number(cfg.binaryChainCount) * (Number(cfg.binaryBitLength) || 3) : 12);
+        var binCols = Number(cfg.binaryCols) || 3;
+        var binRows = Number(cfg.binaryRows) || 1;
+        var binFreeMode = cfg.binaryGrouping === 'free';
+        var binBlock = Number(cfg.binaryFreeBlockSize) || 3;
+        var inputBinLen = document.getElementById('input-bin-length');
+        if (inputBinLen) inputBinLen.value = binLen;
+        document.querySelectorAll('.bin-cols-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.cols) === binCols);
         });
-        var inputBinChains = document.getElementById('input-bin-chains');
-        if (inputBinChains) inputBinChains.value = chains;
-        var binBitsLbl = document.getElementById('bin-total-bits-label');
-        if (binBitsLbl) binBitsLbl.textContent = (chains * bits) + ' bits';
-        document.querySelectorAll('.bin-layout-btn').forEach(function (b) {
-          b.classList.toggle('active', b.dataset.layout === cfg.binaryLayout);
+        document.querySelectorAll('.bin-rows-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.rows) === binRows);
         });
-        var binFree = document.getElementById('bin-free-options');
-        if (binFree) binFree.classList.toggle('hidden', cfg.binaryLayout !== 'free');
+        var btnBinEditor = document.getElementById('btn-open-bin-editor');
+        if (btnBinEditor) btnBinEditor.classList.toggle('has-custom-filter', binFreeMode);
 
         if (!isDec) {
+          var bits = binFreeMode ? binBlock : binCols;
           var binPoolEl = document.getElementById('bin-pool-container');
-          var binCountEl = document.getElementById('bin-pool-count');
           var totalBin = 1 << bits;
           var activeBinList = (cfg.allowedBinariesByBits && cfg.allowedBinariesByBits[bits]) || [];
           var activeBinSet = Object.create(null);
           for (var bi = 0; bi < activeBinList.length; bi++) activeBinSet[activeBinList[bi]] = true;
-          if (binCountEl) binCountEl.textContent = '(' + activeBinList.length + '/' + totalBin + ')';
           if (binPoolEl) {
             var binHtml = '';
             for (var n = 0; n < totalBin; n++) {
               var binStr = n.toString(2).padStart(bits, '0');
-              binHtml += '<button type="button" class="binary-chip' + (activeBinSet[binStr] ? ' active' : '') + '"><span class="bin-str">' + binStr + '</span><span class="bin-dec">' + n + '</span></button>';
+              binHtml += '<button type="button" class="binary-chip' + (activeBinSet[binStr] ? ' active' : '') + '"><span class="bin-str">' + binStr + '</span></button>';
             }
             binPoolEl.innerHTML = binHtml;
           }
@@ -1343,13 +1308,20 @@
                   var freeWrap = document.createElement('div');
                   freeWrap.className = 'idle-preview-free';
                   freeWrap.style.fontSize = fs + 'px';
+                  var baseSize = isDec
+                    ? (cfg.decimalGrouping === 'free' ? (Number(cfg.decimalFreeBlockSize) || 2) : (Number(cfg.decimalGrouping) || 2))
+                    : (cfg.binaryGrouping === 'free' ? (Number(cfg.binaryFreeBlockSize) || 3) : (Number(cfg.binaryCols) || 3));
                   for (var fi = 0; fi < list.length && fi < snap.slots.length; fi++) {
                     var pos = snap.slots[fi] || {};
+                    var textStr = String(list[fi] ?? '');
                     var itemEl = document.createElement('div');
                     itemEl.className = 'free-item';
                     itemEl.style.left = Math.max(0, Math.min(100, Number(pos.x) || 0)) + '%';
                     itemEl.style.top = Math.max(0, Math.min(100, Number(pos.y) || 0)) + '%';
-                    itemEl.textContent = String(list[fi] ?? '');
+                    if (baseSize > 1 && textStr.length > 0 && textStr.length < baseSize && !(Number.isInteger(pos.size) && pos.size < baseSize)) {
+                      itemEl.style.setProperty('--slot-align-missing', String(baseSize - textStr.length));
+                    }
+                    itemEl.textContent = textStr;
                     freeWrap.appendChild(itemEl);
                   }
                   prevBox.appendChild(freeWrap);
@@ -1416,10 +1388,10 @@
 
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
-  <script src="js/casillero.js"></script>
-  <script src="js/stats.js?v=68"></script>
+  <script src="js/casillero.js?v=79"></script>
+  <script src="js/stats.js?v=70"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=67"></script>
-  <script src="js/app.js?v=68"></script>
+  <script src="js/app.js?v=87"></script>
 </body>
 </html>
