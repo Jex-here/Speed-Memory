@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=79" />
+  <link rel="stylesheet" href="css/styles.css?v=80" />
   <script>
     (function () {
       try {
@@ -1315,13 +1315,35 @@
                     var pos = snap.slots[fi] || {};
                     var textStr = String(list[fi] ?? '');
                     var itemEl = document.createElement('div');
-                    itemEl.className = 'free-item';
+                    var matRows = Number.isInteger(pos.rows) && pos.rows > 1 ? pos.rows : 1;
+                    var matCols = Number.isInteger(pos.cols) && pos.cols >= 1 ? pos.cols : baseSize;
+                    itemEl.className = matRows > 1 ? 'free-item is-matrix' : 'free-item';
                     itemEl.style.left = Math.max(0, Math.min(100, Number(pos.x) || 0)) + '%';
                     itemEl.style.top = Math.max(0, Math.min(100, Number(pos.y) || 0)) + '%';
-                    if (baseSize > 1 && textStr.length > 0 && textStr.length < baseSize && !(Number.isInteger(pos.size) && pos.size < baseSize)) {
-                      itemEl.style.setProperty('--slot-align-missing', String(baseSize - textStr.length));
+                    if (matRows > 1) {
+                      var matWrap = document.createElement('span');
+                      matWrap.className = 'slot-matrix';
+                      matWrap.style.setProperty('--matrix-cols', String(matCols));
+                      for (var mr = 0; mr < matRows; mr++) {
+                        var rowSpan = document.createElement('span');
+                        var slice = textStr.slice(mr * matCols, (mr + 1) * matCols);
+                        if (slice.length > 0) {
+                          rowSpan.className = 'slot-matrix-row';
+                          rowSpan.textContent = slice;
+                        } else {
+                          rowSpan.className = 'slot-matrix-row is-empty';
+                          rowSpan.setAttribute('aria-hidden', 'true');
+                          rowSpan.textContent = '\u00a0';
+                        }
+                        matWrap.appendChild(rowSpan);
+                      }
+                      itemEl.appendChild(matWrap);
+                    } else {
+                      if (baseSize > 1 && textStr.length > 0 && textStr.length < baseSize && !(Number.isInteger(pos.size) && pos.size < baseSize)) {
+                        itemEl.style.setProperty('--slot-align-missing', String(baseSize - textStr.length));
+                      }
+                      itemEl.textContent = textStr;
                     }
-                    itemEl.textContent = textStr;
                     freeWrap.appendChild(itemEl);
                   }
                   prevBox.appendChild(freeWrap);
@@ -1392,6 +1414,6 @@
   <script src="js/stats.js?v=70"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=67"></script>
-  <script src="js/app.js?v=87"></script>
+  <script src="js/app.js?v=88"></script>
 </body>
 </html>

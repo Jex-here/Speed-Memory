@@ -5785,3 +5785,75 @@ html[data-theme="light"] .bin-recall-mode-bar {
   font-weight: 500;
   opacity: 0.65;
 }
+
+
+/* MATRIZ BINARIA EN UN SOLO BLOQUE (EDITOR, VISTA PREVIA, MEMORIZACIÓN, RESULTADO, HISTORIAL) */
+.slot-matrix {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  line-height: 1.02;
+}
+
+.slot-matrix-row {
+  display: block;
+  min-width: calc(var(--matrix-cols, 3) * 1ch + (var(--matrix-cols, 3) - 1) * 0.04em);
+  text-align: left;
+  line-height: 1.02;
+  white-space: nowrap;
+}
+
+.slot-matrix-row.is-empty {
+  visibility: hidden;
+  user-select: none;
+}
+
+.free-item.is-matrix,
+.history-spatial-item.is-matrix {
+  line-height: 1.02;
+}
+
+.draggable-slot.is-matrix {
+  line-height: 1.02;
+  padding: 2px 3px;
+}
+
+.draggable-slot.is-matrix.grid-fit {
+  padding: 0;
+}
+
+.diff-spatial-group.is-matrix {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.02;
+}
+
+.diff-spatial-group.is-matrix .slot-matrix-row {
+  display: inline-flex;
+  align-items: center;
+}
+
+.recall-matrix-slot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12em;
+  min-width: calc(var(--matrix-cols, 3) * 1ch + (var(--matrix-cols, 3) - 1) * 0.04em);
+}
+
+.recall-slots-board.free-mode .recall-matrix-slot .recall-slot-input {
+  position: static;
+  transform: none;
+}
+
+.recall-matrix-spacer {
+  display: block;
+  height: 1.04em;
+  width: 1ch;
+  visibility: hidden;
+  pointer-events: none;
+}

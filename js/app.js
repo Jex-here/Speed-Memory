@@ -100,6 +100,14 @@
       if (Number.isInteger(sz) && sz >= 1 && sz <= 200) {
         out.size = sz;
       }
+      const cols = Number(s?.cols);
+      if (Number.isInteger(cols) && cols >= 1 && cols <= 200) {
+        out.cols = cols;
+      }
+      const rows = Number(s?.rows);
+      if (Number.isInteger(rows) && rows >= 1 && rows <= 20) {
+        out.rows = rows;
+      }
       return out;
     });
   }
@@ -165,6 +173,14 @@
       const sz = Number(s.size);
       if (Number.isInteger(sz) && sz >= 1 && sz <= 200) {
         cleanSlot.size = sz;
+      }
+      const cols = Number(s.cols);
+      if (Number.isInteger(cols) && cols >= 1 && cols <= 200) {
+        cleanSlot.cols = cols;
+      }
+      const rows = Number(s.rows);
+      if (Number.isInteger(rows) && rows >= 1 && rows <= 20) {
+        cleanSlot.rows = rows;
       }
       clean.push(cleanSlot);
     }
@@ -722,8 +738,25 @@
     return found ? found.id : null;
   }
 
+  function resolveComparableFreeSlots(profile, disc, fallbackPanel = null) {
+    if (Array.isArray(profile?.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
+      return cloneSlots(profile.freeDraftSlots);
+    }
+    if (fallbackPanel && Array.isArray(fallbackPanel.slots) && fallbackPanel.slots.length > 0) {
+      return cloneSlots(fallbackPanel.slots);
+    }
+    const panelId = disc === 'decimals' ? profile?.activeDecimalPanelId : profile?.activeBinaryPanelId;
+    if (panelId) {
+      const matched = panels.find((p) => p.id === panelId && p.discipline === disc);
+      if (matched && Array.isArray(matched.slots) && matched.slots.length > 0) {
+        return cloneSlots(matched.slots);
+      }
+    }
+    return null;
+  }
+
   // Clave canónica de una configuración (excluye Lento/Rápido e incluye ancla Zen)
-  function getComparableProfileKey(profile, disc) {
+  function getComparableProfileKey(profile, disc, fallbackPanel = null) {
     if (!profile || typeof profile !== 'object') return '';
 
     const duration = roundCoord(
@@ -785,9 +818,7 @@
         decimalGrouping,
         blockSize: decimalGrouping === 'free' ? blockSize : null,
         freeSlots:
-          decimalGrouping === 'free' && Array.isArray(profile.freeDraftSlots)
-            ? cloneSlots(profile.freeDraftSlots)
-            : null,
+          decimalGrouping === 'free' ? resolveComparableFreeSlots(profile, 'decimals', fallbackPanel) : null,
         allowedDecimals,
         normalizedGroups
       });
@@ -817,9 +848,12 @@
       : generateAllBinaryStrings(effBits);
     const binGroupKey = `${effBits}x${effRows}`;
     const rawBinGroups = profile.allowedBinaryGroupsByBits?.[binGroupKey];
-    const normalizedBinGroups = Array.isArray(rawBinGroups)
-      ? Array.from(new Set(rawBinGroups)).sort()
-      : null;
+    const totalBinGroups = Math.pow(2, effBits * effRows);
+    let normalizedBinGroups = null;
+    if (Array.isArray(rawBinGroups)) {
+      const uniq = Array.from(new Set(rawBinGroups)).sort();
+      normalizedBinGroups = uniq.length === totalBinGroups ? null : uniq;
+    }
 
     return JSON.stringify({
       disc,
@@ -835,9 +869,7 @@
       blockSize: binaryGrouping === 'free' ? binaryFreeBlockSize : null,
       freeRows: binaryGrouping === 'free' ? binaryFreeRows : null,
       freeSlots:
-        binaryGrouping === 'free' && Array.isArray(profile.freeDraftSlots)
-          ? cloneSlots(profile.freeDraftSlots)
-          : null,
+        binaryGrouping === 'free' ? resolveComparableFreeSlots(profile, 'binaries', fallbackPanel) : null,
       allowedBinaries,
       normalizedBinGroups
     });
@@ -851,12 +883,12 @@
 
     if (preferredId) {
       const preferred = list.find((p) => p.id === preferredId);
-      if (preferred && getComparableProfileKey(preferred.profile, disc) === targetKey) {
+      if (preferred && getComparableProfileKey(preferred.profile, disc, preferred.panel) === targetKey) {
         return preferred.id;
       }
     }
 
-    const match = list.find((p) => getComparableProfileKey(p.profile, disc) === targetKey);
+    const match = list.find((p) => getComparableProfileKey(p.profile, disc, p.panel) === targetKey);
     return match ? match.id : null;
   }
 
@@ -1020,14 +1052,7 @@
         out.activeDecimalPanelId = profile.activeDecimalPanelId;
       }
       if (Array.isArray(profile.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
-        const matched = profile.activeDecimalPanelId
-          ? panels.find((p) => p.id === profile.activeDecimalPanelId)
-          : null;
-        const draftSig = JSON.stringify(cloneSlots(profile.freeDraftSlots));
-        const panelSig = matched ? JSON.stringify(cloneSlots(matched.slots)) : '';
-        if (!matched || draftSig !== panelSig) {
-          out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
-        }
+        out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
       }
     } else {
       if (
@@ -1074,14 +1099,7 @@
         out.activeBinaryPanelId = profile.activeBinaryPanelId;
       }
       if (Array.isArray(profile.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
-        const matched = profile.activeBinaryPanelId
-          ? panels.find((p) => p.id === profile.activeBinaryPanelId)
-          : null;
-        const draftSig = JSON.stringify(cloneSlots(profile.freeDraftSlots));
-        const panelSig = matched ? JSON.stringify(cloneSlots(matched.slots)) : '';
-        if (!matched || draftSig !== panelSig) {
-          out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
-        }
+        out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
       }
     }
 
@@ -1858,6 +1876,16 @@
           ? expandDisciplineProfile(p.profile, targetDisc, p.profile.duration ?? 1)
           : buildCanonicalDefaultProfile(targetDisc, 1);
         const panel = sanitizePanelObject(p.panel, targetDisc);
+        if (
+          profile &&
+          !profile.freeDraftSlots &&
+          (profile.decimalGrouping === 'free' || profile.binaryGrouping === 'free')
+        ) {
+          const fallbackSlots = resolveComparableFreeSlots(profile, targetDisc, panel);
+          if (fallbackSlots) {
+            profile.freeDraftSlots = fallbackSlots;
+          }
+        }
         clean.push({
           id,
           name,
@@ -1961,6 +1989,14 @@
 
     const cleanPanel = sanitizePanelObject(rawData.panel, disc);
     if (cleanPanel) {
+      if (
+        !profile.freeDraftSlots &&
+        (profile.decimalGrouping === 'free' || profile.binaryGrouping === 'free') &&
+        Array.isArray(cleanPanel.slots) &&
+        cleanPanel.slots.length > 0
+      ) {
+        profile.freeDraftSlots = cloneSlots(cleanPanel.slots);
+      }
       const exists = panels.some((p) => p.id === cleanPanel.id);
       if (!exists && panels.length < 100) {
         panels.push({
@@ -2738,7 +2774,9 @@
       slots.slice(0, count).map((s) => [
         roundCoord(Number(s.x) || 0),
         roundCoord(Number(s.y) || 0),
-        Number.isInteger(s.size) ? s.size : null
+        Number.isInteger(s.size) ? s.size : null,
+        Number.isInteger(s.cols) ? s.cols : null,
+        Number.isInteger(s.rows) ? s.rows : null
       ])
     );
   }
@@ -2854,20 +2892,50 @@
     return sizes;
   }
 
+  function getBinarySlotShape(
+    slot,
+    defCols = config.binaryFreeBlockSize,
+    defRows = config.binaryFreeRows
+  ) {
+    const safeDefCols = [1, 2, 3, 4].includes(Number(defCols)) ? Number(defCols) : 3;
+    const safeDefRows = [1, 2, 3].includes(Number(defRows)) ? Number(defRows) : 1;
+    const hasRows = Number.isInteger(Number(slot?.rows)) && Number(slot?.rows) >= 1;
+    const hasCols = Number.isInteger(Number(slot?.cols)) && Number(slot?.cols) >= 1;
+    const hasSize = Number.isInteger(Number(slot?.size)) && Number(slot?.size) >= 1;
+    const rows = hasRows ? Number(slot.rows) : hasSize && !hasCols ? 1 : safeDefRows;
+    const cols = hasCols
+      ? Number(slot.cols)
+      : hasSize
+        ? Math.max(1, Math.ceil(Number(slot.size) / rows))
+        : safeDefCols;
+    const size = hasSize ? Number(slot.size) : cols * rows;
+    return { cols, rows, size };
+  }
+
+  function isLegacyFlatBinarySlots(slots, totalDigits, defCols, defRows) {
+    if (defRows <= 1 || !Array.isArray(slots) || slots.length === 0) return false;
+    if (slots.some((s) => Number.isInteger(s?.rows) || Number.isInteger(s?.cols))) return false;
+    return slots.length > Math.ceil(totalDigits / (defCols * defRows));
+  }
+
   function getBinaryFreeSlotSizes(
     slots = null,
     totalDigits = config.binaryLength,
-    defaultSize = config.binaryFreeBlockSize
+    defaultCols = config.binaryFreeBlockSize,
+    defaultRows = config.binaryFreeRows
   ) {
     const safeTotal = Math.max(1, Number(totalDigits) || 1);
-    const safeDef = [1, 2, 3, 4].includes(Number(defaultSize)) ? Number(defaultSize) : 3;
+    const safeDefCols = [1, 2, 3, 4].includes(Number(defaultCols)) ? Number(defaultCols) : 3;
+    const safeDefRows = [1, 2, 3].includes(Number(defaultRows)) ? Number(defaultRows) : 1;
+    const effDefRows = isLegacyFlatBinarySlots(slots, safeTotal, safeDefCols, safeDefRows)
+      ? 1
+      : safeDefRows;
     const sizes = [];
     let used = 0;
     let idx = 0;
     while (used < safeTotal) {
-      const rawSize = slots && slots[idx] ? Number(slots[idx].size) : NaN;
-      const cap = Number.isInteger(rawSize) && rawSize >= 1 ? rawSize : safeDef;
-      const take = Math.min(cap, safeTotal - used);
+      const shape = getBinarySlotShape(slots?.[idx], safeDefCols, effDefRows);
+      const take = Math.min(shape.size, safeTotal - used);
       sizes.push(take);
       used += take;
       idx++;
@@ -2878,7 +2946,7 @@
   function getActiveFreeDefaultSize() {
     return config.discipline === 'decimals'
       ? config.decimalFreeBlockSize
-      : config.binaryFreeBlockSize;
+      : config.binaryFreeBlockSize * (config.binaryFreeRows || 1);
   }
 
   function getActiveFreeSlotSizes(slots = null, totalDigits = null, defaultSize = null) {
@@ -2892,7 +2960,8 @@
     return getBinaryFreeSlotSizes(
       slots,
       totalDigits ?? config.binaryLength,
-      defaultSize ?? config.binaryFreeBlockSize
+      defaultSize ?? config.binaryFreeBlockSize,
+      config.binaryFreeRows
     );
   }
 
@@ -2908,11 +2977,13 @@
     }
     if (isFreeModeActive()) {
       const rawSlots = getRawFreeSlots('binaries');
-      if (rawSlots && rawSlots.some((s) => Number.isInteger(s?.size))) {
+      if (rawSlots && rawSlots.length > 0) {
         return getBinaryFreeSlotSizes(rawSlots).length;
       }
     }
-    return Math.ceil(config.binaryLength / config.binaryFreeBlockSize);
+    const cols = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    return Math.ceil(config.binaryLength / (cols * rows));
   }
 
   function getCurrentCharsPerItem() {
@@ -2984,40 +3055,40 @@
     return slots;
   }
 
-  function buildStackedGridSlots(count, charsPerSlot, rowsPerStack = 2, refDims = null) {
-    if (count <= 0) return [];
+  function buildStackedGridSlots(matrixCount, charsPerSlot, rowsPerStack = 2, refDims = null) {
+    if (matrixCount <= 0) return [];
     const baseDims = getStageReferenceDimensions();
     const refH = refDims?.refH || baseDims.refH;
     const fontSize = refDims?.fontSize || getEffectiveFontSize(config.fontSize, false);
-    const { maxCols, stepXPct, stepYPct } = getUniformGridMetrics(charsPerSlot, refDims);
+    const { maxCols, stepXPct } = getUniformGridMetrics(charsPerSlot, refDims);
 
-    const stackCount = Math.ceil(count / rowsPerStack);
-    const stackRows = Math.ceil(stackCount / maxCols);
-    const minItemPx = refDims?.minVerticalRoom ? 1.24 * fontSize + 4 : 0.92 * fontSize;
+    const stackRows = Math.ceil(matrixCount / maxCols);
+    const minItemPx = refDims?.minVerticalRoom ? 1.28 * fontSize + 6 : 1.02 * fontSize;
     const innerStepYPct = Math.max(3, (minItemPx / refH) * 100);
     const groupGapYPct = Math.max(5.5, ((0.8 * fontSize) / refH) * 100);
     const groupStepYPct = rowsPerStack * innerStepYPct + groupGapYPct;
 
     const totalHeightPct =
-      (stackRows - 1) * groupStepYPct + (Math.min(count, rowsPerStack) - 1) * innerStepYPct;
+      (stackRows - 1) * groupStepYPct + (rowsPerStack - 1) * innerStepYPct;
     const startY = Math.max(8, 50 - totalHeightPct / 2);
 
-    const matrixCols = Math.min(stackCount, maxCols);
+    const matrixCols = Math.min(matrixCount, maxCols);
     const matrixSpanPct = (matrixCols - 1) * stepXPct;
     const startX = 50 - matrixSpanPct / 2;
 
     const slots = [];
-    for (let i = 0; i < count; i++) {
-      const s = Math.floor(i / rowsPerStack);
-      const rInStack = i % rowsPerStack;
+    for (let s = 0; s < matrixCount; s++) {
       const sr = Math.floor(s / maxCols);
       const sc = s % maxCols;
 
       const x = roundCoord(Math.max(4, Math.min(96, startX + sc * stepXPct)));
       const y = roundCoord(
-        Math.max(6, Math.min(94, startY + sr * groupStepYPct + rInStack * innerStepYPct))
+        Math.max(
+          6,
+          Math.min(94, startY + sr * groupStepYPct + ((rowsPerStack - 1) * innerStepYPct) / 2)
+        )
       );
-      slots.push({ x, y });
+      slots.push({ x, y, cols: charsPerSlot, rows: rowsPerStack });
     }
     return slots;
   }
@@ -3057,8 +3128,7 @@
       });
       let neededH;
       if (isStacked) {
-        const stackCount = Math.ceil(count / rowsPerStack);
-        const stackRows = Math.ceil(stackCount / maxCols);
+        const stackRows = Math.ceil(count / maxCols);
         neededH = stackRows * (rowsPerStack * (1.38 * effectiveFs + 6) + 12);
       } else {
         const rows = Math.ceil(count / maxCols);
@@ -3081,9 +3151,54 @@
     return baseSize - itemLen;
   }
 
+  function getSlotDisplayMatrix(
+    pos,
+    disc = config.discipline,
+    fallbackCols = getCurrentBinaryGroupSize(),
+    fallbackRows = getCurrentBinaryRows()
+  ) {
+    if (disc !== 'binaries') return { cols: 0, rows: 1 };
+    const shape = getBinarySlotShape(pos, fallbackCols, fallbackRows);
+    return { cols: shape.cols, rows: shape.rows };
+  }
+
+  function formatSlotContentHTML(
+    text,
+    pos,
+    disc = config.discipline,
+    fallbackCols = getCurrentBinaryGroupSize(),
+    fallbackRows = getCurrentBinaryRows()
+  ) {
+    const mat = getSlotDisplayMatrix(pos, disc, fallbackCols, fallbackRows);
+    if (mat.rows <= 1) {
+      return { html: escapeHtml(text), isMatrix: false, cols: mat.cols, rows: 1 };
+    }
+    let rowsHtml = '';
+    for (let r = 0; r < mat.rows; r++) {
+      const slice = text.slice(r * mat.cols, (r + 1) * mat.cols);
+      if (slice.length > 0) {
+        rowsHtml += `<span class="slot-matrix-row">${escapeHtml(slice)}</span>`;
+      } else {
+        rowsHtml += '<span class="slot-matrix-row is-empty" aria-hidden="true">&nbsp;</span>';
+      }
+    }
+    return {
+      html: `<span class="slot-matrix" style="--matrix-cols:${mat.cols};">${rowsHtml}</span>`,
+      isMatrix: true,
+      cols: mat.cols,
+      rows: mat.rows
+    };
+  }
+
   function buildPositionedItemsHTML(items, slots) {
     const safeCoords = [];
     const baseSize = getCurrentCharsPerItem();
+    const baseRows = config.discipline === 'binaries' ? getCurrentBinaryRows() : 1;
+    const legacyFlat =
+      config.discipline === 'binaries' &&
+      isFreeModeActive() &&
+      isLegacyFlatBinarySlots(slots, items.reduce((a, s) => a + s.length, 0), baseSize, baseRows);
+    const effRows = legacyFlat ? 1 : baseRows;
     const html = items
       .map((text, idx) => {
         const pos = slots[idx];
@@ -3091,10 +3206,18 @@
         const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos?.y) || 0)));
         const coord = { x: safeX, y: safeY };
         if (pos && Number.isInteger(pos.size)) coord.size = pos.size;
+        const formatted = formatSlotContentHTML(text, pos, config.discipline, baseSize, effRows);
+        if (formatted.isMatrix) {
+          coord.cols = formatted.cols;
+          coord.rows = formatted.rows;
+        }
         safeCoords.push(coord);
-        const missing = getDecimalSlotAlignMissingChars(text.length, pos, baseSize);
+        const missing = formatted.isMatrix
+          ? 0
+          : getDecimalSlotAlignMissingChars(text.length, pos, baseSize);
         const alignStyle = missing > 0 ? ` --slot-align-missing:${missing};` : '';
-        return `<div class="free-item" style="left:${safeX}%; top:${safeY}%;${alignStyle}">${escapeHtml(text)}</div>`;
+        const extraClass = formatted.isMatrix ? ' is-matrix' : '';
+        return `<div class="free-item${extraClass}" style="left:${safeX}%; top:${safeY}%;${alignStyle}">${formatted.html}</div>`;
       })
       .join('');
     return { html, safeCoords };
@@ -3189,7 +3312,7 @@
       });
       return items;
     }
-    const chunkSize = getCurrentBinaryGroupSize();
+    const chunkSize = getCurrentBinaryGroupSize() * getCurrentBinaryRows();
     const items = [];
     for (let i = 0; i < seq.length; i += chunkSize) {
       items.push(seq.slice(i, i + chunkSize));
@@ -4068,7 +4191,9 @@
       binaryGrouping: config.binaryGrouping,
       binaryLayout: getCurrentBinaryLayout(),
       binaryFreeBlockSize: config.binaryFreeBlockSize,
+      binaryFreeRows: config.binaryFreeRows,
       binaryBitLength: getCurrentBinaryGroupSize(),
+      binaryRows: getCurrentBinaryRows(),
       isFree: freeActive,
       panelName: panel ? panel.name : null,
       slots: slotsSnapshot
@@ -4426,8 +4551,8 @@
   function getRecallTypedString() {
     if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
       return runtime.recallSlotInputs
-        .map((inp, idx) => {
-          const expectedLen = runtime.currentItems[idx]?.length || Number(inp.dataset.expectedLen) || 1;
+        .map((inp) => {
+          const expectedLen = Number(inp.dataset.expectedLen) || 1;
           return (inp.value || '').padEnd(expectedLen, '—');
         })
         .join('');
@@ -4882,18 +5007,54 @@
     if (slots) {
       board.classList.add('free-mode');
       const baseGroupSize = getCurrentCharsPerItem();
+      const baseRows = config.discipline === 'binaries' ? getCurrentBinaryRows() : 1;
+      const legacyFlat =
+        config.discipline === 'binaries' &&
+        isFreeModeActive() &&
+        isLegacyFlatBinarySlots(slots, items.reduce((a, s) => a + s.length, 0), baseGroupSize, baseRows);
+      const effRows = legacyFlat ? 1 : baseRows;
+      runtime.recallSlotInputs = [];
+      let inputIdx = 0;
       const frag = document.createDocumentFragment();
       items.forEach((itemStr, idx) => {
         const pos = slots[idx] || { x: 50, y: 50 };
         const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos.x) || 0)));
         const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos.y) || 0)));
-        const alignMissing = getDecimalSlotAlignMissingChars(itemStr.length, pos, baseGroupSize);
-        const inp = createRecallSlotInput(idx, itemStr, { x: safeX, y: safeY, alignMissing });
-        if (preservedValues && typeof preservedValues[idx] === 'string') {
-          inp.value = preservedValues[idx].slice(0, itemStr.length);
-          updateRecallSlotVisualState(inp);
+        const mat = getSlotDisplayMatrix(pos, config.discipline, baseGroupSize, effRows);
+        if (config.discipline === 'binaries' && mat.rows > 1) {
+          const wrap = document.createElement('div');
+          wrap.className = 'recall-matrix-slot';
+          wrap.style.left = `${safeX}%`;
+          wrap.style.top = `${safeY}%`;
+          wrap.style.setProperty('--matrix-cols', String(mat.cols));
+          for (let r = 0; r < mat.rows; r++) {
+            const rowSlice = itemStr.slice(r * mat.cols, (r + 1) * mat.cols);
+            if (rowSlice.length > 0) {
+              const curIdx = inputIdx++;
+              const inp = createRecallSlotInput(curIdx, rowSlice, null);
+              if (preservedValues && typeof preservedValues[curIdx] === 'string') {
+                inp.value = preservedValues[curIdx].slice(0, rowSlice.length);
+                updateRecallSlotVisualState(inp);
+              }
+              wrap.appendChild(inp);
+            } else {
+              const spacer = document.createElement('span');
+              spacer.className = 'recall-matrix-spacer';
+              spacer.setAttribute('aria-hidden', 'true');
+              wrap.appendChild(spacer);
+            }
+          }
+          frag.appendChild(wrap);
+        } else {
+          const curIdx = inputIdx++;
+          const alignMissing = getDecimalSlotAlignMissingChars(itemStr.length, pos, baseGroupSize);
+          const inp = createRecallSlotInput(curIdx, itemStr, { x: safeX, y: safeY, alignMissing });
+          if (preservedValues && typeof preservedValues[curIdx] === 'string') {
+            inp.value = preservedValues[curIdx].slice(0, itemStr.length);
+            updateRecallSlotVisualState(inp);
+          }
+          frag.appendChild(inp);
         }
-        frag.appendChild(inp);
       });
       board.appendChild(frag);
     }
@@ -5092,27 +5253,59 @@
       if (slots) {
         container.style.fontSize = `${effectiveFs}px`;
         const baseGroupSize = getCurrentCharsPerItem();
+        const baseRows = config.discipline === 'binaries' ? getCurrentBinaryRows() : 1;
+        const legacyFlat =
+          config.discipline === 'binaries' &&
+          isFreeModeActive() &&
+          isLegacyFlatBinarySlots(slots, items.reduce((a, s) => a + s.length, 0), baseGroupSize, baseRows);
+        const effRows = legacyFlat ? 1 : baseRows;
         let cursor = 0;
         let html = '';
         items.forEach((itemStr, idx) => {
           const pos = slots[idx] || { x: 50, y: 50 };
           const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos.x) || 0)));
           const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos.y) || 0)));
-          const missing = getDecimalSlotAlignMissingChars(itemStr.length, pos, baseGroupSize);
-          const alignStyle = missing > 0 ? ` --slot-align-missing:${missing};` : '';
-          let groupHtml = `<div class="diff-spatial-group" style="left:${safeX}%; top:${safeY}%;${alignStyle}">`;
-          for (let i = 0; i < itemStr.length; i++) {
-            const expChar = itemStr[i];
-            const typChar = typed[cursor++];
-            if (typChar === expChar) {
-              groupHtml += `<span class="diff-spatial-char ok">${escapeHtml(expChar)}</span>`;
-            } else {
-              const shown = typChar ?? '—';
-              groupHtml += `<span class="diff-spatial-char err" data-expected="${escapeHtml(expChar)}" data-typed="${escapeHtml(shown)}">${escapeHtml(shown)}</span>`;
+          const mat = getSlotDisplayMatrix(pos, config.discipline, baseGroupSize, effRows);
+          if (config.discipline === 'binaries' && mat.rows > 1) {
+            let groupHtml = `<div class="diff-spatial-group is-matrix" style="left:${safeX}%; top:${safeY}%; --matrix-cols:${mat.cols};">`;
+            for (let r = 0; r < mat.rows; r++) {
+              const rowSlice = itemStr.slice(r * mat.cols, (r + 1) * mat.cols);
+              if (rowSlice.length > 0) {
+                groupHtml += '<span class="slot-matrix-row">';
+                for (let i = 0; i < rowSlice.length; i++) {
+                  const expChar = rowSlice[i];
+                  const typChar = typed[cursor++];
+                  if (typChar === expChar) {
+                    groupHtml += `<span class="diff-spatial-char ok">${escapeHtml(expChar)}</span>`;
+                  } else {
+                    const shown = typChar ?? '—';
+                    groupHtml += `<span class="diff-spatial-char err" data-expected="${escapeHtml(expChar)}" data-typed="${escapeHtml(shown)}">${escapeHtml(shown)}</span>`;
+                  }
+                }
+                groupHtml += '</span>';
+              } else {
+                groupHtml += '<span class="slot-matrix-row is-empty" aria-hidden="true">&nbsp;</span>';
+              }
             }
+            groupHtml += '</div>';
+            html += groupHtml;
+          } else {
+            const missing = getDecimalSlotAlignMissingChars(itemStr.length, pos, baseGroupSize);
+            const alignStyle = missing > 0 ? ` --slot-align-missing:${missing};` : '';
+            let groupHtml = `<div class="diff-spatial-group" style="left:${safeX}%; top:${safeY}%;${alignStyle}">`;
+            for (let i = 0; i < itemStr.length; i++) {
+              const expChar = itemStr[i];
+              const typChar = typed[cursor++];
+              if (typChar === expChar) {
+                groupHtml += `<span class="diff-spatial-char ok">${escapeHtml(expChar)}</span>`;
+              } else {
+                const shown = typChar ?? '—';
+                groupHtml += `<span class="diff-spatial-char err" data-expected="${escapeHtml(expChar)}" data-typed="${escapeHtml(shown)}">${escapeHtml(shown)}</span>`;
+              }
+            }
+            groupHtml += '</div>';
+            html += groupHtml;
           }
-          groupHtml += '</div>';
-          html += groupHtml;
         });
         container.innerHTML = html;
         return;
@@ -5254,14 +5447,24 @@
       }
 
       if (slots) {
+        const baseRows =
+          att.discipline === 'binaries'
+            ? att.isFree
+              ? att.binaryFreeRows || att.binaryRows || 1
+              : att.binaryRows || (att.binaryLayout === 'stack2' ? 2 : att.binaryLayout === 'stack3' ? 3 : 1)
+            : 1;
         html = `<div class="history-spatial-preview" style="font-size:${effectiveFs}px;">`;
         att.items.forEach((text, idx) => {
           const pos = slots[idx] || { x: 50, y: 50 };
           const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos?.x) || 0)));
           const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos?.y) || 0)));
-          const missing = getDecimalSlotAlignMissingChars(text.length, pos, baseGroupSize, att.discipline);
+          const formatted = formatSlotContentHTML(text, pos, att.discipline, baseGroupSize, baseRows);
+          const missing = formatted.isMatrix
+            ? 0
+            : getDecimalSlotAlignMissingChars(text.length, pos, baseGroupSize, att.discipline);
           const alignStyle = missing > 0 ? ` --slot-align-missing:${missing};` : '';
-          html += `<div class="history-spatial-item" style="left:${safeX}%; top:${safeY}%;${alignStyle}">${escapeHtml(text)}</div>`;
+          const extraClass = formatted.isMatrix ? ' is-matrix' : '';
+          html += `<div class="history-spatial-item${extraClass}" style="left:${safeX}%; top:${safeY}%;${alignStyle}">${formatted.html}</div>`;
         });
         html += '</div>';
         els.historyDisplay.innerHTML = html;
@@ -5301,7 +5504,8 @@
       decimalLength: config.decimalLength,
       decimalFreeBlockSize: config.decimalFreeBlockSize,
       binaryLength: config.binaryLength,
-      binaryFreeBlockSize: config.binaryFreeBlockSize
+      binaryFreeBlockSize: config.binaryFreeBlockSize,
+      binaryFreeRows: config.binaryFreeRows
     };
   }
 
@@ -5316,6 +5520,13 @@
     }
     if ([1, 2, 3, 4].includes(Number(snap.binaryFreeBlockSize))) {
       config.binaryFreeBlockSize = Number(snap.binaryFreeBlockSize);
+      if ([2, 3, 4].includes(config.binaryFreeBlockSize)) {
+        config.binaryCols = config.binaryFreeBlockSize;
+      }
+    }
+    if ([1, 2, 3].includes(Number(snap.binaryFreeRows))) {
+      config.binaryFreeRows = Number(snap.binaryFreeRows);
+      config.binaryRows = config.binaryFreeRows;
     }
     const isDec = config.discipline === 'decimals';
     els.inputDecLength.value = config.decimalLength;
@@ -5399,6 +5610,11 @@
           out.size = slotSizes[idx];
         } else if (Number.isInteger(s.size)) {
           out.size = s.size;
+        }
+        if (config.discipline === 'binaries') {
+          const shape = getBinarySlotShape(s);
+          out.cols = shape.cols;
+          out.rows = shape.rows;
         }
         return out;
       })
@@ -5497,6 +5713,10 @@
       const nextSlot = { x: nx, y: ny };
       if (Number.isInteger(orig.size) && orig.size !== defSize) {
         nextSlot.size = orig.size;
+      }
+      if (config.discipline === 'binaries') {
+        if (Number.isInteger(orig.cols)) nextSlot.cols = orig.cols;
+        if (Number.isInteger(orig.rows)) nextSlot.rows = orig.rows;
       }
       targetSlots.push(nextSlot);
       newIndices.add(newIdx);
@@ -5651,15 +5871,88 @@
     const trailing = allSlots.slice(count);
     const defSize = getActiveFreeDefaultSize();
     const slotSizes = getActiveFreeSlotSizes(visible);
+    const isBin = config.discipline === 'binaries';
 
     const mergedSize = selected.reduce((sum, idx) => sum + (slotSizes[idx] || defSize), 0);
     const isContiguous = selected.every((val, i) => i === 0 || val === selected[i - 1] + 1);
 
+    const { refW } = getStageReferenceDimensions();
+    const canvasW = els.layoutCanvas?.clientWidth || refW;
+    const canvasH = els.layoutCanvas?.clientHeight || canvasW / CANVAS_ASPECT_RATIO;
+    const fs = Math.max(6, getEffectiveFontSize(config.fontSize, true) * getCanvasFontScale());
+    const { stepX, stepY } = getEditorGridSteps();
+
+    let mergedCols = mergedSize;
+    let mergedRows = 1;
     let mx = visible[selected[0]].x;
     let my = visible[selected[0]].y;
-    if (isContiguous) {
+
+    if (isBin) {
+      const rowTolY = Math.max(1.8, ((0.72 * fs) / canvasH) * 100);
+      const selMeta = selected.map((idx) => {
+        const s = visible[idx];
+        const shape = getBinarySlotShape(s);
+        return {
+          idx,
+          x: s.x,
+          y: s.y,
+          cols: shape.cols,
+          rows: shape.rows,
+          effSize: slotSizes[idx] || shape.size
+        };
+      });
+
+      const byY = [...selMeta].sort((a, b) =>
+        Math.abs(a.y - b.y) > rowTolY ? a.y - b.y : a.x - b.x
+      );
+      const visualRows = [];
+      byY.forEach((item) => {
+        const lastRow = visualRows[visualRows.length - 1];
+        if (lastRow && Math.abs(item.y - lastRow[0].y) <= rowTolY) {
+          lastRow.push(item);
+        } else {
+          visualRows.push([item]);
+        }
+      });
+
+      if (visualRows.length === 1) {
+        const sameRows = visualRows[0].every((m) => m.rows === visualRows[0][0].rows);
+        if (sameRows && visualRows[0][0].rows > 1) {
+          mergedRows = visualRows[0][0].rows;
+          mergedCols = Math.max(1, Math.ceil(mergedSize / mergedRows));
+        } else {
+          mergedRows = 1;
+          mergedCols = mergedSize;
+        }
+      } else {
+        mergedRows = visualRows.reduce((sum, vr) => sum + Math.max(...vr.map((m) => m.rows)), 0);
+        mergedCols = Math.max(
+          1,
+          ...visualRows.map((vr) =>
+            vr.reduce((sum, m) => sum + Math.min(m.cols, m.effSize), 0)
+          )
+        );
+      }
+
+      if (isContiguous || visualRows.length > 1) {
+        const xs = selMeta.map((m) => m.x);
+        const ys = selMeta.map((m) => m.y);
+        mx = (Math.min(...xs) + Math.max(...xs)) / 2;
+        my = (Math.min(...ys) + Math.max(...ys)) / 2;
+      }
+    } else if (isContiguous) {
       mx = selected.reduce((sum, idx) => sum + visible[idx].x, 0) / selected.length;
       my = selected.reduce((sum, idx) => sum + visible[idx].y, 0) / selected.length;
+    }
+
+    if (config.snapToGrid) {
+      const approxW = Math.max(2.2, (((mergedCols * 0.64 + 0.16) * fs + 8) / canvasW) * 100);
+      const approxH = Math.max(2.6, (((mergedRows * 1.04 * fs + 4) / canvasH) * 100));
+      const boxW = Math.ceil(approxW / stepX) * stepX;
+      const boxH = Math.ceil(approxH / stepY) * stepY;
+      const snapped = snapSlotBoxToGrid(mx, my, boxW / 2, boxH / 2);
+      mx = snapped.x;
+      my = snapped.y;
     }
 
     const snapBefore = captureEditorSnapshot();
@@ -5674,19 +5967,22 @@
           x: roundCoord(Math.max(3, Math.min(97, mx))),
           y: roundCoord(Math.max(5, Math.min(95, my)))
         };
-        if (mergedSize !== defSize) {
+        if (isBin) {
+          mergedSlot.size = mergedSize;
+          mergedSlot.cols = mergedCols;
+          mergedSlot.rows = mergedRows;
+        } else if (mergedSize !== defSize) {
           mergedSlot.size = mergedSize;
         }
         nextVisible.push(mergedSlot);
       } else if (!selectedSet.has(idx)) {
-        nextVisible.push(slot);
+        nextVisible.push({ ...slot });
       }
     });
 
     setEditorTargetSlots([...nextVisible, ...trailing]);
     runtime.selectedSlots = new Set([firstIdx]);
     renderEditorCanvas();
-    if (config.snapToGrid) resnapAllSlotsToGrid({ recordUndo: false });
   }
 
   function canSplitDecimalSlots(indices) {
@@ -5706,26 +6002,38 @@
     const visible = allSlots.slice(0, count);
     const trailing = allSlots.slice(count);
     const slotSizes = getActiveFreeSlotSizes(visible);
-    const defSize = getActiveFreeDefaultSize();
+    const isBin = config.discipline === 'binaries';
+    const defSize = isBin ? config.binaryFreeBlockSize || 3 : config.decimalFreeBlockSize;
 
     const targetSet = new Set(indices.filter((idx) => idx >= 0 && idx < count));
-    const hasAboveDefault = Array.from(targetSet).some((idx) => (slotSizes[idx] || 1) > defSize);
+    const hasMultiRowBinaryMatrix =
+      isBin &&
+      Array.from(targetSet).some((idx) => {
+        const shape = getBinarySlotShape(visible[idx]);
+        const effSize = slotSizes[idx] || shape.size;
+        return shape.rows > 1 && effSize > shape.cols;
+      });
+    const hasAboveDefault =
+      !hasMultiRowBinaryMatrix &&
+      Array.from(targetSet).some((idx) => (slotSizes[idx] || 1) > defSize);
 
     const { refW } = getStageReferenceDimensions();
     const canvasW = els.layoutCanvas?.clientWidth || refW;
     const canvasH = els.layoutCanvas?.clientHeight || canvasW / CANVAS_ASPECT_RATIO;
-    const fs = Math.max(6, getEffectiveFontSize(config.fontSize, true) * (canvasW / refW));
+    const fs = Math.max(6, getEffectiveFontSize(config.fontSize, true) * getCanvasFontScale());
     const { stepX, stepY } = getEditorGridSteps();
 
-    const rawBoxW = (chars) => Math.max(2.2, (((chars * 0.64 + 0.16) * fs + 8) / canvasW) * 100);
-    const slotW = (chars) => (config.snapToGrid ? Math.ceil(rawBoxW(chars) / stepX) * stepX : rawBoxW(chars));
+    const charWPct = ((0.62 * fs) / canvasW) * 100;
+    const rawBoxW = (chars) => Math.max(2.0, (((chars * 0.64 + 0.14) * fs + 6) / canvasW) * 100);
+    const slotW = (chars) =>
+      config.snapToGrid ? Math.ceil(rawBoxW(chars) / stepX) * stepX : rawBoxW(chars);
     const gapW = config.snapToGrid
       ? Math.max(stepX, Math.ceil((((0.16 * fs) / canvasW) * 100) / stepX) * stepX)
-      : Math.max(1.2, ((0.2 * fs) / canvasW) * 100);
-    const rowHalfH = Math.max(2.5, ((((1.25 * fs + 4) / canvasH) * 100) / 2));
-    const rowStepY = config.snapToGrid
-      ? Math.max(stepY * 2, Math.ceil((rowHalfH * 2 + 2) / stepY) * stepY)
-      : rowHalfH * 2 + 2.5;
+      : Math.max(0.9, ((0.18 * fs) / canvasW) * 100);
+    const rowHalfH = Math.max(2.0, (((1.08 * fs + 4) / canvasH) * 100) / 2);
+    const rowPitchY = config.snapToGrid
+      ? Math.max(stepY, Math.ceil((((1.04 * fs) / canvasH) * 100) / stepY) * stepY)
+      : Math.max(2.6, ((1.06 * fs) / canvasH) * 100);
 
     const snapLeftEdge = (leftPct, widthPct) => {
       if (!config.snapToGrid) return Math.max(3, Math.min(97 - widthPct, leftPct));
@@ -5735,31 +6043,73 @@
       return Math.max(minLeft, Math.min(Math.max(minLeft, maxLeft), snapped));
     };
 
-    const snapSlotCenter = (cx, cy, chars) => {
-      const w = slotW(chars);
-      const x = snapLeftEdge(cx - w / 2, w) + w / 2;
-      const y = config.snapToGrid
-        ? snapSlotBoxToGrid(x, cy, w / 2, rowHalfH).y
-        : Math.max(5, Math.min(95, cy));
-      return { x: roundCoord(x), y: roundCoord(y) };
+    const snapY = (cy, widthPct) => {
+      if (!config.snapToGrid) return Math.max(5, Math.min(95, cy));
+      return snapSlotBoxToGrid(50, cy, widthPct / 2, rowHalfH).y;
     };
 
     const snapBefore = captureEditorSnapshot();
     pushEditorUndoSnapshot(snapBefore);
 
     const nextVisible = [];
-    const nextSizes = [];
     const nextSelected = new Set();
-    const expandedGroups = [];
 
     visible.forEach((slot, idx) => {
       const effSize = slotSizes[idx] || 1;
       if (!targetSet.has(idx)) {
         nextVisible.push({ ...slot });
-        nextSizes.push(effSize);
         return;
       }
 
+      // 1) En binarios: si es matriz de varias filas (ej. 3x2 = 6), partir primero por filas (dos de 3)
+      if (isBin) {
+        const shape = getBinarySlotShape(slot);
+        if (shape.rows > 1 && effSize > shape.cols) {
+          const rowChunks = [];
+          let rem = effSize;
+          while (rem > 0) {
+            const take = Math.min(shape.cols, rem);
+            rowChunks.push(take);
+            rem -= take;
+          }
+
+          let prevRowY = -Infinity;
+          rowChunks.forEach((cLen, rIdx) => {
+            const w = slotW(cLen);
+            const rawY = slot.y + (rIdx - (shape.rows - 1) / 2) * rowPitchY;
+            let sy = snapY(rawY, w);
+            if (sy < prevRowY + rowPitchY - 0.05) {
+              sy = Math.min(95, prevRowY + rowPitchY);
+            }
+            prevRowY = sy;
+
+            // Si la última fila tiene menos bits que shape.cols, alinear a la izquierda bajo la matriz
+            const leftShift = cLen < shape.cols ? ((shape.cols - cLen) * charWPct) / 2 : 0;
+            const rawX = slot.x - leftShift;
+            const sx = config.snapToGrid
+              ? snapLeftEdge(rawX - w / 2, w) + w / 2
+              : Math.max(3, Math.min(97, rawX));
+
+            nextSelected.add(nextVisible.length);
+            nextVisible.push({
+              x: roundCoord(sx),
+              y: roundCoord(sy),
+              size: cLen,
+              cols: cLen,
+              rows: 1
+            });
+          });
+          return;
+        }
+
+        if (hasMultiRowBinaryMatrix) {
+          nextSelected.add(nextVisible.length);
+          nextVisible.push({ ...slot });
+          return;
+        }
+      }
+
+      // 2) Separación horizontal de una fila (o bloque decimal) en su propia posición sin mover ningún otro grupo
       let chunkLengths = null;
       if (hasAboveDefault) {
         if (effSize > defSize) {
@@ -5778,132 +6128,33 @@
       if (!chunkLengths || chunkLengths.length <= 1) {
         nextSelected.add(nextVisible.length);
         nextVisible.push({ ...slot });
-        nextSizes.push(effSize);
         return;
       }
 
       const widths = chunkLengths.map(slotW);
       const totalW = widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * gapW;
-      const groupStartIdx = nextVisible.length;
+      const baseY = snapY(slot.y, widths[0]);
+      let startLeft = Math.max(3, Math.min(97 - totalW, slot.x - totalW / 2));
+      startLeft = snapLeftEdge(startLeft, totalW);
 
-      if (totalW <= 94) {
-        let baseY = snapSlotCenter(slot.x, slot.y, chunkLengths[0]).y;
-        const findPrevRightOnRow = (rowY, maxCenterX) => {
-          let maxR = 3;
-          for (let p = 0; p < nextVisible.length; p++) {
-            if (Math.abs(nextVisible[p].y - rowY) < rowHalfH * 1.4 && nextVisible[p].x <= maxCenterX + 1) {
-              const pRight = nextVisible[p].x + slotW(nextSizes[p]) / 2;
-              if (pRight + gapW > maxR) maxR = pRight + gapW;
-            }
-          }
-          return maxR;
+      let curLeft = startLeft;
+      chunkLengths.forEach((cLen, cIdx) => {
+        const w = widths[cIdx];
+        const subSlot = {
+          x: roundCoord(Math.max(3, Math.min(97, curLeft + w / 2))),
+          y: roundCoord(baseY)
         };
-
-        let minLeftBound = findPrevRightOnRow(baseY, slot.x);
-        let startLeft = Math.max(minLeftBound, slot.x - totalW / 2);
-        if (startLeft + totalW > 97) {
-          // Si no cabe a la derecha en esta fila, intentar ajustar a la derecha sin invadir la ficha previa;
-          // si aun así no cabe, pasar el grupo completo a la fila siguiente.
-          const candidateLeft = Math.max(minLeftBound, 97 - totalW);
-          if (candidateLeft + totalW <= 97) {
-            startLeft = candidateLeft;
-          } else {
-            baseY = Math.min(93, baseY + rowStepY);
-            minLeftBound = findPrevRightOnRow(baseY, 100);
-            startLeft = Math.max(3, minLeftBound);
-            if (startLeft + totalW > 97) {
-              startLeft = Math.max(3, 97 - totalW);
-            }
-          }
+        if (isBin) {
+          subSlot.size = cLen;
+          subSlot.cols = cLen;
+          subSlot.rows = 1;
+        } else if (cLen !== defSize) {
+          subSlot.size = cLen;
         }
-        startLeft = snapLeftEdge(startLeft, totalW);
-        if (startLeft < minLeftBound && minLeftBound + totalW <= 97) {
-          startLeft = config.snapToGrid
-            ? 50 + Math.ceil((minLeftBound - 50) / stepX) * stepX
-            : minLeftBound;
-        }
-
-        let curLeft = startLeft;
-        chunkLengths.forEach((cLen, cIdx) => {
-          const w = widths[cIdx];
-          const subSlot = {
-            x: roundCoord(curLeft + w / 2),
-            y: roundCoord(baseY)
-          };
-          if (cLen !== defSize) {
-            subSlot.size = cLen;
-          }
-          nextSelected.add(nextVisible.length);
-          nextVisible.push(subSlot);
-          nextSizes.push(cLen);
-          curLeft += w + gapW;
-        });
-      } else {
-        // Grupo muy grande: envolver ordenadamente en filas pegadas desde el margen izquierdo
-        let curLeft = snapLeftEdge(Math.max(3, slot.x - 30), widths[0]);
-        let curY = snapSlotCenter(slot.x, slot.y, chunkLengths[0]).y;
-        chunkLengths.forEach((cLen, cIdx) => {
-          const w = widths[cIdx];
-          if (curLeft + w > 97 && curLeft > 3) {
-            curLeft = snapLeftEdge(3, w);
-            curY = Math.min(93, curY + rowStepY);
-          }
-          const subSlot = {
-            x: roundCoord(curLeft + w / 2),
-            y: roundCoord(curY)
-          };
-          if (cLen !== defSize) {
-            subSlot.size = cLen;
-          }
-          nextSelected.add(nextVisible.length);
-          nextVisible.push(subSlot);
-          nextSizes.push(cLen);
-          curLeft += w + gapW;
-        });
-      }
-
-      expandedGroups.push({
-        startIdx: groupStartIdx,
-        endIdx: nextVisible.length - 1,
-        origY: slot.y
+        nextSelected.add(nextVisible.length);
+        nextVisible.push(subSlot);
+        curLeft += w + gapW;
       });
-    });
-
-    // Empujar lateralmente hacia la derecha (sin solapar) las fichas de la misma fila que quedaron debajo del grupo ampliado
-    expandedGroups.forEach((grp) => {
-      const grpLastIdx = grp.endIdx;
-      let prevRight = nextVisible[grpLastIdx].x + slotW(nextSizes[grpLastIdx]) / 2;
-      let activeRowY = nextVisible[grpLastIdx].y;
-      let wrapped = false;
-
-      for (let i = grpLastIdx + 1; i < nextVisible.length; i++) {
-        const s = nextVisible[i];
-        const onRow = Math.abs(s.y - activeRowY) < rowHalfH * 1.4 || (wrapped && Math.abs(s.y - grp.origY) < rowHalfH * 1.4);
-        if (!onRow) continue;
-
-        const w = slotW(nextSizes[i]);
-        const sLeft = s.x - w / 2;
-        if (wrapped || sLeft < prevRight + gapW - 0.05) {
-          const neededLeft = prevRight + gapW;
-          const snappedL = config.snapToGrid
-            ? 50 + Math.ceil((neededLeft - 50) / stepX) * stepX
-            : neededLeft;
-          if (snappedL + w <= 97) {
-            s.y = roundCoord(activeRowY);
-            s.x = roundCoord(snappedL + w / 2);
-            prevRight = s.x + w / 2;
-            continue;
-          }
-          // Si ya no cabe a la derecha en la misma fila, bajar ordenadamente a la fila siguiente
-          wrapped = true;
-          activeRowY = roundCoord(Math.min(93, activeRowY + rowStepY));
-          s.y = activeRowY;
-          s.x = roundCoord(snapLeftEdge(3, w) + w / 2);
-          prevRight = s.x + w / 2;
-        } else {
-          break;
-        }
-      }
     });
 
     setEditorTargetSlots([...nextVisible, ...trailing]);
@@ -6891,7 +7142,8 @@
       const disc = config.discipline;
       const defBlock = disc === 'decimals' ? config.decimalFreeBlockSize : config.binaryFreeBlockSize;
       const totalLen = disc === 'decimals' ? config.decimalLength : config.binaryLength;
-      const stdCount = Math.ceil(totalLen / defBlock);
+      const binRows = disc === 'binaries' ? config.binaryFreeRows || config.binaryRows || 1 : 1;
+      const stdCount = Math.ceil(totalLen / (defBlock * binRows));
       const resetSlots = buildStandardSlots(
         disc,
         stdCount,
@@ -6910,7 +7162,7 @@
     renderEditorCanvas();
   }
 
-  function getSampleTextForSlot(idx, slotSizes = null) {
+  function getSampleTextForSlot(idx, slotSizes = null, visibleSlots = null) {
     if (config.discipline === 'decimals') {
       if (Array.isArray(slotSizes)) {
         let offset = 0;
@@ -6931,16 +7183,19 @@
       }
       return sample;
     }
-    const bits = getCurrentBinaryGroupSize();
-    const full = (idx % (1 << bits)).toString(2).padStart(bits, '0');
-    if (Array.isArray(slotSizes)) {
-      const len = slotSizes[idx] || bits;
-      if (len <= bits) return full.slice(0, len);
-      let out = '';
-      while (out.length < len) out += full;
-      return out.slice(0, len);
+    const baseCols = getCurrentBinaryGroupSize();
+    const slotObj = Array.isArray(visibleSlots) ? visibleSlots[idx] : null;
+    const shape = getBinarySlotShape(slotObj, baseCols, getCurrentBinaryRows());
+    const len = Array.isArray(slotSizes) ? slotSizes[idx] || shape.size : shape.size;
+    const rowCols = Math.max(1, shape.cols);
+    const mod = 1 << Math.min(rowCols, 12);
+    let out = '';
+    const numRows = Math.max(1, Math.ceil(len / rowCols));
+    for (let r = 0; r < numRows; r++) {
+      const val = ((idx * Math.max(1, shape.rows) + r) % mod).toString(2).padStart(rowCols, '0');
+      out += val.slice(-rowCols);
     }
-    return full;
+    return out.slice(0, len);
   }
 
   function getCanvasFontScale() {
@@ -7126,20 +7381,34 @@
 
     const slotSizes = getActiveFreeSlotSizes(visibleSlots);
     const baseGroupSize = getCurrentCharsPerItem();
+    const baseBinRows = config.discipline === 'binaries' ? getCurrentBinaryRows() : 1;
+    const legacyFlat =
+      config.discipline === 'binaries' &&
+      isLegacyFlatBinarySlots(visibleSlots, config.binaryLength, baseGroupSize, baseBinRows);
+    const effBinRows = legacyFlat ? 1 : baseBinRows;
 
     visibleSlots.forEach((slot, idx) => {
-      const sampleText = getSampleTextForSlot(idx, slotSizes);
+      const sampleText = getSampleTextForSlot(idx, slotSizes, visibleSlots);
+      const formatted = formatSlotContentHTML(
+        sampleText,
+        slot,
+        config.discipline,
+        baseGroupSize,
+        effBinRows
+      );
       const item = document.createElement('div');
-      item.className = 'draggable-slot';
+      item.className = `draggable-slot${formatted.isMatrix ? ' is-matrix' : ''}`;
       item.dataset.slotIdx = String(idx);
       item.style.left = `${slot.x}%`;
       item.style.top = `${slot.y}%`;
       item.style.fontSize = `${previewFontSize}px`;
-      const alignMissing = getDecimalSlotAlignMissingChars(sampleText.length, slot, baseGroupSize);
+      const alignMissing = formatted.isMatrix
+        ? 0
+        : getDecimalSlotAlignMissingChars(sampleText.length, slot, baseGroupSize);
       if (alignMissing > 0) {
         item.style.setProperty('--slot-align-missing', String(alignMissing));
       }
-      item.innerHTML = `<span class="slot-index">#${idx + 1}</span><span>${escapeHtml(sampleText)}</span>`;
+      item.innerHTML = `<span class="slot-index">#${idx + 1}</span>${formatted.isMatrix ? formatted.html : `<span>${formatted.html}</span>`}`;
 
       attachDragHandlers(item, idx);
       item.addEventListener('contextmenu', (e) => openSlotContextMenu(e, idx));
@@ -8983,8 +9252,9 @@
         if (config.binaryFreeBlockSize !== nextCols) {
           pushEditorUndoSnapshot(captureEditorSnapshot());
           config.binaryFreeBlockSize = nextCols;
-          const newCount = getSlotCountForCurrentConfig();
-          const layout = config.binaryRows === 2 ? 'stack2' : config.binaryRows === 3 ? 'stack3' : 'inline';
+          const rows = config.binaryFreeRows || config.binaryRows || 1;
+          const newCount = Math.ceil(config.binaryLength / (nextCols * rows));
+          const layout = rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
           setEditorTargetSlots(buildStandardSlots('binaries', newCount, nextCols, layout), {
             markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
           });
@@ -9009,8 +9279,8 @@
       if (runtime.phase === 'EDITOR') {
         pushEditorUndoSnapshot(captureEditorSnapshot());
         config.binaryFreeRows = nextRows;
-        const newCount = getSlotCountForCurrentConfig();
         const cols = getCurrentBinaryGroupSize();
+        const newCount = Math.ceil(config.binaryLength / (cols * nextRows));
         const layout = nextRows === 2 ? 'stack2' : nextRows === 3 ? 'stack3' : 'inline';
         setEditorTargetSlots(buildStandardSlots('binaries', newCount, cols, layout), {
           markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
@@ -9360,10 +9630,12 @@
         if (!config.freeDraftSlotsByDiscipline) {
           config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
         }
-        const count = getSlotCountForCurrentConfig();
-        const layout = config.binaryRows === 2 ? 'stack2' : config.binaryRows === 3 ? 'stack3' : 'inline';
+        const cols = config.binaryFreeBlockSize || 3;
+        const rows = config.binaryFreeRows || 1;
+        const count = Math.ceil(config.binaryLength / (cols * rows));
+        const layout = rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
         config.freeDraftSlotsByDiscipline.binaries = cloneSlots(
-          buildStandardSlots('binaries', count, config.binaryFreeBlockSize, layout)
+          buildStandardSlots('binaries', count, cols, layout)
         );
         persistConfig();
         syncUI();
@@ -9606,12 +9878,17 @@
     for (let i = 0; i < limit; i++) {
       const node = els.layoutCanvas.querySelector(`.draggable-slot[data-slot-idx="${i}"]`);
       const half = getSlotHalfSizePct(node);
+      const slotRows =
+        config.discipline === 'binaries'
+          ? getBinarySlotShape(next[i]).rows
+          : 1;
       items.push({
         idx: i,
         origX: next[i].x,
         origY: next[i].y,
         halfW: half.halfW,
-        halfH: half.halfH
+        halfH: half.halfH,
+        rows: slotRows
       });
     }
 
@@ -9632,14 +9909,17 @@
         const origDx = Math.abs(it.origX - prev.origX);
         const origDy = it.origY - prev.origY;
         const xOverlap = Math.abs(nx - prev.x) < (it.halfW + prev.halfW) * 0.75;
+        const pairTextDy = Math.max(
+          stepY,
+          Math.ceil(((((prev.rows + it.rows) * 0.52 * previewFs) / canvasH) * 100) / stepY) * stepY
+        );
         if (xOverlap && origDy > 0.5) {
-          const minDy = Math.min(minTextDyPct, Math.ceil(origDy / stepY) * stepY);
-          const safeMinDy = Math.max(minTextDyPct, minDy);
+          const safeMinDy = Math.max(minTextDyPct, pairTextDy);
           if (ny - prev.y < safeMinDy - 0.05) {
             const stepsNeeded = Math.ceil((prev.y + safeMinDy - ny) / stepY);
             ny = Math.min(96, ny + stepsNeeded * stepY);
           }
-        } else if (Math.abs(ny - prev.y) < minTextDyPct * 0.6 && origDx > 0.5) {
+        } else if (Math.abs(ny - prev.y) < pairTextDy * 0.6 && origDx > 0.5) {
           const minDx = Math.max(stepX, Math.ceil((it.halfW + prev.halfW) / stepX) * stepX);
           if (Math.abs(nx - prev.x) < minDx - 0.05) {
             const dir = it.origX >= prev.origX ? 1 : -1;
