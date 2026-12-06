@@ -498,7 +498,7 @@
   }
 
   async function reconcileWithCloud({ openModalOnConflict = false, manual = false } = {}) {
-    if (!supabaseClient || !state.user) return;
+    if (!supabaseClient || !state.user || state.isSyncing) return;
     if (!navigator.onLine) {
       state.status = 'offline';
       if (manual) setFeedback('warning', 'Sin conexión a internet. Tus datos locales están a salvo.');
@@ -999,6 +999,14 @@
         state.status = 'offline';
         renderModal();
       }
+    });
+
+    // Al volver a la pestaña/app desde otro dispositivo, comprobar si hay cambios más recientes en la nube
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      if (!navigator.onLine || !supabaseClient || !state.user) return;
+      if (state.isSyncing || state.pendingConflict || state.isApplyingRemote) return;
+      reconcileWithCloud({ openModalOnConflict: false, manual: false });
     });
 
     // Arrancar conexión con Supabase en segundo plano sin bloquear el arranque local

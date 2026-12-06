@@ -97,11 +97,11 @@
         y: roundCoord(Math.max(0, Math.min(100, Number(s?.y) || 0)))
       };
       const sz = Number(s?.size);
-      if (Number.isInteger(sz) && sz >= 1 && sz <= 200) {
+      if (Number.isInteger(sz) && sz >= 1 && sz <= 300) {
         out.size = sz;
       }
       const cols = Number(s?.cols);
-      if (Number.isInteger(cols) && cols >= 1 && cols <= 200) {
+      if (Number.isInteger(cols) && cols >= 1 && cols <= 300) {
         out.cols = cols;
       }
       const rows = Number(s?.rows);
@@ -156,7 +156,7 @@
     return /^[a-zA-Z0-9_.-]{1,64}$/.test(trimmed) ? trimmed : null;
   }
 
-  function sanitizeSlotsArray(rawSlots, maxSlots = 200) {
+  function sanitizeSlotsArray(rawSlots, maxSlots = 300) {
     if (!Array.isArray(rawSlots) || rawSlots.length === 0) return null;
     const limit = Math.min(rawSlots.length, maxSlots);
     const clean = [];
@@ -171,11 +171,11 @@
         y: roundCoord(Math.max(0, Math.min(100, y)))
       };
       const sz = Number(s.size);
-      if (Number.isInteger(sz) && sz >= 1 && sz <= 200) {
+      if (Number.isInteger(sz) && sz >= 1 && sz <= 300) {
         cleanSlot.size = sz;
       }
       const cols = Number(s.cols);
-      if (Number.isInteger(cols) && cols >= 1 && cols <= 200) {
+      if (Number.isInteger(cols) && cols >= 1 && cols <= 300) {
         cleanSlot.cols = cols;
       }
       const rows = Number(s.rows);
@@ -189,7 +189,7 @@
 
   function sanitizePanelObject(rawPanel, fallbackDisc = 'decimals') {
     if (!isPlainJsonObj(rawPanel) || rawPanel.isDefault) return null;
-    const cleanSlots = sanitizeSlotsArray(rawPanel.slots, 200);
+    const cleanSlots = sanitizeSlotsArray(rawPanel.slots, 300);
     if (!cleanSlots) return null;
     const disc =
       rawPanel.discipline === 'binaries'
@@ -221,7 +221,7 @@
       }
     } else if (disc === 'binaries') {
       const binLen = Number(rawPanel.binaryLength);
-      if (Number.isInteger(binLen) && binLen >= 1 && binLen <= 200) {
+      if (Number.isInteger(binLen) && binLen >= 1 && binLen <= 300) {
         result.binaryLength = binLen;
       }
       const binBlk = Number(rawPanel.binaryFreeBlockSize);
@@ -376,7 +376,7 @@
     },
 
     snapToGrid: true,
-    gridSnapStep: 2,
+    gridSnapStep: 1,
     zenAnchor: { x: 50, y: 50 }
   };
 
@@ -825,7 +825,7 @@
     }
 
     const binaryLength = Number.isFinite(Number(profile.binaryLength))
-      ? Math.min(200, Math.max(1, parseInt(profile.binaryLength, 10)))
+      ? Math.min(300, Math.max(1, parseInt(profile.binaryLength, 10)))
       : DEFAULT_CONFIG.binaryLength;
     const binaryCols = [2, 3, 4].includes(Number(profile.binaryCols))
       ? Number(profile.binaryCols)
@@ -1059,7 +1059,7 @@
         Number.isFinite(Number(profile.binaryLength)) &&
         parseInt(profile.binaryLength, 10) !== def.binaryLength
       ) {
-        out.binaryLength = Math.min(200, Math.max(1, parseInt(profile.binaryLength, 10)));
+        out.binaryLength = Math.min(300, Math.max(1, parseInt(profile.binaryLength, 10)));
       }
       if ([2, 3, 4].includes(Number(profile.binaryCols)) && Number(profile.binaryCols) !== def.binaryCols) {
         out.binaryCols = Number(profile.binaryCols);
@@ -1126,7 +1126,7 @@
       fontSize,
       zenAnchor: normalizeZenAnchor(profile.zenAnchor ?? def.zenAnchor),
       activePresetId: sanitizeSafeId(profile.activePresetId),
-      freeDraftSlots: sanitizeSlotsArray(profile.freeDraftSlots, 200)
+      freeDraftSlots: sanitizeSlotsArray(profile.freeDraftSlots, 300)
     };
 
     if (disc === 'decimals') {
@@ -1150,7 +1150,7 @@
       expanded.activeDecimalPanelId = sanitizeSafeId(profile.activeDecimalPanelId);
     } else {
       expanded.binaryLength = Number.isFinite(Number(profile.binaryLength))
-        ? Math.min(200, Math.max(1, parseInt(profile.binaryLength, 10)))
+        ? Math.min(300, Math.max(1, parseInt(profile.binaryLength, 10)))
         : def.binaryLength;
       expanded.binaryCols = [2, 3, 4].includes(Number(profile.binaryCols))
         ? Number(profile.binaryCols)
@@ -1494,7 +1494,7 @@
       }
     } else {
       if (Number.isFinite(Number(profile.binaryLength))) {
-        config.binaryLength = Math.min(200, Math.max(1, parseInt(profile.binaryLength, 10)));
+        config.binaryLength = Math.min(300, Math.max(1, parseInt(profile.binaryLength, 10)));
       }
       if ([2, 3, 4].includes(Number(profile.binaryCols))) {
         config.binaryCols = Number(profile.binaryCols);
@@ -1535,7 +1535,7 @@
       if (!config.freeDraftSlotsByDiscipline) {
         config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
       }
-      const cleanDraft = sanitizeSlotsArray(profile.freeDraftSlots, 200);
+      const cleanDraft = sanitizeSlotsArray(profile.freeDraftSlots, 300);
       if (cleanDraft) {
         config.freeDraftSlotsByDiscipline.binaries = cleanDraft;
       } else {
@@ -1715,10 +1715,10 @@
 
     const rawBinLen = parseInt(saved.binaryLength, 10);
     if (Number.isFinite(rawBinLen)) {
-      merged.binaryLength = Math.min(200, Math.max(1, rawBinLen));
+      merged.binaryLength = Math.min(300, Math.max(1, rawBinLen));
     } else if (Number.isFinite(parseInt(saved.binaryChainCount, 10))) {
       const legacyBits = [2, 3, 4].includes(Number(saved.binaryBitLength)) ? Number(saved.binaryBitLength) : 3;
-      merged.binaryLength = Math.min(200, Math.max(1, parseInt(saved.binaryChainCount, 10) * legacyBits));
+      merged.binaryLength = Math.min(300, Math.max(1, parseInt(saved.binaryChainCount, 10) * legacyBits));
     } else {
       merged.binaryLength = DEFAULT_CONFIG.binaryLength;
     }
@@ -1811,20 +1811,12 @@
       }
     };
 
-    merged.snapToGrid =
-      saved.snapToGrid === undefined ? DEFAULT_CONFIG.snapToGrid : Boolean(saved.snapToGrid);
-    const snapStep = Number(saved.gridSnapStep);
-    merged.gridSnapStep = VALID_GRID_STEPS.includes(snapStep)
-      ? snapStep
-      : Number.isFinite(snapStep)
-        ? VALID_GRID_STEPS.reduce((best, cur) =>
-            Math.abs(cur - snapStep) < Math.abs(best - snapStep) ? cur : best
-          )
-        : DEFAULT_CONFIG.gridSnapStep;
+    merged.snapToGrid = true;
+    merged.gridSnapStep = 1;
     merged.zenAnchor = normalizeZenAnchor(saved.zenAnchor);
     merged.freeDraftSlotsByDiscipline = {
       decimals: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.decimals, 200),
-      binaries: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.binaries, 200)
+      binaries: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.binaries, 300)
     };
     return merged;
   }
@@ -3012,11 +3004,11 @@
     const fontSize = refDims?.fontSize || getEffectiveFontSize(config.fontSize, false);
 
     const blockWidthPx = charsPerSlot * 0.6 * fontSize;
-    const gapXPx = 0.65 * fontSize;
+    const gapXPx = 0.45 * fontSize;
     const stepXPx = blockWidthPx + gapXPx;
 
-    const maxRowWidthPx = refW * (isMobileViewport() ? 0.88 : 0.8);
-    const maxCols = Math.max(1, Math.floor((maxRowWidthPx + gapXPx) / stepXPx));
+    const maxRowWidthPx = refW * (isMobileViewport() ? 0.86 : 0.74);
+    const maxCols = Math.min(10, Math.max(1, Math.floor((maxRowWidthPx + gapXPx) / stepXPx)));
 
     const stepXPct = (stepXPx / refW) * 100;
     const stepYPx = (1.2 + 0.55) * fontSize;
@@ -3030,26 +3022,54 @@
 
   function buildCompactRowSlots(count, charsPerSlot = getCurrentCharsPerItem(), refDims = null) {
     if (count <= 0) return [];
-    const { maxCols, stepXPct, stepYPct } = getUniformGridMetrics(charsPerSlot, refDims);
+    const baseDims = getStageReferenceDimensions();
+    const refW = refDims?.refW || baseDims.refW;
+    const refH = refDims?.refH || baseDims.refH;
+    const fontSize = refDims?.fontSize || getEffectiveFontSize(config.fontSize, false);
+    const { maxCols } = getUniformGridMetrics(charsPerSlot, refDims);
 
-    if (count === 1) return [{ x: 50, y: 50 }];
+    const aspect = refDims?.refW && refDims?.refH ? refW / refH : getEditorAspectRatio();
+    const gridStepX = 1;
+    const gridStepY = gridStepX * aspect;
+    const cellPx = refW / 100;
+
+    const boxWPx =
+      (charsPerSlot * 0.6 + Math.max(0, charsPerSlot - 1) * 0.04) * fontSize + 8;
+    const boxHPx = 1.2 * fontSize + 2;
+    const boxCols = Math.max(1, Math.ceil(boxWPx / cellPx - 0.02));
+    const boxRows = Math.max(1, Math.ceil(boxHPx / cellPx - 0.02));
+
+    const stepXPx = charsPerSlot * 0.6 * fontSize + 0.45 * fontSize;
+    const minRowPx = refDims?.minRowHeightPx || (1.36 * fontSize + 10);
+    const stepYPx = Math.max(refDims?.minVerticalRoom ? minRowPx : 0, 1.75 * fontSize);
+
+    const colStride = Math.max(boxCols + 1, Math.round(stepXPx / cellPx));
+    let rowStride = Math.max(boxRows + 2, Math.round(stepYPx / cellPx));
 
     const rows = Math.ceil(count / maxCols);
-    const totalHeightPct = (rows - 1) * stepYPct;
-    const startY = Math.max(10, 50 - totalHeightPct / 2);
+    const maxGridRows = Math.max(boxRows, Math.floor(86 / gridStepY));
+    if ((rows - 1) * rowStride + boxRows > maxGridRows && rows > 1) {
+      rowStride = Math.max(boxRows + 1, Math.floor((maxGridRows - boxRows) / (rows - 1)));
+    }
 
-    // Disposición en matriz: todas las filas alineadas desde la columna izquierda de la primera
     const matrixCols = Math.min(count, maxCols);
-    const matrixSpanPct = (matrixCols - 1) * stepXPct;
-    const startX = 50 - matrixSpanPct / 2;
+    const totalGridCols = (matrixCols - 1) * colStride + boxCols;
+    const totalGridRows = (rows - 1) * rowStride + boxRows;
+    const startColK = -Math.floor(totalGridCols / 2);
+    const minTopM = Math.ceil((6 - 50) / gridStepY);
+    const startRowM = Math.max(minTopM, -Math.floor(totalGridRows / 2));
 
     const slots = [];
     for (let i = 0; i < count; i++) {
       const r = Math.floor(i / maxCols);
       const c = i % maxCols;
 
-      const x = roundCoord(Math.max(4, Math.min(96, startX + c * stepXPct)));
-      const y = roundCoord(Math.max(8, Math.min(92, startY + r * stepYPct)));
+      const x = roundCoord(
+        Math.max(4, Math.min(96, 50 + (startColK + c * colStride + boxCols / 2) * gridStepX))
+      );
+      const y = roundCoord(
+        Math.max(8, Math.min(92, 50 + (startRowM + r * rowStride + boxRows / 2) * gridStepY))
+      );
       slots.push({ x, y });
     }
     return slots;
@@ -3058,35 +3078,53 @@
   function buildStackedGridSlots(matrixCount, charsPerSlot, rowsPerStack = 2, refDims = null) {
     if (matrixCount <= 0) return [];
     const baseDims = getStageReferenceDimensions();
+    const refW = refDims?.refW || baseDims.refW;
     const refH = refDims?.refH || baseDims.refH;
     const fontSize = refDims?.fontSize || getEffectiveFontSize(config.fontSize, false);
-    const { maxCols, stepXPct } = getUniformGridMetrics(charsPerSlot, refDims);
+    const { maxCols } = getUniformGridMetrics(charsPerSlot, refDims);
 
     const stackRows = Math.ceil(matrixCount / maxCols);
     const minItemPx = refDims?.minVerticalRoom ? 1.28 * fontSize + 6 : 1.02 * fontSize;
-    const innerStepYPct = Math.max(3, (minItemPx / refH) * 100);
-    const groupGapYPct = Math.max(5.5, ((0.8 * fontSize) / refH) * 100);
-    const groupStepYPct = rowsPerStack * innerStepYPct + groupGapYPct;
+    const groupGapPx = Math.max(12, 0.8 * fontSize);
+    const groupStepPx = rowsPerStack * minItemPx + groupGapPx;
 
-    const totalHeightPct =
-      (stackRows - 1) * groupStepYPct + (rowsPerStack - 1) * innerStepYPct;
-    const startY = Math.max(8, 50 - totalHeightPct / 2);
+    const aspect = refDims?.refW && refDims?.refH ? refW / refH : getEditorAspectRatio();
+    const gridStepX = 1;
+    const gridStepY = gridStepX * aspect;
+    const cellPx = refW / 100;
+
+    const boxWPx =
+      (charsPerSlot * 0.6 + Math.max(0, charsPerSlot - 1) * 0.04) * fontSize + 8;
+    const boxHPx = rowsPerStack * 1.02 * fontSize + 6;
+    const boxCols = Math.max(1, Math.ceil(boxWPx / cellPx - 0.02));
+    const boxRows = Math.max(1, Math.ceil(boxHPx / cellPx - 0.02));
+
+    const stepXPx = charsPerSlot * 0.6 * fontSize + 0.45 * fontSize;
+    const colStride = Math.max(boxCols + 1, Math.round(stepXPx / cellPx));
+    let rowStride = Math.max(boxRows + 2, Math.round(groupStepPx / cellPx));
+
+    const maxGridRows = Math.max(boxRows, Math.floor(86 / gridStepY));
+    if ((stackRows - 1) * rowStride + boxRows > maxGridRows && stackRows > 1) {
+      rowStride = Math.max(boxRows + 1, Math.floor((maxGridRows - boxRows) / (stackRows - 1)));
+    }
 
     const matrixCols = Math.min(matrixCount, maxCols);
-    const matrixSpanPct = (matrixCols - 1) * stepXPct;
-    const startX = 50 - matrixSpanPct / 2;
+    const totalGridCols = (matrixCols - 1) * colStride + boxCols;
+    const totalGridRows = (stackRows - 1) * rowStride + boxRows;
+    const startColK = -Math.floor(totalGridCols / 2);
+    const minTopM = Math.ceil((6 - 50) / gridStepY);
+    const startRowM = Math.max(minTopM, -Math.floor(totalGridRows / 2));
 
     const slots = [];
     for (let s = 0; s < matrixCount; s++) {
       const sr = Math.floor(s / maxCols);
       const sc = s % maxCols;
 
-      const x = roundCoord(Math.max(4, Math.min(96, startX + sc * stepXPct)));
+      const x = roundCoord(
+        Math.max(4, Math.min(96, 50 + (startColK + sc * colStride + boxCols / 2) * gridStepX))
+      );
       const y = roundCoord(
-        Math.max(
-          6,
-          Math.min(94, startY + sr * groupStepYPct + ((rowsPerStack - 1) * innerStepYPct) / 2)
-        )
+        Math.max(6, Math.min(94, 50 + (startRowM + sr * rowStride + boxRows / 2) * gridStepY))
       );
       slots.push({ x, y, cols: charsPerSlot, rows: rowsPerStack });
     }
@@ -3471,7 +3509,7 @@
     };
 
     if (isFreeModeActive() && !getWorkingFreeSlots()) {
-      const msg = 'Sin configuración personalizada de panel libre';
+      const msg = 'Sin configuración personalizada de panel';
       setPreviewHtml(`<span class="idle-preview-empty">${msg}</span>`, {
         type: 'empty',
         text: msg
@@ -3813,7 +3851,7 @@
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = '200';
+      els.inputMobileEditorCount.max = isDec ? '200' : '300';
       els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryLength;
       els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
     }
@@ -4073,7 +4111,7 @@
   function validateBeforeStart() {
     if (isFreeModeActive() && !getWorkingFreeSlots()) {
       showWarning(
-        'No hay ninguna configuración personalizada de panel libre. Crea y guarda una en el editor antes de empezar.'
+        'No hay ninguna configuración personalizada de panel. Crea y guarda una en el editor antes de empezar.'
       );
       return false;
     }
@@ -5195,7 +5233,8 @@
       els.btnReviewResult.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     errNodes.forEach((node) => {
-      node.textContent = active ? (node.dataset.expected ?? '') : (node.dataset.typed ?? '—');
+      const fallbackTyped = node.dataset.typed === '—' ? '-' : (node.dataset.typed ?? '-');
+      node.textContent = active ? (node.dataset.expected ?? '') : fallbackTyped;
       node.classList.toggle('is-revealed', active);
     });
   }
@@ -5278,8 +5317,10 @@
                   if (typChar === expChar) {
                     groupHtml += `<span class="diff-spatial-char ok">${escapeHtml(expChar)}</span>`;
                   } else {
-                    const shown = typChar ?? '—';
-                    groupHtml += `<span class="diff-spatial-char err" data-expected="${escapeHtml(expChar)}" data-typed="${escapeHtml(shown)}">${escapeHtml(shown)}</span>`;
+                    const isMissing = typChar === undefined || typChar === '—';
+                    const shown = isMissing ? '-' : typChar;
+                    const dataTyped = isMissing ? '—' : typChar;
+                    groupHtml += `<span class="diff-spatial-char err" data-expected="${escapeHtml(expChar)}" data-typed="${escapeHtml(dataTyped)}">${escapeHtml(shown)}</span>`;
                   }
                 }
                 groupHtml += '</span>';
@@ -5299,8 +5340,10 @@
               if (typChar === expChar) {
                 groupHtml += `<span class="diff-spatial-char ok">${escapeHtml(expChar)}</span>`;
               } else {
-                const shown = typChar ?? '—';
-                groupHtml += `<span class="diff-spatial-char err" data-expected="${escapeHtml(expChar)}" data-typed="${escapeHtml(shown)}">${escapeHtml(shown)}</span>`;
+                const isMissing = typChar === undefined || typChar === '—';
+                const shown = isMissing ? '-' : typChar;
+                const dataTyped = isMissing ? '—' : typChar;
+                groupHtml += `<span class="diff-spatial-char err" data-expected="${escapeHtml(expChar)}" data-typed="${escapeHtml(dataTyped)}">${escapeHtml(shown)}</span>`;
               }
             }
             groupHtml += '</div>';
@@ -5536,7 +5579,7 @@
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = '200';
+      els.inputMobileEditorCount.max = isDec ? '200' : '300';
       els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryLength;
       els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
     }
@@ -5640,11 +5683,12 @@
 
     const count = getSlotCountForCurrentConfig();
     const defSize = getActiveFreeDefaultSize();
+    const maxTotalLen = config.discipline === 'decimals' ? 200 : 300;
     const curTotalLen = config.discipline === 'decimals' ? config.decimalLength : config.binaryLength;
     let toPaste = [];
     let addedDigits = 0;
 
-    let remainingDigits = 200 - curTotalLen;
+    let remainingDigits = maxTotalLen - curTotalLen;
     if (remainingDigits <= 0) return;
     for (let i = 0; i < runtime.editorClipboard.length; i++) {
       const orig = runtime.editorClipboard[i];
@@ -5726,7 +5770,7 @@
       config.decimalLength = Math.min(200, config.decimalLength + addedDigits);
       els.inputDecLength.value = config.decimalLength;
     } else {
-      config.binaryLength = Math.min(200, config.binaryLength + addedDigits);
+      config.binaryLength = Math.min(300, config.binaryLength + addedDigits);
       if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
     }
 
@@ -6910,8 +6954,7 @@
   }
 
   function getEditorGridSteps() {
-    const raw = Number(config.gridSnapStep);
-    const stepX = VALID_GRID_STEPS.includes(raw) ? raw : DEFAULT_CONFIG.gridSnapStep;
+    const stepX = 1;
     const stepY = stepX * getEditorAspectRatio();
     return { stepX, stepY };
   }
@@ -6969,11 +7012,13 @@
   }
 
   function updateSnapToggleButtonUI() {
-    if (!els.btnSnapGrid) return;
-    const enabled = Boolean(config.snapToGrid);
-    els.btnSnapGrid.classList.toggle('active', enabled);
-    els.btnSnapGrid.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    els.selectGridStep.disabled = !enabled;
+    if (els.btnSnapGrid) {
+      els.btnSnapGrid.classList.add('active');
+      els.btnSnapGrid.setAttribute('aria-pressed', 'true');
+    }
+    if (els.selectGridStep) {
+      els.selectGridStep.disabled = false;
+    }
   }
 
   function buildGridAlignedMatrixSlots(count, existingSlots = null) {
@@ -7098,6 +7143,38 @@
     return out;
   }
 
+  function alignStandardMatrixToMeasuredGrid() {
+    if (!els.layoutCanvas || runtime.phase !== 'EDITOR') return;
+    const nodes = els.layoutCanvas.querySelectorAll('.draggable-slot');
+    if (nodes.length === 0) return;
+    const targetSlots = getEditorTargetSlots();
+    const count = Math.min(getSlotCountForCurrentConfig(), nodes.length, targetSlots.length);
+    if (count === 0) return;
+
+    const { stepX, stepY } = getEditorGridSteps();
+    const firstNode = nodes[0];
+    const cols0 = Math.max(1, Number(firstNode.dataset.gridCols) || 1);
+    const rows0 = Math.max(1, Number(firstNode.dataset.gridRows) || 1);
+    const snapped0 = snapSlotBoxToGrid(
+      targetSlots[0].x,
+      targetSlots[0].y,
+      (cols0 * stepX) / 2,
+      (rows0 * stepY) / 2
+    );
+    const dx = snapped0.x - targetSlots[0].x;
+    const dy = snapped0.y - targetSlots[0].y;
+    if (Math.abs(dx) <= 0.001 && Math.abs(dy) <= 0.001) return;
+
+    const next = cloneSlots(targetSlots);
+    for (let i = 0; i < count; i++) {
+      next[i].x = roundCoord(Math.max(3, Math.min(97, next[i].x + dx)));
+      next[i].y = roundCoord(Math.max(5, Math.min(95, next[i].y + dy)));
+    }
+
+    setEditorTargetSlots(next, { markDirty: false });
+    renderEditorCanvas();
+  }
+
   function renderEditor() {
     updateEditorPanelHeaderUI();
     if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden') && !runtime.renamingPanelId) {
@@ -7105,7 +7182,9 @@
     }
 
     updateSnapToggleButtonUI();
-    els.selectGridStep.value = String(config.gridSnapStep);
+    if (els.selectGridStep) {
+      els.selectGridStep.value = String(config.gridSnapStep);
+    }
     updateEditorGridVisuals();
 
     els.editorAutoActions.innerHTML = '';
@@ -7155,11 +7234,15 @@
       setEditorTargetSlots(resetSlots, { markDirty: false });
       runtime.selectedSlots.clear();
       renderEditorCanvas();
+      alignStandardMatrixToMeasuredGrid();
     });
 
     els.editorAutoActions.append(btnSelectAll, btnClearSel, btnResetRow);
 
     renderEditorCanvas();
+    if (runtime.editorEnteredFromStandard && !runtime.editorDirty) {
+      alignStandardMatrixToMeasuredGrid();
+    }
   }
 
   function getSampleTextForSlot(idx, slotSizes = null, visibleSlots = null) {
@@ -9168,7 +9251,7 @@
   // Binarios
   function changeBinaryLength(delta) {
     abortTrainingToIdle();
-    const nextVal = Math.min(200, Math.max(1, config.binaryLength + delta));
+    const nextVal = Math.min(300, Math.max(1, config.binaryLength + delta));
     if (nextVal === config.binaryLength) return;
     if (runtime.phase === 'EDITOR') {
       pushEditorUndoSnapshot(captureEditorSnapshot());
@@ -9190,7 +9273,7 @@
   els.inputBinLength.addEventListener('change', () => {
     abortTrainingToIdle();
     const val = parseInt(els.inputBinLength.value, 10);
-    config.binaryLength = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 12;
+    config.binaryLength = Number.isFinite(val) ? Math.min(300, Math.max(1, val)) : 12;
     syncActivePanelMatch('binaries');
     persistConfig();
     syncUI();
@@ -9224,7 +9307,7 @@
         config.decimalLength = nextVal;
         syncActivePanelMatch('decimals');
       } else {
-        const nextVal = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 12;
+        const nextVal = Number.isFinite(val) ? Math.min(300, Math.max(1, val)) : 12;
         if (runtime.phase === 'EDITOR' && nextVal !== config.binaryLength) {
           pushEditorUndoSnapshot(captureEditorSnapshot());
         }
@@ -9750,7 +9833,7 @@
             ? parsed.panel.slots
             : null;
 
-        if (!rawSlots || rawSlots.length === 0 || rawSlots.length > 200) {
+        if (!rawSlots || rawSlots.length === 0 || rawSlots.length > 300) {
           throw new Error('El archivo no contiene coordenadas de panel válidas.');
         }
 
@@ -9984,14 +10067,16 @@
     });
   }
 
-  els.selectGridStep.addEventListener('change', () => {
-    const val = parseFloat(els.selectGridStep.value);
-    config.gridSnapStep = VALID_GRID_STEPS.includes(val) ? val : DEFAULT_CONFIG.gridSnapStep;
-    updateEditorGridVisuals();
-    persistConfig();
-    resnapAllSlotsToGrid();
-    els.selectGridStep.blur();
-  });
+  if (els.selectGridStep) {
+    els.selectGridStep.addEventListener('change', () => {
+      const val = parseFloat(els.selectGridStep.value);
+      config.gridSnapStep = VALID_GRID_STEPS.includes(val) ? val : DEFAULT_CONFIG.gridSnapStep;
+      updateEditorGridVisuals();
+      persistConfig();
+      resnapAllSlotsToGrid();
+      els.selectGridStep.blur();
+    });
+  }
 
   // Instantánea compacta (omite valores por defecto y disciplinas intactas) y validación defensiva
   async function buildFullBackupPayload() {
@@ -10104,7 +10189,9 @@
     internalPresets = nextPresets;
     saveCurrentIntoActiveTimeSlot(config.discipline);
     reconcileSlotPresets();
-    runtime.draftSlots = null;
+    runtime.editorDirty = isFreeModeActive();
+    runtime.editorEnteredFromStandard = false;
+    runtime.editorStandardBaseline = null;
     runtime.presetOverwriteMode = false;
     runtime.renamingPresetId = null;
 
@@ -10123,6 +10210,13 @@
     await window.CasilleroManager.reload();
     if (window.StatsManager && typeof window.StatsManager.reload === 'function') {
       await window.StatsManager.reload();
+    }
+    if (runtime.phase === 'EDITOR') {
+      if (isFreeModeActive()) {
+        renderEditor();
+      } else {
+        goToIdle();
+      }
     }
     syncUI();
     if (!els.presetsPopover.classList.contains('hidden')) {

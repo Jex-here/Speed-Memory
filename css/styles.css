@@ -1558,7 +1558,12 @@ kbd {
 }
 
 .diff-spatial-char {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1ch;
+  flex: 0 0 1ch;
+  text-align: center;
   line-height: 1;
 }
 
@@ -5856,4 +5861,9 @@ html[data-theme="light"] .bin-recall-mode-bar {
   width: 1ch;
   visibility: hidden;
   pointer-events: none;
+}
+
+.diff-spatial-group {
+  letter-spacing: 0;
+  gap: 0.04em;
 }

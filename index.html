@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=80" />
+  <link rel="stylesheet" href="css/styles.css?v=82" />
   <script>
     (function () {
       try {
@@ -330,7 +330,7 @@
         <section class="control-group">
           <div class="label-row">
             <label class="group-label">Agrupación visual</label>
-            <button type="button" id="btn-open-dec-editor" class="pool-settings-btn" title="Abrir editor de panel libre">Panel</button>
+            <button type="button" id="btn-open-dec-editor" class="pool-settings-btn" title="Abrir editor de panel">Panel</button>
           </div>
           <div class="segmented">
             <button class="dec-group-btn active" data-group="2">2</button>
@@ -388,7 +388,7 @@
           <label class="group-label">Cantidad de dígitos</label>
           <div class="stepper">
             <button id="btn-bin-len-dec" class="step-btn" type="button">−</button>
-            <input type="number" id="input-bin-length" inputmode="numeric" min="1" max="200" step="1" value="12" />
+            <input type="number" id="input-bin-length" inputmode="numeric" min="1" max="300" step="1" value="12" />
             <button id="btn-bin-len-inc" class="step-btn" type="button">+</button>
           </div>
         </section>
@@ -396,7 +396,7 @@
         <section class="control-group">
           <div class="label-row">
             <label class="group-label">Agrupación visual</label>
-            <button type="button" id="btn-open-bin-editor" class="pool-settings-btn" title="Abrir editor de panel libre">Panel</button>
+            <button type="button" id="btn-open-bin-editor" class="pool-settings-btn" title="Abrir editor de panel">Panel</button>
           </div>
           <div class="bin-group-split">
             <div class="bin-group-col">
@@ -565,7 +565,7 @@
       <div id="view-editor" class="stage-view editor-view">
         <div class="editor-header">
           <div>
-            <h2 class="stage-title"><span class="editor-title-prefix">Editor de </span>Panel Libre</h2>
+            <h2 class="stage-title"><span class="editor-title-prefix">Editor de </span>Panel</h2>
             <p class="subtle">Arrastra cada ficha donde quieras que aparezca en pantalla. El orden (#1, #2...) marca el orden de lectura.</p>
           </div>
           <button id="btn-close-editor" class="primary-btn">Listo <kbd id="kbd-editor-close">Esc</kbd></button>
@@ -573,19 +573,6 @@
 
         <div class="editor-subbar">
           <div class="toolbar-group editor-grid-controls">
-            <button
-              type="button"
-              id="btn-snap-grid"
-              class="auto-btn snap-toggle-btn active"
-              aria-pressed="true"
-              title="Ajustar fichas a la cuadrícula"
-            >Ajustar</button>
-            <select id="select-grid-step" class="select-input compact-select" title="Tamaño de celda de la cuadrícula">
-              <option value="1">1%</option>
-              <option value="1.5">1.5%</option>
-              <option value="2" selected>2%</option>
-              <option value="2.5">2.5%</option>
-            </select>
             <div id="editor-touch-mode-wrap" class="segmented compact-seg editor-touch-mode-wrap" role="group" aria-label="Modo táctil">
               <button type="button" class="editor-touch-mode-btn active" data-touch-mode="move">Mover</button>
               <button type="button" class="editor-touch-mode-btn" data-touch-mode="select">Marcar</button>
@@ -1298,7 +1285,7 @@
               if (snap && typeof snap === 'object') {
                 prevBox.textContent = '';
                 var fs = Math.max(7, Math.min(120, Number(snap.scaledSize) || 24));
-                var list = Array.isArray(snap.items) ? snap.items.slice(0, 200) : [];
+                var list = Array.isArray(snap.items) ? snap.items.slice(0, 300) : [];
                 if (snap.type === 'empty') {
                   var emptySpan = document.createElement('span');
                   emptySpan.className = 'idle-preview-empty';
@@ -1413,7 +1400,7 @@
   <script src="js/casillero.js?v=79"></script>
   <script src="js/stats.js?v=70"></script>
   <script src="js/supabase-config.js?v=64"></script>
-  <script src="js/cloud.js?v=67"></script>
-  <script src="js/app.js?v=88"></script>
+  <script src="js/cloud.js?v=68"></script>
+  <script src="js/app.js?v=93"></script>
 </body>
 </html>
