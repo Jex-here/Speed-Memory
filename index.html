@@ -758,7 +758,7 @@
         <p id="result-stats" class="result-stats"></p>
         <div id="result-diff" class="result-diff"></div>
         <div class="action-row">
-          <button id="btn-review-result" class="secondary-btn" type="button" aria-pressed="false">Revisar</button>
+          <button id="btn-review-result" class="secondary-btn" type="button" aria-pressed="false">Revisar <kbd id="kbd-review-result">R</kbd></button>
           <button id="btn-next-round" class="primary-btn">Siguiente intento <kbd id="kbd-next-round">Espacio</kbd></button>
         </div>
       </div>
@@ -1389,6 +1389,7 @@
         var setTxt = function (id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; };
         setTxt('kbd-zen', zLbl);
         setTxt('kbd-casillero', cLbl);
+        setTxt('kbd-review-result', fmt(hk.review || 'r'));
         setTxt('kbd-history', hLbl);
         setTxt('kbd-start', sLbl);
       } catch (e) {}
@@ -1401,6 +1402,6 @@
   <script src="js/stats.js?v=70"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=68"></script>
-  <script src="js/app.js?v=93"></script>
+  <script src="js/app.js?v=95"></script>
 </body>
 </html>

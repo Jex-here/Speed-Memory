@@ -15,6 +15,7 @@
   const DEFAULT_HOTKEYS = {
     start: 'space',
     submit: 'enter',
+    review: 'r',
     zen: 'z',
     casillero: 'c',
     history: 'h',
@@ -26,6 +27,7 @@
   const HOTKEY_META = [
     { id: 'start', label: 'Iniciar intento' },
     { id: 'submit', label: 'Comprobar' },
+    { id: 'review', label: 'Revisar resultado' },
     { id: 'zen', label: 'Modo Zen' },
     { id: 'casillero', label: 'Casillero' },
     { id: 'history', label: 'Historial' },
@@ -660,6 +662,7 @@
     resultStats: document.getElementById('result-stats'),
     resultDiff: document.getElementById('result-diff'),
     btnReviewResult: document.getElementById('btn-review-result'),
+    kbdReviewResult: document.getElementById('kbd-review-result'),
     btnNextRound: document.getElementById('btn-next-round')
   };
 
@@ -2701,6 +2704,7 @@
     const hk = config.hotkeys;
     const startLbl = formatHotkeyLabel(hk.start);
     const submitLbl = formatHotkeyLabel(hk.submit);
+    const reviewLbl = formatHotkeyLabel(hk.review || 'r');
     const zenLbl = formatHotkeyLabel(hk.zen);
     const casLbl = formatHotkeyLabel(hk.casillero);
     const histLbl = formatHotkeyLabel(hk.history);
@@ -2715,6 +2719,7 @@
     els.kbdHistoryNext.textContent = startLbl;
     els.kbdCancelSlow.textContent = cancelLbl;
     els.kbdSubmitSlow.textContent = submitLbl;
+    if (els.kbdReviewResult) els.kbdReviewResult.textContent = reviewLbl;
     els.kbdNextRound.textContent = startLbl;
   }
 
@@ -5480,13 +5485,21 @@
             boardH,
             baseFs
           );
+          slots = buildStandardSlots(att.discipline, att.items.length, baseGroupSize, layoutOrGroup, {
+            refW: boardW,
+            refH: boardH,
+            minVerticalRoom: true,
+            fontSize: effectiveFs
+          });
+        } else {
+          const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
+          effectiveFs = Math.max(12, Math.round(baseFs * desktopScale * 10) / 10);
+          slots = buildStandardSlots(att.discipline, att.items.length, baseGroupSize, layoutOrGroup, {
+            refW: Math.round(stageW * desktopScale),
+            refH: boardH,
+            fontSize: effectiveFs
+          });
         }
-        slots = buildStandardSlots(att.discipline, att.items.length, baseGroupSize, layoutOrGroup, {
-          refW: mobile ? boardW : stageW,
-          refH: boardH,
-          minVerticalRoom: true,
-          fontSize: mobile ? effectiveFs : undefined
-        });
       }
 
       if (slots) {
@@ -9476,8 +9489,11 @@
       abortTrainingToIdle();
       runtime.lastBinGroupAnchor = null;
       const bits = getCurrentBinaryGroupSize();
-      config.allowedBinaryGroupsByBits[bits] = null;
-      syncAllowedBinaryChainsFromGroups(bits);
+      const rows = getCurrentBinaryRows();
+      const key = getBinaryGroupPoolKey(bits, rows);
+      if (!config.allowedBinaryGroupsByBits) config.allowedBinaryGroupsByBits = {};
+      config.allowedBinaryGroupsByBits[key] = null;
+      syncAllowedBinaryChainsFromGroups(bits, rows);
       showWarning('');
       persistConfig();
       renderBinaryPool();
@@ -9491,8 +9507,11 @@
       abortTrainingToIdle();
       runtime.lastBinGroupAnchor = null;
       const bits = getCurrentBinaryGroupSize();
-      config.allowedBinaryGroupsByBits[bits] = [];
-      syncAllowedBinaryChainsFromGroups(bits);
+      const rows = getCurrentBinaryRows();
+      const key = getBinaryGroupPoolKey(bits, rows);
+      if (!config.allowedBinaryGroupsByBits) config.allowedBinaryGroupsByBits = {};
+      config.allowedBinaryGroupsByBits[key] = [];
+      syncAllowedBinaryChainsFromGroups(bits, rows);
       persistConfig();
       renderBinaryPool();
       renderBinGroupsPopover();
@@ -10473,6 +10492,19 @@
         } else {
           window.CasilleroManager.close();
         }
+      } else if (!e.repeat && normKey === hk.casillero) {
+        const ae = document.activeElement;
+        const tag = ae?.tagName;
+        const typing =
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          ae?.isContentEditable ||
+          (tag === 'INPUT' &&
+            !['range', 'checkbox', 'radio', 'button', 'submit', 'file'].includes(ae.type));
+        if (!typing) {
+          e.preventDefault();
+          window.CasilleroManager.close();
+        }
       }
       return;
     }
@@ -10692,6 +10724,12 @@
       if (runtime.phase === 'RESULT' && e.key === 'Enter') {
         e.preventDefault();
         startRound();
+        return;
+      }
+
+      if (runtime.phase === 'RESULT' && normKey === (hk.review || 'r')) {
+        e.preventDefault();
+        toggleResultReviewMode();
         return;
       }
 
