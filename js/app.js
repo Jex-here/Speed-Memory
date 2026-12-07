@@ -764,7 +764,7 @@
 
     const duration = roundCoord(
       Number.isFinite(Number(profile.duration))
-        ? Math.min(60, Math.max(0.1, Number(profile.duration)))
+        ? Math.min(120, Math.max(0.1, Number(profile.duration)))
         : 1
     );
     const countdown = roundCoord(
@@ -1007,7 +1007,7 @@
       out.mode = profile.mode;
     }
     if (Number.isFinite(Number(profile.duration)) && Number(profile.duration) !== defaultDuration) {
-      out.duration = Math.round(Math.min(60, Math.max(0.1, Number(profile.duration))) * 10) / 10;
+      out.duration = Math.round(Math.min(120, Math.max(0.1, Number(profile.duration))) * 10) / 10;
     }
     if (
       Number.isFinite(Number(profile.countdown)) &&
@@ -1112,7 +1112,7 @@
   function expandDisciplineProfile(profile, disc, fallbackDuration = 1) {
     if (!isPlainJsonObj(profile)) return null;
     const dur = Number.isFinite(Number(profile.duration))
-      ? Math.round(Math.min(60, Math.max(0.1, Number(profile.duration))) * 10) / 10
+      ? Math.round(Math.min(120, Math.max(0.1, Number(profile.duration))) * 10) / 10
       : fallbackDuration;
     const def = buildCanonicalDefaultProfile(disc, dur);
     const countdown = Number.isFinite(Number(profile.countdown))
@@ -1445,7 +1445,7 @@
       config.mode = profile.mode;
     }
     if (Number.isFinite(Number(profile.duration))) {
-      config.duration = Math.round(Math.min(60, Math.max(0.1, Number(profile.duration))) * 10) / 10;
+      config.duration = Math.round(Math.min(120, Math.max(0.1, Number(profile.duration))) * 10) / 10;
     }
     if (Number.isFinite(Number(profile.countdown))) {
       config.countdown = Math.round(Math.min(3, Math.max(0, Number(profile.countdown))) * 10) / 10;
@@ -1601,7 +1601,7 @@
     } else if (targetSlot === '4') {
       config.duration = 4;
     } else if (overrideDuration !== null) {
-      config.duration = Math.round(Math.min(60, Math.max(0.1, overrideDuration)) * 10) / 10;
+      config.duration = Math.round(Math.min(120, Math.max(0.1, overrideDuration)) * 10) / 10;
     }
 
     if (config.mode !== 'fast' && runtime.phase === 'HISTORY') {
@@ -1677,7 +1677,7 @@
 
     const durVal = Number(saved.duration);
     merged.duration = Number.isFinite(durVal)
-      ? Math.round(Math.min(60, Math.max(0.1, durVal)) * 10) / 10
+      ? Math.round(Math.min(120, Math.max(0.1, durVal)) * 10) / 10
       : DEFAULT_CONFIG.duration;
 
     const delayVal = Number(saved.countdown);
@@ -5038,13 +5038,23 @@
           baseFs
         );
         board.style.fontSize = `${effectiveFs}px`;
+        slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
+          refW: boardW,
+          refH: boardH,
+          minVerticalRoom: true,
+          fontSize: effectiveFs
+        });
+      } else {
+        const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
+        effectiveFs = Math.max(12, Math.round(baseFs * desktopScale * 10) / 10);
+        board.style.fontSize = `${effectiveFs}px`;
+        slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
+          refW: Math.round(stageW * desktopScale),
+          refH: boardH,
+          minVerticalRoom: true,
+          fontSize: effectiveFs
+        });
       }
-      slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
-        refW: mobile ? boardW : stageW,
-        refH: boardH,
-        minVerticalRoom: true,
-        fontSize: mobile ? effectiveFs : undefined
-      });
     }
 
     if (slots) {
@@ -5285,13 +5295,21 @@
             boardH,
             baseFs
           );
+          slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
+            refW: boardW,
+            refH: boardH,
+            minVerticalRoom: true,
+            fontSize: effectiveFs
+          });
+        } else {
+          const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
+          effectiveFs = Math.max(12, Math.round(baseFs * desktopScale * 10) / 10);
+          slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
+            refW: Math.round(stageW * desktopScale),
+            refH: boardH,
+            fontSize: effectiveFs
+          });
         }
-        slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
-          refW: mobile ? boardW : stageW,
-          refH: boardH,
-          minVerticalRoom: true,
-          fontSize: mobile ? effectiveFs : undefined
-        });
       }
 
       if (slots) {
@@ -7174,9 +7192,11 @@
       (cols0 * stepX) / 2,
       (rows0 * stepY) / 2
     );
-    const dx = snapped0.x - targetSlots[0].x;
-    const dy = snapped0.y - targetSlots[0].y;
-    if (Math.abs(dx) <= 0.001 && Math.abs(dy) <= 0.001) return;
+    const rawDx = snapped0.x - targetSlots[0].x;
+    const rawDy = snapped0.y - targetSlots[0].y;
+    const dx = Math.abs(rawDx) >= stepX * 0.2 ? rawDx : 0;
+    const dy = Math.abs(rawDy) >= stepY * 0.2 ? rawDy : 0;
+    if (dx === 0 && dy === 0) return;
 
     const next = cloneSlots(targetSlots);
     for (let i = 0; i < count; i++) {
@@ -8926,14 +8946,14 @@
       if (e.deltaY === 0) return;
       const step = e.shiftKey ? 1 : 0.1;
       const delta = e.deltaY < 0 ? step : -step;
-      const nextVal = Math.round(Math.min(60, Math.max(0.1, config.duration + delta)) * 10) / 10;
+      const nextVal = Math.round(Math.min(120, Math.max(0.1, config.duration + delta)) * 10) / 10;
       switchTimeSlot('custom', nextVal);
     },
     { passive: false }
   );
 
   bindTouchVerticalScrubber(els.inputTime, (dir) => {
-    const nextVal = Math.round(Math.min(60, Math.max(0.1, config.duration + dir * 0.1)) * 10) / 10;
+    const nextVal = Math.round(Math.min(120, Math.max(0.1, config.duration + dir * 0.1)) * 10) / 10;
     switchTimeSlot('custom', nextVal);
   });
 
@@ -8944,7 +8964,7 @@
   els.inputTime.addEventListener('change', () => {
     const val = parseFloat(els.inputTime.value);
     const cleanVal = Number.isFinite(val)
-      ? Math.round(Math.min(60, Math.max(0.1, val)) * 10) / 10
+      ? Math.round(Math.min(120, Math.max(0.1, val)) * 10) / 10
       : 1;
 
     if (cleanVal === 1) {

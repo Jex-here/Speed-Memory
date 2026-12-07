@@ -5867,3 +5867,10 @@ html[data-theme="light"] .bin-recall-mode-bar {
   letter-spacing: 0;
   gap: 0.04em;
 }
+
+.draggable-slot.grid-fit {
+  transform: translate(
+    calc(-50% - var(--slot-align-missing, 0) * (0.5ch + 0.02em)),
+    -50%
+  );
+}
