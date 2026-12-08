@@ -5738,7 +5738,7 @@ html[data-theme="light"] .bin-recall-mode-bar {
 }
 
 .bin-groups-grid {
-  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   overflow-x: hidden;
 }
 
@@ -5873,4 +5873,13 @@ html[data-theme="light"] .bin-recall-mode-bar {
     calc(-50% - var(--slot-align-missing, 0) * (0.5ch + 0.02em)),
     -50%
   );
+}
+
+.binary-chip:focus,
+.binary-chip:focus-visible,
+.digit-toggle:focus,
+.digit-toggle:focus-visible,
+.dec-group-chip:focus,
+.dec-group-chip:focus-visible {
+  outline: none;
 }
