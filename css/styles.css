@@ -5929,3 +5929,134 @@ html[data-theme="light"] .bin-recall-mode-bar {
     font-size: 0.85rem;
   }
 }
+
+.draggable-slot.is-random-free {
+  border-color: rgba(168, 85, 247, 0.72);
+  background: rgba(168, 85, 247, 0.09);
+}
+
+.draggable-slot.is-random-free .slot-index {
+  color: #c084fc;
+  border-color: rgba(168, 85, 247, 0.5);
+}
+
+.editor-smart-guide {
+  stroke: #38bdf8;
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+  opacity: 0.9;
+}
+
+.editor-smart-guide.is-center {
+  stroke: rgba(56, 189, 248, 0.95);
+  stroke-dasharray: none;
+}
+
+
+/* Cajas de grupos ajustadas a los dígitos reales y 100% proporcionales al zoom/vista */
+.draggable-slot {
+  border: none;
+  outline: 1px dashed rgba(56, 189, 248, 0.45);
+  outline-offset: 0;
+  border-radius: 0.06em;
+  padding: 0.04em 0.03em 0.04em 0.06em;
+  line-height: 1.02;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.draggable-slot.is-matrix {
+  padding: 0.04em 0.03em 0.04em 0.06em;
+  line-height: 1.02;
+}
+
+.draggable-slot:hover {
+  border: none;
+  outline-color: var(--accent);
+}
+
+.draggable-slot:active {
+  border: none;
+  outline-style: solid;
+  outline-color: var(--accent);
+}
+
+.draggable-slot.selected {
+  border: none;
+  outline-style: solid;
+  outline-color: var(--warning);
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+.draggable-slot.is-random-free {
+  border: none;
+  outline-color: rgba(168, 85, 247, 0.72);
+}
+
+.draggable-slot.is-random-free.selected {
+  border: none;
+  outline-style: solid;
+  outline-color: var(--warning);
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+.draggable-slot.reorder-source {
+  border: none;
+  outline-style: solid;
+  outline-color: var(--warning);
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.4);
+}
+
+.draggable-slot.reorder-target:hover {
+  border: none;
+  outline-style: solid;
+  outline-color: var(--success);
+  box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.4);
+}
+
+.draggable-slot > span:not(.slot-index):not(.slot-matrix),
+.free-item:not(.is-matrix),
+.history-spatial-item:not(.is-matrix) {
+  line-height: 1.02;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
+.diff-spatial-group:not(.is-matrix) {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
+.slot-matrix .slot-matrix-row:first-child {
+  text-box-trim: trim-start;
+  text-box-edge: cap alphabetic;
+}
+
+.slot-matrix .slot-matrix-row:last-child {
+  text-box-trim: trim-end;
+  text-box-edge: cap alphabetic;
+}
+
+.slot-matrix .slot-matrix-row:only-child {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
+/* Ancho de dígitos estrictamente uniforme (0-9 con el mismo ancho) para cajas idénticas */
+.draggable-slot,
+.free-item,
+.history-spatial-item,
+.diff-spatial-group,
+.slot-matrix-row {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-kerning: none;
+}
+
+.editor-smart-guide.is-gap {
+  stroke: #a855f7;
+  stroke-width: 1.5px;
+  stroke-dasharray: none;
+  opacity: 0.9;
+}

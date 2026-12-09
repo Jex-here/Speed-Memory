@@ -110,6 +110,9 @@
       if (Number.isInteger(rows) && rows >= 1 && rows <= 20) {
         out.rows = rows;
       }
+      if (s?.ignoreFilter === true) {
+        out.ignoreFilter = true;
+      }
       return out;
     });
   }
@@ -183,6 +186,9 @@
       const rows = Number(s.rows);
       if (Number.isInteger(rows) && rows >= 1 && rows <= 20) {
         cleanSlot.rows = rows;
+      }
+      if (s.ignoreFilter === true) {
+        cleanSlot.ignoreFilter = true;
       }
       clean.push(cleanSlot);
     }
@@ -377,7 +383,7 @@
       binaries: null
     },
 
-    snapToGrid: true,
+    snapToGrid: false,
     gridSnapStep: 1,
     zenAnchor: { x: 50, y: 50 }
   };
@@ -707,8 +713,100 @@
     if (els.mobileDrawerBackdrop) els.mobileDrawerBackdrop.setAttribute('aria-hidden', 'false');
   }
 
+  const DESKTOP_FREE_REF_W = 1480;
+  const DESKTOP_FREE_REF_H = Math.round((DESKTOP_FREE_REF_W / CANVAS_ASPECT_RATIO) * 10) / 10;
+
+  function getDesktopFreeFrameMetrics(availW, availH, baseFontSize = config.fontSize) {
+    const safeW = Math.max(120, Number(availW) || DESKTOP_FREE_REF_W);
+    const safeH = Math.max(80, Number(availH) || DESKTOP_FREE_REF_H);
+    const frameW = Math.min(safeW, safeH * CANVAS_ASPECT_RATIO);
+    const frameH = frameW / CANVAS_ASPECT_RATIO;
+    const scale = frameW / DESKTOP_FREE_REF_W;
+    const fontSize = Math.max(7, Math.round(baseFontSize * scale * 10) / 10);
+    return {
+      frameW: Math.round(frameW * 10) / 10,
+      frameH: Math.round(frameH * 10) / 10,
+      scale,
+      fontSize
+    };
+  }
+
+  function getEditorStandardRefDims() {
+    if (isMobileViewport()) return null;
+    return {
+      refW: DESKTOP_FREE_REF_W,
+      refH: DESKTOP_FREE_REF_H,
+      fontSize: config.fontSize
+    };
+  }
+
+  function resetBoxFrameStyles(el) {
+    if (!el) return;
+    el.style.width = '';
+    el.style.height = '';
+    el.style.minHeight = '';
+    el.style.flex = '';
+    el.style.margin = '';
+    el.style.left = '';
+    el.style.top = '';
+    el.style.right = '';
+    el.style.bottom = '';
+    el.style.transform = '';
+  }
+
+  function applyMemorizeFreeFrame(el, enabled, baseFontSize = config.fontSize) {
+    if (!el) return null;
+    resetBoxFrameStyles(el);
+    if (!enabled || isMobileViewport()) return null;
+    const stageW = els.stage?.clientWidth || getStageReferenceDimensions().refW;
+    const stageH = els.stage?.clientHeight || getStageReferenceDimensions().refH;
+    const metrics = getDesktopFreeFrameMetrics(stageW, stageH, baseFontSize);
+    el.style.left = '50%';
+    el.style.top = '50%';
+    el.style.right = 'auto';
+    el.style.bottom = 'auto';
+    el.style.width = `${metrics.frameW}px`;
+    el.style.height = `${metrics.frameH}px`;
+    el.style.transform = 'translate(-50%, -50%)';
+    el.style.fontSize = `${metrics.fontSize}px`;
+    return metrics;
+  }
+
+  function applyFlexBoardFreeFrame(el, availW, availH, baseFontSize = config.fontSize) {
+    const metrics = getDesktopFreeFrameMetrics(availW, availH, baseFontSize);
+    if (el) {
+      el.style.width = `${metrics.frameW}px`;
+      el.style.height = `${metrics.frameH}px`;
+      el.style.minHeight = '0';
+      el.style.flex = '0 0 auto';
+      el.style.margin = 'auto';
+    }
+    return metrics;
+  }
+
+  function getEditorPreviewFontSize(baseFontSize = config.fontSize) {
+    const canvasWidth = els.layoutCanvas?.clientWidth || 720;
+    const canvasHeight =
+      els.layoutCanvas?.clientHeight || Math.round(canvasWidth / CANVAS_ASPECT_RATIO);
+    if (!isMobileViewport()) {
+      return Math.max(6, getDesktopFreeFrameMetrics(canvasWidth, canvasHeight, baseFontSize).fontSize);
+    }
+    const baseSize = getEffectiveFontSize(baseFontSize, true);
+    return Math.max(6, Math.round(baseSize * getCanvasFontScale() * 10) / 10);
+  }
+
   function getEffectiveFontSize(baseFontSize = config.fontSize, isFree = false) {
-    if (!isMobileViewport()) return baseFontSize;
+    if (!isMobileViewport()) {
+      if (isFree) {
+        const stageW = els.stage?.clientWidth || Math.max(400, window.innerWidth - 390);
+        const stageH = els.stage?.clientHeight || Math.max(360, window.innerHeight - 90);
+        return getDesktopFreeFrameMetrics(stageW, stageH, baseFontSize).fontSize;
+      }
+      const stageW = els.stage?.clientWidth || Math.max(400, window.innerWidth - 390);
+      if (stageW >= 760) return baseFontSize;
+      const scale = Math.max(0.45, stageW / 760);
+      return Math.max(14, Math.round(baseFontSize * scale * 10) / 10);
+    }
     const stageW = els.stage?.clientWidth || Math.max(280, window.innerWidth - 24);
     const refDesktopW = isFree ? 960 : 760;
     const minScale = isFree ? 0.32 : 0.42;
@@ -1814,7 +1912,7 @@
       }
     };
 
-    merged.snapToGrid = true;
+    merged.snapToGrid = false;
     merged.gridSnapStep = 1;
     merged.zenAnchor = normalizeZenAnchor(saved.zenAnchor);
     merged.freeDraftSlotsByDiscipline = {
@@ -2773,7 +2871,8 @@
         roundCoord(Number(s.y) || 0),
         Number.isInteger(s.size) ? s.size : null,
         Number.isInteger(s.cols) ? s.cols : null,
-        Number.isInteger(s.rows) ? s.rows : null
+        Number.isInteger(s.rows) ? s.rows : null,
+        s.ignoreFilter === true ? 1 : 0
       ])
     );
   }
@@ -3286,7 +3385,13 @@
   }
 
   function ensureSlotsLength(slots, neededCount) {
-    const freshLayout = buildStandardSlots(config.discipline, neededCount);
+    const freshLayout = buildStandardSlots(
+      config.discipline,
+      neededCount,
+      undefined,
+      undefined,
+      getEditorStandardRefDims()
+    );
     if (!Array.isArray(slots) || slots.length === 0) {
       return freshLayout;
     }
@@ -3315,7 +3420,7 @@
       if (activePanel && Array.isArray(activePanel.slots) && activePanel.slots.length > 0) {
         working = cloneSlots(activePanel.slots);
       } else {
-        working = buildStandardSlots(disc, count);
+        working = buildStandardSlots(disc, count, undefined, undefined, getEditorStandardRefDims());
       }
       config.freeDraftSlotsByDiscipline[disc] = working;
     }
@@ -3397,6 +3502,36 @@
     if (config.discipline === 'decimals') {
       const chunkSize = getCurrentDecimalGroupSize();
       const customGroups = getCustomDecimalGroupPool(chunkSize);
+      const freeSlots = isFreeModeActive() ? getRawFreeSlots('decimals') : null;
+      const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
+
+      if (hasIgnore) {
+        const slotSizes = getDecimalFreeSlotSizes(freeSlots, config.decimalLength);
+        const items = [];
+        let fullSequence = '';
+        slotSizes.forEach((len, idx) => {
+          let part = '';
+          if (freeSlots[idx]?.ignoreFilter === true) {
+            for (let i = 0; i < len; i++) {
+              part += String(cryptoRandomInt(10));
+            }
+          } else if (customGroups !== null) {
+            while (part.length < len) {
+              part += customGroups[cryptoRandomInt(customGroups.length)];
+            }
+            part = part.slice(0, len);
+          } else {
+            const pool = config.allowedDecimals;
+            for (let i = 0; i < len; i++) {
+              part += String(pool[cryptoRandomInt(pool.length)]);
+            }
+          }
+          items.push(part);
+          fullSequence += part;
+        });
+        return { items, fullSequence };
+      }
+
       let seq = '';
 
       if (customGroups !== null) {
@@ -3418,6 +3553,37 @@
     const chunkSize = getCurrentBinaryGroupSize();
     const rows = getCurrentBinaryRows();
     const customGroups = getCustomBinaryGroupPool(chunkSize, rows);
+    const freeSlots = isFreeModeActive() ? getRawFreeSlots('binaries') : null;
+    const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
+
+    if (hasIgnore) {
+      const slotSizes = getBinaryFreeSlotSizes(freeSlots, config.binaryLength);
+      const items = [];
+      let fullSequence = '';
+      slotSizes.forEach((len, idx) => {
+        let part = '';
+        if (freeSlots[idx]?.ignoreFilter === true) {
+          for (let i = 0; i < len; i++) {
+            part += String(cryptoRandomInt(2));
+          }
+        } else if (customGroups !== null) {
+          while (part.length < len) {
+            part += customGroups[cryptoRandomInt(customGroups.length)];
+          }
+          part = part.slice(0, len);
+        } else {
+          const pool = getActiveBinaryPool();
+          while (part.length < len) {
+            part += pool[cryptoRandomInt(pool.length)];
+          }
+          part = part.slice(0, len);
+        }
+        items.push(part);
+        fullSequence += part;
+      });
+      return { items, fullSequence };
+    }
+
     if (customGroups !== null) {
       const neededGroups = Math.ceil(config.binaryLength / (chunkSize * rows));
       let seq = '';
@@ -3543,9 +3709,15 @@
 
     const boxWidth = box.clientWidth || 440;
     const boxHeight = box.clientHeight || Math.round(boxWidth / CANVAS_ASPECT_RATIO);
-    const { refW, refH } = getStageReferenceDimensions();
-    const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
-    const scaledSize = Math.max(7, Math.round(config.fontSize * previewScale * 10) / 10);
+    let scaledSize;
+    if (isFreeModeActive() && !isMobileViewport()) {
+      scaledSize = getDesktopFreeFrameMetrics(boxWidth, boxHeight, config.fontSize).fontSize;
+    } else {
+      const { refW, refH } = getStageReferenceDimensions();
+      const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
+      const effectiveBase = getEffectiveFontSize(config.fontSize, isFreeModeActive());
+      scaledSize = Math.max(7, Math.round(effectiveBase * previewScale * 10) / 10);
+    }
 
     const slots = isFreeModeActive()
       ? getWorkingFreeSlots(config.discipline, items.length)
@@ -4105,10 +4277,16 @@
 
   function renderMemorizeSequence(items) {
     const el = els.sequenceDisplay;
-    el.style.fontSize = `${getEffectiveFontSize(config.fontSize, isFreeModeActive())}px`;
+    const freeActive = isFreeModeActive();
     el.classList.remove('free-mode', 'bin-stacked-mode');
+    if (freeActive && !isMobileViewport()) {
+      applyMemorizeFreeFrame(el, true, config.fontSize);
+    } else {
+      applyMemorizeFreeFrame(el, false, config.fontSize);
+      el.style.fontSize = `${getEffectiveFontSize(config.fontSize, freeActive)}px`;
+    }
 
-    const slots = isFreeModeActive()
+    const slots = freeActive
       ? getWorkingFreeSlots(config.discipline, items.length)
       : buildStandardSlots(
           config.discipline,
@@ -4206,6 +4384,7 @@
       if (now - startTime >= durationMs) {
         els.sequenceDisplay.innerHTML = '';
         els.sequenceDisplay.classList.remove('free-mode', 'bin-stacked-mode');
+        resetBoxFrameStyles(els.sequenceDisplay);
         finishMemorizePhase();
         return;
       }
@@ -4282,7 +4461,12 @@
   }
 
   function isBinaryCasilleroInputActive() {
-    return hasBinaryCasilleroMap() && runtime.binaryRecallInputMode === 'casillero';
+    return (
+      isMobileViewport() &&
+      !runtime.mobileUseSystemKeyboard &&
+      hasBinaryCasilleroMap() &&
+      runtime.binaryRecallInputMode === 'casillero'
+    );
   }
 
   function applyMobileRecallInputMode({ focusSystemKeyboard = false } = {}) {
@@ -4292,10 +4476,10 @@
     const mobile = isMobileViewport();
     const useNumpad = mobile && !runtime.mobileUseSystemKeyboard;
     const slotInputs = runtime.recallUsingSlotMode ? runtime.recallSlotInputs : [];
-    const showBinModeBar = hasBinaryCasilleroMap();
+    const showBinModeBar = useNumpad && hasBinaryCasilleroMap();
     const binCasActive = isBinaryCasilleroInputActive();
     const binLookup = binCasActive
-      ? window.CasilleroManager?.getHotkeyLookup?.('binaries', getCurrentBinaryGroupSize()) || {}
+      ? window.CasilleroManager?.getBinaryNumberLookup?.(getCurrentBinaryGroupSize()) || {}
       : {};
     const useHex16Pad =
       binCasActive &&
@@ -4400,9 +4584,13 @@
       if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
         const inputs = runtime.recallSlotInputs;
         let idx = Math.max(0, Math.min(inputs.length - 1, runtime.mobileActiveSlotIdx));
-        const lookup = window.CasilleroManager.getHotkeyLookup('binaries', getCurrentBinaryGroupSize());
+        const lookup =
+          window.CasilleroManager?.getBinaryNumberLookup?.(getCurrentBinaryGroupSize()) || {};
         const lookupKeys = Object.keys(lookup);
-        const isPrefixOfLonger = (seq) => lookupKeys.some((k) => k.length > seq.length && k.startsWith(seq));
+        const hasDedicatedMultiDigitPad = Boolean(els.mobileNumpad?.classList.contains('is-hex16'));
+        const isPrefixOfLonger = (seq) =>
+          !hasDedicatedMultiDigitPad &&
+          lookupKeys.some((k) => k.length > seq.length && k.startsWith(seq));
         const now = performance.now();
 
         // 1) Intentar completar número de varias cifras en la casilla actual (ej: 1 -> 12)
@@ -4598,6 +4786,7 @@
       els.recallSlotsBoard.classList.remove('free-mode', 'bin-stacked-mode');
       els.recallSlotsBoard.innerHTML = '';
       els.recallSlotsBoard.style.fontSize = '';
+      resetBoxFrameStyles(els.recallSlotsBoard);
     }
   }
 
@@ -4945,11 +5134,8 @@
 
       // 2) Procesar tecla actual
       const mapped = lookup[keyLower];
-      const binCasilleroActive = isBinaryCasilleroInputActive();
       const isDirectDigit =
-        config.discipline === 'binaries'
-          ? !binCasilleroActive && /^[01]$/.test(e.key)
-          : /^[0-9]$/.test(e.key);
+        config.discipline === 'binaries' ? /^[01]$/.test(e.key) : /^[0-9]$/.test(e.key);
       const toInsert = mapped ?? (isDirectDigit ? e.key : null);
       const canExtend = isPrefixOfLonger(keyLower);
 
@@ -4958,9 +5144,9 @@
         return;
       }
 
-      // En Casillero binario, si pulsa un número mapeado sobre una casilla ya llena (tras completar un prefijo o al editar),
-      // permitir reemplazarla limpiamente si la selección o el cursor está en ella.
-      if (binCasilleroActive && mapped) {
+      // En binarios, si pulsa una consonante/atajo del casillero sobre una casilla seleccionada,
+      // reemplazarla limpiamente; los bits 0 y 1 siempre pasan como dígitos directos.
+      if (config.discipline === 'binaries' && mapped) {
         e.preventDefault();
         const replaceWhole = start === 0 && end === input.value.length;
         const useStart = replaceWhole ? 0 : start;
@@ -5033,6 +5219,7 @@
 
     board.innerHTML = '';
     board.classList.remove('hidden', 'free-mode', 'bin-stacked-mode');
+    resetBoxFrameStyles(board);
     const mobile = isMobileViewport();
     const baseFs = getEffectiveFontSize(config.fontSize, isFreeModeActive());
     board.style.fontSize = `${baseFs}px`;
@@ -5050,9 +5237,8 @@
         const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
         effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
       } else {
-        const editorCanvasH = stageW / CANVAS_ASPECT_RATIO;
-        const recallScale = Math.min(1, boardW / stageW, boardH / editorCanvasH);
-        effectiveFs = Math.max(12, Math.round(baseFs * recallScale * 10) / 10);
+        const metrics = applyFlexBoardFreeFrame(board, boardW, boardH, config.fontSize);
+        effectiveFs = Math.max(10, metrics.fontSize);
       }
       board.style.fontSize = `${effectiveFs}px`;
       slots = getWorkingFreeSlots(config.discipline, items.length);
@@ -5297,6 +5483,7 @@
     if (true) {
       if (els.views.RESULT) els.views.RESULT.classList.add('spatial-result-mode');
       container.classList.add('is-spatial');
+      resetBoxFrameStyles(container);
       const stageW = els.stage.clientWidth || getStageReferenceDimensions().refW;
       const stageH = els.stage.clientHeight || getStageReferenceDimensions().refH;
       const boardW = container.clientWidth || stageW;
@@ -5311,9 +5498,8 @@
           const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
           effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
         } else {
-          const editorCanvasH = stageW / CANVAS_ASPECT_RATIO;
-          const recallScale = Math.min(1, boardW / stageW, boardH / editorCanvasH);
-          effectiveFs = Math.max(12, Math.round(baseFs * recallScale * 10) / 10);
+          const metrics = applyFlexBoardFreeFrame(container, boardW, boardH, config.fontSize);
+          effectiveFs = Math.max(10, metrics.fontSize);
         }
         slots = getWorkingFreeSlots(config.discipline, items.length);
       } else {
@@ -5417,6 +5603,7 @@
 
     if (els.views.RESULT) els.views.RESULT.classList.remove('spatial-result-mode');
     container.classList.remove('is-spatial');
+    resetBoxFrameStyles(container);
     container.style.fontSize = '';
     container.innerHTML = buildSlowDiffHTML(expected, typed);
   }
@@ -5518,15 +5705,16 @@
         att.discipline === 'decimals' ? att.decimalGrouping : att.binaryLayout;
       let effectiveFs = baseFs;
       let slots = null;
+      let historyFrameStyle = '';
 
       if (att.isFree && att.slots) {
         if (mobile) {
           const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
           effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
         } else {
-          const editorCanvasH = stageW / CANVAS_ASPECT_RATIO;
-          const recallScale = Math.min(1, boardW / stageW, boardH / editorCanvasH);
-          effectiveFs = Math.max(12, Math.round(baseFs * recallScale * 10) / 10);
+          const metrics = getDesktopFreeFrameMetrics(boardW, boardH, att.fontSize);
+          effectiveFs = Math.max(10, metrics.fontSize);
+          historyFrameStyle = ` width:${metrics.frameW}px; height:${metrics.frameH}px; flex:0 0 auto; margin:auto;`;
         }
         slots = att.slots;
       } else {
@@ -5566,7 +5754,7 @@
               ? att.binaryFreeRows || att.binaryRows || 1
               : att.binaryRows || (att.binaryLayout === 'stack2' ? 2 : att.binaryLayout === 'stack3' ? 3 : 1)
             : 1;
-        html = `<div class="history-spatial-preview" style="font-size:${effectiveFs}px;">`;
+        html = `<div class="history-spatial-preview" style="font-size:${effectiveFs}px;${historyFrameStyle}">`;
         att.items.forEach((text, idx) => {
           const pos = slots[idx] || { x: 50, y: 50 };
           const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos?.x) || 0)));
@@ -5993,7 +6181,7 @@
     const { refW } = getStageReferenceDimensions();
     const canvasW = els.layoutCanvas?.clientWidth || refW;
     const canvasH = els.layoutCanvas?.clientHeight || canvasW / CANVAS_ASPECT_RATIO;
-    const fs = Math.max(6, getEffectiveFontSize(config.fontSize, true) * getCanvasFontScale());
+    const fs = getEditorPreviewFontSize();
     const { stepX, stepY } = getEditorGridSteps();
 
     let mergedCols = mergedSize;
@@ -6135,7 +6323,7 @@
     const { refW } = getStageReferenceDimensions();
     const canvasW = els.layoutCanvas?.clientWidth || refW;
     const canvasH = els.layoutCanvas?.clientHeight || canvasW / CANVAS_ASPECT_RATIO;
-    const fs = Math.max(6, getEffectiveFontSize(config.fontSize, true) * getCanvasFontScale());
+    const fs = getEditorPreviewFontSize();
     const { stepX, stepY } = getEditorGridSteps();
 
     const charWPct = ((0.62 * fs) / canvasW) * 100;
@@ -6277,6 +6465,385 @@
     renderEditorCanvas();
   }
 
+  function alignSelectedSlots(axis) {
+    const count = getSlotCountForCurrentConfig();
+    const indices = Array.from(runtime.selectedSlots)
+      .filter((idx) => idx >= 0 && idx < count)
+      .sort((a, b) => a - b);
+    if (indices.length < 2) return;
+
+    const targetSlots = getEditorTargetSlots();
+    const next = cloneSlots(targetSlots);
+    pushEditorUndoSnapshot(captureEditorSnapshot());
+
+    if (axis === 'row') {
+      const avgY = roundCoord(
+        indices.reduce((sum, idx) => sum + next[idx].y, 0) / indices.length
+      );
+      indices.forEach((idx) => {
+        next[idx].y = Math.max(5, Math.min(95, avgY));
+      });
+    } else {
+      const avgX = roundCoord(
+        indices.reduce((sum, idx) => sum + next[idx].x, 0) / indices.length
+      );
+      indices.forEach((idx) => {
+        next[idx].x = Math.max(3, Math.min(97, avgX));
+      });
+    }
+
+    setEditorTargetSlots(next);
+    renderEditorCanvas();
+  }
+
+  function distributeSelectedSlots(axis) {
+    const count = getSlotCountForCurrentConfig();
+    const indices = Array.from(runtime.selectedSlots).filter((idx) => idx >= 0 && idx < count);
+    if (indices.length < 3) return;
+
+    const targetSlots = getEditorTargetSlots();
+    const next = cloneSlots(targetSlots);
+    const sorted = [...indices].sort((a, b) =>
+      axis === 'x' ? next[a].x - next[b].x : next[a].y - next[b].y
+    );
+    const minVal = axis === 'x' ? next[sorted[0]].x : next[sorted[0]].y;
+    const maxVal = axis === 'x' ? next[sorted[sorted.length - 1]].x : next[sorted[sorted.length - 1]].y;
+    const span = maxVal - minVal;
+    if (span < 0.01) return;
+
+    pushEditorUndoSnapshot(captureEditorSnapshot());
+    sorted.forEach((idx, i) => {
+      const val = roundCoord(minVal + (span * i) / (sorted.length - 1));
+      if (axis === 'x') next[idx].x = val;
+      else next[idx].y = val;
+    });
+
+    setEditorTargetSlots(next);
+    renderEditorCanvas();
+  }
+
+  function clearSmartGuides() {
+    if (!els.editorGridSvg || config.snapToGrid) return;
+    els.editorGridSvg.innerHTML = '';
+  }
+
+  function renderSmartGuides(guides) {
+    const svg = els.editorGridSvg;
+    if (!svg || config.snapToGrid) return;
+    if (!guides || guides.length === 0) {
+      svg.innerHTML = '';
+      return;
+    }
+    svg.innerHTML = guides
+      .map((g) => {
+        const extra = g.isCenter ? ' is-center' : g.isGap ? ' is-gap' : '';
+        return `<line x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}" class="editor-smart-guide${extra}" vector-effect="non-scaling-stroke" />`;
+      })
+      .join('');
+  }
+
+  function computeSmartGuideSnap(selBox, refBoxes, threshX, threshY) {
+    const pickBetter = (current, cand, thresh) => {
+      if (!current) return cand;
+      const band = Math.max(0.08, thresh * 0.25);
+      if (Math.abs(cand.dist - current.dist) <= band) {
+        if (cand.priority !== current.priority) return cand.priority < current.priority ? cand : current;
+        if (Math.abs(cand.orthoDist - current.orthoDist) > 1) {
+          return cand.orthoDist < current.orthoDist ? cand : current;
+        }
+      }
+      return cand.dist < current.dist ? cand : current;
+    };
+
+    let bestX = null;
+    let bestY = null;
+
+    // 1) Eje central del lienzo (50%)
+    const dCenterX = Math.abs(selBox.cx - 50);
+    if (dCenterX <= threshX) {
+      bestX = {
+        dist: dCenterX,
+        priority: 0,
+        orthoDist: 0,
+        delta: 50 - selBox.cx,
+        lineX: 50,
+        isCenter: true,
+        isGap: false
+      };
+    }
+    const dCenterY = Math.abs(selBox.cy - 50);
+    if (dCenterY <= threshY) {
+      bestY = {
+        dist: dCenterY,
+        priority: 0,
+        orthoDist: 0,
+        delta: 50 - selBox.cy,
+        lineY: 50,
+        isCenter: true,
+        isGap: false
+      };
+    }
+
+    // 2) Alineación entre bordes y centros compatibles (nunca borde con centro)
+    refBoxes.forEach((ref) => {
+      const orthoY = Math.max(0, Math.max(selBox.top - ref.bottom, ref.top - selBox.bottom));
+      const orthoX = Math.max(0, Math.max(selBox.left - ref.right, ref.left - selBox.right));
+
+      const xPairs = [
+        { sVal: selBox.cx, rVal: ref.cx, priority: 0 },
+        { sVal: selBox.left, rVal: ref.left, priority: 1 },
+        { sVal: selBox.right, rVal: ref.right, priority: 1 }
+      ];
+      if (orthoY <= 12) {
+        xPairs.push(
+          { sVal: selBox.left, rVal: ref.right, priority: 2 },
+          { sVal: selBox.right, rVal: ref.left, priority: 2 }
+        );
+      }
+      xPairs.forEach((p) => {
+        const d = Math.abs(p.rVal - p.sVal);
+        if (d <= threshX) {
+          bestX = pickBetter(
+            bestX,
+            {
+              dist: d,
+              priority: p.priority,
+              orthoDist: orthoY,
+              delta: p.rVal - p.sVal,
+              lineX: p.rVal,
+              isCenter: false,
+              isGap: false
+            },
+            threshX
+          );
+        }
+      });
+
+      const yPairs = [
+        { sVal: selBox.cy, rVal: ref.cy, priority: 0 },
+        { sVal: selBox.top, rVal: ref.top, priority: 1 },
+        { sVal: selBox.bottom, rVal: ref.bottom, priority: 1 }
+      ];
+      if (orthoX <= 12) {
+        yPairs.push(
+          { sVal: selBox.top, rVal: ref.bottom, priority: 2 },
+          { sVal: selBox.bottom, rVal: ref.top, priority: 2 }
+        );
+      }
+      yPairs.forEach((p) => {
+        const d = Math.abs(p.rVal - p.sVal);
+        if (d <= threshY) {
+          bestY = pickBetter(
+            bestY,
+            {
+              dist: d,
+              priority: p.priority,
+              orthoDist: orthoX,
+              delta: p.rVal - p.sVal,
+              lineY: p.rVal,
+              isCenter: false,
+              isGap: false
+            },
+            threshY
+          );
+        }
+      });
+    });
+
+    // 3) Equidistancia vertical entre bloques en la misma columna (gaps iguales)
+    const snapDxPre = bestX ? bestX.delta : 0;
+    const colLeft = selBox.left + snapDxPre;
+    const colRight = selBox.right + snapDxPre;
+    const colRefs = refBoxes
+      .filter((r) => Math.min(colRight, r.right) - Math.max(colLeft, r.left) > 0.5)
+      .sort((a, b) => a.cy - b.cy);
+
+    if (colRefs.length >= 2) {
+      for (let i = 0; i < colRefs.length - 1; i++) {
+        const a = colRefs[i];
+        const b = colRefs[i + 1];
+        const gap = b.top - a.bottom;
+        if (gap < -0.2 || gap > 18) continue;
+
+        // Colocar justo encima de A con el mismo hueco
+        const deltaAbove = a.top - gap - selBox.bottom;
+        if (Math.abs(deltaAbove) <= threshY) {
+          bestY = pickBetter(
+            bestY,
+            {
+              dist: Math.abs(deltaAbove),
+              priority: 1.5,
+              orthoDist: 0,
+              delta: deltaAbove,
+              isCenter: false,
+              isGap: true,
+              gapAxis: 'y',
+              gapSegments: [
+                { x: (Math.max(colLeft, a.left) + Math.min(colRight, a.right)) / 2, y1: a.top - gap, y2: a.top },
+                { x: (Math.max(a.left, b.left) + Math.min(a.right, b.right)) / 2, y1: a.bottom, y2: b.top }
+              ]
+            },
+            threshY
+          );
+        }
+
+        // Colocar justo debajo de B con el mismo hueco
+        const deltaBelow = b.bottom + gap - selBox.top;
+        if (Math.abs(deltaBelow) <= threshY) {
+          bestY = pickBetter(
+            bestY,
+            {
+              dist: Math.abs(deltaBelow),
+              priority: 1.5,
+              orthoDist: 0,
+              delta: deltaBelow,
+              isCenter: false,
+              isGap: true,
+              gapAxis: 'y',
+              gapSegments: [
+                { x: (Math.max(a.left, b.left) + Math.min(a.right, b.right)) / 2, y1: a.bottom, y2: b.top },
+                { x: (Math.max(colLeft, b.left) + Math.min(colRight, b.right)) / 2, y1: b.bottom, y2: b.bottom + gap }
+              ]
+            },
+            threshY
+          );
+        }
+      }
+    }
+
+    // 4) Equidistancia horizontal entre bloques en la misma fila (gaps iguales)
+    const snapDyPre = bestY ? bestY.delta : 0;
+    const rowTop = selBox.top + snapDyPre;
+    const rowBot = selBox.bottom + snapDyPre;
+    const rowRefs = refBoxes
+      .filter((r) => Math.min(rowBot, r.bottom) - Math.max(rowTop, r.top) > 0.5)
+      .sort((a, b) => a.cx - b.cx);
+
+    if (rowRefs.length >= 2) {
+      for (let i = 0; i < rowRefs.length - 1; i++) {
+        const a = rowRefs[i];
+        const b = rowRefs[i + 1];
+        const gap = b.left - a.right;
+        if (gap < -0.2 || gap > 18) continue;
+
+        const deltaLeft = a.left - gap - selBox.right;
+        if (Math.abs(deltaLeft) <= threshX) {
+          bestX = pickBetter(
+            bestX,
+            {
+              dist: Math.abs(deltaLeft),
+              priority: 1.5,
+              orthoDist: 0,
+              delta: deltaLeft,
+              isCenter: false,
+              isGap: true,
+              gapAxis: 'x',
+              gapSegments: [
+                { y: (Math.max(rowTop, a.top) + Math.min(rowBot, a.bottom)) / 2, x1: a.left - gap, x2: a.left },
+                { y: (Math.max(a.top, b.top) + Math.min(a.bottom, b.bottom)) / 2, x1: a.right, x2: b.left }
+              ]
+            },
+            threshX
+          );
+        }
+
+        const deltaRight = b.right + gap - selBox.left;
+        if (Math.abs(deltaRight) <= threshX) {
+          bestX = pickBetter(
+            bestX,
+            {
+              dist: Math.abs(deltaRight),
+              priority: 1.5,
+              orthoDist: 0,
+              delta: deltaRight,
+              isCenter: false,
+              isGap: true,
+              gapAxis: 'x',
+              gapSegments: [
+                { y: (Math.max(a.top, b.top) + Math.min(a.bottom, b.bottom)) / 2, x1: a.right, x2: b.left },
+                { y: (Math.max(rowTop, b.top) + Math.min(rowBot, b.bottom)) / 2, x1: b.right, x2: b.right + gap }
+              ]
+            },
+            threshX
+          );
+        }
+      }
+    }
+
+    const snapDx = bestX ? bestX.delta : 0;
+    const snapDy = bestY ? bestY.delta : 0;
+    const snapped = {
+      left: selBox.left + snapDx,
+      right: selBox.right + snapDx,
+      cx: selBox.cx + snapDx,
+      top: selBox.top + snapDy,
+      bottom: selBox.bottom + snapDy,
+      cy: selBox.cy + snapDy
+    };
+
+    const guides = [];
+    if (bestX) {
+      if (bestX.isGap && Array.isArray(bestX.gapSegments)) {
+        bestX.gapSegments.forEach((seg) => {
+          guides.push({ x1: seg.x1, y1: seg.y, x2: seg.x2, y2: seg.y, isGap: true });
+        });
+      } else if (bestX.isCenter) {
+        guides.push({ x1: 50, y1: 0, x2: 50, y2: 100, isCenter: true });
+      } else {
+        let minY = snapped.top;
+        let maxY = snapped.bottom;
+        refBoxes.forEach((r) => {
+          if (
+            Math.abs(r.cx - bestX.lineX) < 0.08 ||
+            Math.abs(r.left - bestX.lineX) < 0.08 ||
+            Math.abs(r.right - bestX.lineX) < 0.08
+          ) {
+            minY = Math.min(minY, r.top);
+            maxY = Math.max(maxY, r.bottom);
+          }
+        });
+        guides.push({
+          x1: bestX.lineX,
+          y1: Math.max(0, minY - 2),
+          x2: bestX.lineX,
+          y2: Math.min(100, maxY + 2),
+          isCenter: false
+        });
+      }
+    }
+    if (bestY) {
+      if (bestY.isGap && Array.isArray(bestY.gapSegments)) {
+        bestY.gapSegments.forEach((seg) => {
+          guides.push({ x1: seg.x, y1: seg.y1, x2: seg.x, y2: seg.y2, isGap: true });
+        });
+      } else if (bestY.isCenter) {
+        guides.push({ x1: 0, y1: 50, x2: 100, y2: 50, isCenter: true });
+      } else {
+        let minX = snapped.left;
+        let maxX = snapped.right;
+        refBoxes.forEach((r) => {
+          if (
+            Math.abs(r.cy - bestY.lineY) < 0.08 ||
+            Math.abs(r.top - bestY.lineY) < 0.08 ||
+            Math.abs(r.bottom - bestY.lineY) < 0.08
+          ) {
+            minX = Math.min(minX, r.left);
+            maxX = Math.max(maxX, r.right);
+          }
+        });
+        guides.push({
+          x1: Math.max(0, minX - 2),
+          y1: bestY.lineY,
+          x2: Math.min(100, maxX + 2),
+          y2: bestY.lineY,
+          isCenter: false
+        });
+      }
+    }
+
+    return { snapDx, snapDy, guides };
+  }
+
   function showEditorContextMenu(clientX, clientY, items) {
     const menu = els.editorContextMenu;
     menu.innerHTML = '';
@@ -6325,23 +6892,6 @@
 
     const menuItems = [
       {
-        label: 'Seleccionar',
-        disabled: isSelected,
-        action: () => {
-          runtime.selectedSlots.add(slotIdx);
-          updateSelectionVisuals();
-        }
-      },
-      {
-        label: 'Deseleccionar',
-        disabled: !isSelected,
-        action: () => {
-          runtime.selectedSlots.delete(slotIdx);
-          updateSelectionVisuals();
-        }
-      },
-      { separator: true },
-      {
         label: 'Cambiar orden',
         disabled: !canReorder,
         action: () => {
@@ -6361,6 +6911,8 @@
       const canMerge = isSelected && runtime.selectedSlots.size >= 2;
       const splitTargets = isSelected ? reorderTargets : [slotIdx];
       const canSplit = canSplitDecimalSlots(splitTargets);
+      const allSlots = getEditorTargetSlots();
+      const allIgnored = splitTargets.every((idx) => allSlots[idx]?.ignoreFilter === true);
       menuItems.push(
         {
           label: 'Unir celdas',
@@ -6382,8 +6934,49 @@
               Array.from(runtime.selectedSlots).filter((idx) => idx >= 0 && idx < count)
             );
           }
+        },
+        {
+          label: allIgnored ? '✓ Aleatorio (ignorar filtro)' : 'Aleatorio (ignorar filtro)',
+          action: () => {
+            pushEditorUndoSnapshot(captureEditorSnapshot());
+            const next = cloneSlots(getEditorTargetSlots());
+            const nextVal = !allIgnored;
+            splitTargets.forEach((idx) => {
+              if (!next[idx]) return;
+              if (nextVal) next[idx].ignoreFilter = true;
+              else delete next[idx].ignoreFilter;
+            });
+            setEditorTargetSlots(next);
+            renderEditorCanvas();
+          }
         }
       );
+    }
+
+    if (isSelected && reorderTargets.length >= 2) {
+      menuItems.push(
+        { separator: true },
+        {
+          label: 'Alinear en fila (Y)',
+          action: () => alignSelectedSlots('row')
+        },
+        {
+          label: 'Alinear en columna (X)',
+          action: () => alignSelectedSlots('col')
+        }
+      );
+      if (reorderTargets.length >= 3) {
+        menuItems.push(
+          {
+            label: 'Distribuir horizontal',
+            action: () => distributeSelectedSlots('x')
+          },
+          {
+            label: 'Distribuir vertical',
+            action: () => distributeSelectedSlots('y')
+          }
+        );
+      }
     }
 
     menuItems.push(
@@ -7060,6 +7653,11 @@
   function updateEditorGridVisuals() {
     const svg = els.editorGridSvg;
     if (!svg) return;
+    if (!config.snapToGrid) {
+      svg.classList.remove('grid-fine-1');
+      svg.innerHTML = '';
+      return;
+    }
     const { stepX, stepY } = getEditorGridSteps();
     svg.classList.toggle('grid-fine-1', stepX <= 1);
 
@@ -7106,13 +7704,25 @@
     const binRowsPerStack = isBinStacked ? getCurrentBinaryRows() : 1;
 
     if (!config.snapToGrid || !els.layoutCanvas) {
-      return buildStandardSlots(config.discipline, count).map(preserveSize);
+      return buildStandardSlots(
+        config.discipline,
+        count,
+        undefined,
+        undefined,
+        getEditorStandardRefDims()
+      ).map(preserveSize);
     }
 
     const { stepX, stepY } = getEditorGridSteps();
     const nodes = els.layoutCanvas.querySelectorAll('.draggable-slot');
     if (nodes.length < count) {
-      return buildStandardSlots(config.discipline, count).map(preserveSize);
+      return buildStandardSlots(
+        config.discipline,
+        count,
+        undefined,
+        undefined,
+        getEditorStandardRefDims()
+      ).map(preserveSize);
     }
 
     const colsArr = [];
@@ -7134,7 +7744,8 @@
         'binaries',
         count,
         getCurrentBinaryGroupSize(),
-        getBinaryStandardLayout()
+        getBinaryStandardLayout(),
+        getEditorStandardRefDims()
       ).map(preserveSize);
     }
 
@@ -7300,7 +7911,8 @@
         disc,
         stdCount,
         defBlock,
-        disc === 'decimals' ? String(defBlock) : getBinaryStandardLayout()
+        disc === 'decimals' ? String(defBlock) : getBinaryStandardLayout(),
+        getEditorStandardRefDims()
       );
       runtime.editorEnteredFromStandard = true;
       runtime.editorDirty = false;
@@ -7362,8 +7974,7 @@
   }
 
   function updateEditorSlotFontSizes() {
-    const baseSize = getEffectiveFontSize(config.fontSize, true);
-    const previewFontSize = Math.max(6, Math.round(baseSize * getCanvasFontScale() * 10) / 10);
+    const previewFontSize = getEditorPreviewFontSize();
     els.layoutCanvas.querySelectorAll('.draggable-slot').forEach((node) => {
       node.style.fontSize = `${previewFontSize}px`;
     });
@@ -7390,21 +8001,10 @@
     const cellH = (cRect.height * stepY) / 100;
     if (cellW < 1 || cellH < 1) return;
 
-    const measures = Array.from(nodes).map((node) => {
+    Array.from(nodes).forEach((node) => {
       const r = node.getBoundingClientRect();
-      return {
-        node,
-        cols: Math.max(1, Math.ceil(r.width / cellW - 0.02)),
-        rows: Math.max(1, Math.ceil(r.height / cellH - 0.02))
-      };
-    });
-
-    measures.forEach(({ node, cols, rows }) => {
-      node.classList.add('grid-fit');
-      node.dataset.gridCols = String(cols);
-      node.dataset.gridRows = String(rows);
-      node.style.width = `${cols * stepX}%`;
-      node.style.height = `${rows * stepY}%`;
+      node.dataset.gridCols = String(Math.max(1, Math.round(r.width / cellW)));
+      node.dataset.gridRows = String(Math.max(1, Math.round(r.height / cellH)));
     });
   }
 
@@ -7523,8 +8123,7 @@
     const count = getSlotCountForCurrentConfig();
     const targetSlots = getEditorTargetSlots();
     const visibleSlots = targetSlots.slice(0, count);
-    const baseSize = getEffectiveFontSize(config.fontSize, true);
-    const previewFontSize = Math.max(6, Math.round(baseSize * getCanvasFontScale() * 10) / 10);
+    const previewFontSize = getEditorPreviewFontSize();
 
     Array.from(runtime.selectedSlots).forEach((idx) => {
       if (idx >= count) runtime.selectedSlots.delete(idx);
@@ -7553,7 +8152,7 @@
         effBinRows
       );
       const item = document.createElement('div');
-      item.className = `draggable-slot${formatted.isMatrix ? ' is-matrix' : ''}`;
+      item.className = `draggable-slot${formatted.isMatrix ? ' is-matrix' : ''}${slot.ignoreFilter ? ' is-random-free' : ''}`;
       item.dataset.slotIdx = String(idx);
       item.style.left = `${slot.x}%`;
       item.style.top = `${slot.y}%`;
@@ -7564,7 +8163,8 @@
       if (alignMissing > 0) {
         item.style.setProperty('--slot-align-missing', String(alignMissing));
       }
-      item.innerHTML = `<span class="slot-index">#${idx + 1}</span>${formatted.isMatrix ? formatted.html : `<span>${formatted.html}</span>`}`;
+      const badgeLabel = slot.ignoreFilter ? `#${idx + 1} · ~` : `#${idx + 1}`;
+      item.innerHTML = `<span class="slot-index">${badgeLabel}</span>${formatted.isMatrix ? formatted.html : `<span>${formatted.html}</span>`}`;
 
       attachDragHandlers(item, idx);
       item.addEventListener('contextmenu', (e) => openSlotContextMenu(e, idx));
@@ -7590,6 +8190,8 @@
     let startPositions = new Map();
     let snapBeforeDrag = null;
     let groupBounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+    let selBoxBase = { cx: 0, left: 0, right: 0, cy: 0, top: 0, bottom: 0 };
+    let refBoxes = [];
     let anchorHalf = { halfW: 0, halfH: 0 };
     let nodeMap = new Map();
 
@@ -7681,6 +8283,11 @@
       let minY = Infinity;
       let maxY = -Infinity;
 
+      let bMinX = Infinity;
+      let bMaxX = -Infinity;
+      let bMinY = Infinity;
+      let bMaxY = -Infinity;
+
       els.layoutCanvas.querySelectorAll('.draggable-slot').forEach((node) => {
         nodeMap.set(Number(node.dataset.slotIdx), node);
       });
@@ -7692,9 +8299,37 @@
         if (pos.x > maxX) maxX = pos.x;
         if (pos.y < minY) minY = pos.y;
         if (pos.y > maxY) maxY = pos.y;
+        const h = getSlotHalfSizePct(nodeMap.get(idx));
+        bMinX = Math.min(bMinX, pos.x - h.halfW);
+        bMaxX = Math.max(bMaxX, pos.x + h.halfW);
+        bMinY = Math.min(bMinY, pos.y - h.halfH);
+        bMaxY = Math.max(bMaxY, pos.y + h.halfH);
       });
 
       groupBounds = { minX, maxX, minY, maxY };
+      selBoxBase = {
+        cx: (bMinX + bMaxX) / 2,
+        left: bMinX,
+        right: bMaxX,
+        cy: (bMinY + bMaxY) / 2,
+        top: bMinY,
+        bottom: bMaxY
+      };
+      const activeSet = new Set(activeIndices);
+      const count = getSlotCountForCurrentConfig();
+      refBoxes = [];
+      for (let j = 0; j < count; j++) {
+        if (activeSet.has(j) || !targetSlots[j]) continue;
+        const h = getSlotHalfSizePct(nodeMap.get(j));
+        refBoxes.push({
+          cx: targetSlots[j].x,
+          left: targetSlots[j].x - h.halfW,
+          right: targetSlots[j].x + h.halfW,
+          cy: targetSlots[j].y,
+          top: targetSlots[j].y - h.halfH,
+          bottom: targetSlots[j].y + h.halfH
+        });
+      }
       anchorHalf = getSlotHalfSizePct(el);
     });
 
@@ -7744,10 +8379,29 @@
         dx = Math.max(3 - groupBounds.minX, Math.min(97 - groupBounds.maxX, dx));
         dy = Math.max(5 - groupBounds.minY, Math.min(95 - groupBounds.maxY, dy));
 
-        const centerX = (groupBounds.minX + groupBounds.maxX) / 2 + dx;
-        const centerY = (groupBounds.minY + groupBounds.maxY) / 2 + dy;
-        if (Math.abs(centerX - 50) <= 0.6) dx += 50 - centerX;
-        if (Math.abs(centerY - 50) <= 0.6) dy += 50 - centerY;
+        if (!e.altKey) {
+          const threshX = (9 / Math.max(100, rect.width)) * 100;
+          const threshY = (9 / Math.max(100, rect.height)) * 100;
+          const movedBox = {
+            cx: selBoxBase.cx + dx,
+            left: selBoxBase.left + dx,
+            right: selBoxBase.right + dx,
+            cy: selBoxBase.cy + dy,
+            top: selBoxBase.top + dy,
+            bottom: selBoxBase.bottom + dy
+          };
+          const { snapDx, snapDy, guides } = computeSmartGuideSnap(
+            movedBox,
+            refBoxes,
+            threshX,
+            threshY
+          );
+          dx += snapDx;
+          dy += snapDy;
+          renderSmartGuides(guides);
+        } else {
+          clearSmartGuides();
+        }
       }
 
       const finalCenterX = (groupBounds.minX + groupBounds.maxX) / 2 + dx;
@@ -7793,6 +8447,7 @@
 
       if (!dragging) return;
       dragging = false;
+      clearSmartGuides();
       els.layoutCanvas.classList.remove('aligned-x', 'aligned-y');
 
       if (
@@ -8059,7 +8714,13 @@
         updateAnswerCounter();
       }
     } else if (runtime.phase === 'MEMORIZE') {
-      els.sequenceDisplay.style.fontSize = `${getEffectiveFontSize(config.fontSize, isFreeModeActive())}px`;
+      const freeActive = isFreeModeActive();
+      if (freeActive && !isMobileViewport()) {
+        applyMemorizeFreeFrame(els.sequenceDisplay, true, config.fontSize);
+      } else {
+        applyMemorizeFreeFrame(els.sequenceDisplay, false, config.fontSize);
+        els.sequenceDisplay.style.fontSize = `${getEffectiveFontSize(config.fontSize, freeActive)}px`;
+      }
     }
   });
 
@@ -9422,9 +10083,12 @@
           const rows = config.binaryFreeRows || config.binaryRows || 1;
           const newCount = Math.ceil(config.binaryLength / (nextCols * rows));
           const layout = rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
-          setEditorTargetSlots(buildStandardSlots('binaries', newCount, nextCols, layout), {
-            markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
-          });
+          setEditorTargetSlots(
+            buildStandardSlots('binaries', newCount, nextCols, layout, getEditorStandardRefDims()),
+            {
+              markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+            }
+          );
           runtime.selectedSlots.clear();
         }
       } else {
@@ -9449,9 +10113,12 @@
         const cols = getCurrentBinaryGroupSize();
         const newCount = Math.ceil(config.binaryLength / (cols * nextRows));
         const layout = nextRows === 2 ? 'stack2' : nextRows === 3 ? 'stack3' : 'inline';
-        setEditorTargetSlots(buildStandardSlots('binaries', newCount, cols, layout), {
-          markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
-        });
+        setEditorTargetSlots(
+          buildStandardSlots('binaries', newCount, cols, layout, getEditorStandardRefDims()),
+          {
+            markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+          }
+        );
         runtime.selectedSlots.clear();
       } else {
         config.binaryGrouping = 'grid';
@@ -9775,7 +10442,7 @@
         }
         const count = getSlotCountForCurrentConfig();
         config.freeDraftSlotsByDiscipline.decimals = cloneSlots(
-          buildCompactRowSlots(count, config.decimalFreeBlockSize)
+          buildCompactRowSlots(count, config.decimalFreeBlockSize, getEditorStandardRefDims())
         );
         persistConfig();
       } else {
@@ -9808,7 +10475,7 @@
         const count = Math.ceil(config.binaryLength / (cols * rows));
         const layout = rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
         config.freeDraftSlotsByDiscipline.binaries = cloneSlots(
-          buildStandardSlots('binaries', count, cols, layout)
+          buildStandardSlots('binaries', count, cols, layout, getEditorStandardRefDims())
         );
         persistConfig();
         syncUI();
@@ -10043,8 +10710,7 @@
     const cRect = els.layoutCanvas?.getBoundingClientRect();
     const canvasH = cRect?.height || 400;
     const { stepX, stepY } = getEditorGridSteps();
-    const baseSize = getEffectiveFontSize(config.fontSize, true);
-    const previewFs = Math.max(6, baseSize * getCanvasFontScale());
+    const previewFs = getEditorPreviewFontSize();
     const minTextDyPct = Math.max(stepY, Math.ceil((((0.92 * previewFs) / canvasH) * 100) / stepY) * stepY);
 
     const items = [];

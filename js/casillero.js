@@ -921,7 +921,7 @@
 
     els.simpleSubtitle.textContent = isDec
       ? 'Asocia las consonantes que quieras a cada número separadas por comas (ej: ch, j).'
-      : `Asocia cada cadena de ${ui.binaryBits} bits a su número y/o consonantes (ej: número 3, letras ch, j).`;
+      : `Asocia cada cadena de ${ui.binaryBits} bits a su número (referencia visual y teclado móvil) y a sus consonantes para el teclado físico.`;
     els.btnSimpleDefault.classList.remove('hidden');
     els.btnSimpleDefault.textContent = isDec ? 'Cargar estándar' : 'Auto-numerar';
     els.simpleGrid.classList.toggle('is-binary-4col', !isDec);
@@ -977,7 +977,7 @@
         numInput.autocomplete = 'off';
         numInput.spellcheck = false;
         numInput.placeholder = 'N.º';
-        numInput.title = 'Número asociado';
+        numInput.title = 'Número asociado (referencia visual y teclado táctil móvil)';
         numInput.value = binNumSource[code] || '';
 
         numInput.addEventListener('input', () => {
@@ -1861,12 +1861,10 @@
   function getHotkeyLookup(discipline = 'decimals', binaryBits = 3) {
     const mode = getCurrentMode(discipline);
     if (discipline === 'binaries') {
-      const simple = analyzeSimpleMap('binaries', binaryBits);
       if (mode === 'simple') {
-        return simple.lookup;
+        return analyzeSimpleMap('binaries', binaryBits).letterLookup;
       }
-      const adv = analyzeAdvancedBinaries(binaryBits);
-      return { ...simple.numLookup, ...adv.lookup };
+      return analyzeAdvancedBinaries(binaryBits).lookup;
     }
     if (mode === 'simple') {
       return analyzeSimpleMap(discipline, binaryBits).lookup;
@@ -1874,8 +1872,12 @@
     return analyzeAdvancedDecimals().lookup;
   }
 
+  function getBinaryNumberLookup(binaryBits = 3) {
+    return analyzeSimpleMap('binaries', binaryBits).numLookup;
+  }
+
   function hasBinaryNumberMap(binaryBits = 3) {
-    return Object.keys(analyzeSimpleMap('binaries', binaryBits).numLookup).length > 0;
+    return Object.keys(getBinaryNumberLookup(binaryBits)).length > 0;
   }
 
   function getBinaryPrimaryNumber(code, binaryBits = 3) {
@@ -1922,6 +1924,7 @@
     isOpen,
     getHotkeyLookup,
     getHotkeySummaryText,
+    getBinaryNumberLookup,
     hasBinaryNumberMap,
     getBinaryPrimaryNumber,
     getBinaryDisplayWord
