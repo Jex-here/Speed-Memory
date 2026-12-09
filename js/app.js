@@ -3226,20 +3226,19 @@
     if (mat.rows <= 1) {
       return { html: escapeHtml(text), isMatrix: false, cols: mat.cols, rows: 1 };
     }
+    const actualRows = Math.max(1, Math.min(mat.rows, Math.ceil(text.length / Math.max(1, mat.cols))));
     let rowsHtml = '';
-    for (let r = 0; r < mat.rows; r++) {
+    for (let r = 0; r < actualRows; r++) {
       const slice = text.slice(r * mat.cols, (r + 1) * mat.cols);
       if (slice.length > 0) {
         rowsHtml += `<span class="slot-matrix-row">${escapeHtml(slice)}</span>`;
-      } else {
-        rowsHtml += '<span class="slot-matrix-row is-empty" aria-hidden="true">&nbsp;</span>';
       }
     }
     return {
       html: `<span class="slot-matrix" style="--matrix-cols:${mat.cols};">${rowsHtml}</span>`,
       isMatrix: true,
       cols: mat.cols,
-      rows: mat.rows
+      rows: actualRows
     };
   }
 
@@ -6047,6 +6046,7 @@
             vr.reduce((sum, m) => sum + Math.min(m.cols, m.effSize), 0)
           )
         );
+        mergedRows = Math.min(mergedRows, Math.max(1, Math.ceil(mergedSize / mergedCols)));
       }
 
       if (isContiguous || visualRows.length > 1) {
