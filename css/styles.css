@@ -5884,3 +5884,30 @@ html[data-theme="light"] .bin-recall-mode-bar {
   outline: none;
 }
 
+
+@media (max-width: 960px) {
+  #view-history.spatial-history-mode {
+    gap: 4px;
+  }
+  #view-history.spatial-history-mode .history-header {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+  #view-history.spatial-history-mode .history-header .stage-title {
+    font-size: 1rem;
+    text-align: left;
+  }
+  #view-history.spatial-history-mode .history-header #history-meta {
+    font-size: 0.8rem;
+    text-align: right;
+  }
+  #view-history.spatial-history-mode .history-display.is-spatial {
+    min-height: 0;
+  }
+  #view-history.spatial-history-mode .action-row {
+    display: none;
+  }
+}

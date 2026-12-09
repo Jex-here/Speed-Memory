@@ -3013,7 +3013,11 @@
     const stepXPx = blockWidthPx + gapXPx;
 
     const maxRowWidthPx = refW * (isMobileViewport() ? 0.86 : 0.74);
-    const maxCols = Math.min(10, Math.max(1, Math.floor((maxRowWidthPx + gapXPx) / stepXPx)));
+    const computedCols = Math.min(10, Math.max(1, Math.floor((maxRowWidthPx + gapXPx) / stepXPx)));
+    const maxCols =
+      Number.isInteger(refDims?.fixedMaxCols) && refDims.fixedMaxCols >= 1
+        ? refDims.fixedMaxCols
+        : computedCols;
 
     const stepXPct = (stepXPx / refW) * 100;
     const stepYPx = (1.2 + 0.55) * fontSize;
@@ -3089,8 +3093,10 @@
     const { maxCols } = getUniformGridMetrics(charsPerSlot, refDims);
 
     const stackRows = Math.ceil(matrixCount / maxCols);
-    const minItemPx = refDims?.minVerticalRoom ? 1.28 * fontSize + 6 : 1.02 * fontSize;
-    const groupGapPx = Math.max(12, 0.8 * fontSize);
+    const minItemPx = refDims?.minVerticalRoom ? 1.12 * fontSize + 2 : 1.02 * fontSize;
+    const groupGapPx = refDims?.minVerticalRoom
+      ? Math.max(6, 0.55 * fontSize)
+      : Math.max(12, 0.8 * fontSize);
     const groupStepPx = rowsPerStack * minItemPx + groupGapPx;
 
     const aspect = refDims?.refW && refDims?.refH ? refW / refH : getEditorAspectRatio();
@@ -3158,27 +3164,26 @@
     boardH,
     baseFs
   ) {
-    let effectiveFs = Math.max(14, Math.min(baseFs, 28));
+    const targetCols = getUniformGridMetrics(charsPerSlot, { fontSize: baseFs }).maxCols;
+    let effectiveFs = Math.max(10, Math.min(baseFs, 36));
     const isStacked =
       disc === 'binaries' && (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3');
     const rowsPerStack = layoutOrGroup === 'stack2' ? 2 : 3;
 
-    while (effectiveFs > 13) {
-      const { maxCols } = getUniformGridMetrics(charsPerSlot, {
-        refW: boardW,
-        refH: boardH,
-        fontSize: effectiveFs
-      });
+    while (effectiveFs > 10) {
+      const neededW =
+        targetCols * (charsPerSlot * 0.62 * effectiveFs) +
+        Math.max(0, targetCols - 1) * (0.45 * effectiveFs);
       let neededH;
       if (isStacked) {
-        const stackRows = Math.ceil(count / maxCols);
-        neededH = stackRows * (rowsPerStack * (1.38 * effectiveFs + 6) + 12);
+        const stackRows = Math.ceil(count / targetCols);
+        neededH = stackRows * (rowsPerStack * (1.12 * effectiveFs) + Math.max(6, 0.55 * effectiveFs));
       } else {
-        const rows = Math.ceil(count / maxCols);
-        neededH = rows * (1.36 * effectiveFs + 10);
+        const rows = Math.ceil(count / targetCols);
+        neededH = rows * (1.28 * effectiveFs + Math.max(6, 0.4 * effectiveFs));
       }
-      if (neededH <= boardH * 0.88) break;
-      effectiveFs = Math.max(13, effectiveFs - 2);
+      if (neededW <= boardW * 0.92 && neededH <= boardH * 0.94) break;
+      effectiveFs = Math.max(10, effectiveFs - 1);
     }
     return effectiveFs;
   }
@@ -5028,6 +5033,7 @@
       const layoutOrGroup =
         config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
       if (mobile) {
+        const fixedMaxCols = getUniformGridMetrics(charsPerItem, { fontSize: baseFs }).maxCols;
         effectiveFs = computeStandardMobileFontSize(
           config.discipline,
           items.length,
@@ -5042,7 +5048,8 @@
           refW: boardW,
           refH: boardH,
           minVerticalRoom: true,
-          fontSize: effectiveFs
+          fontSize: effectiveFs,
+          fixedMaxCols
         });
       } else {
         const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
@@ -5286,6 +5293,7 @@
         const layoutOrGroup =
           config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
         if (mobile) {
+          const fixedMaxCols = getUniformGridMetrics(charsPerItem, { fontSize: baseFs }).maxCols;
           effectiveFs = computeStandardMobileFontSize(
             config.discipline,
             items.length,
@@ -5299,7 +5307,8 @@
             refW: boardW,
             refH: boardH,
             minVerticalRoom: true,
-            fontSize: effectiveFs
+            fontSize: effectiveFs,
+            fixedMaxCols
           });
         } else {
           const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
@@ -5455,7 +5464,7 @@
     const countLabel =
       att.discipline === 'decimals'
         ? `${att.fullSequence.length} dígitos`
-        : `${att.items.length} cadenas (${att.fullSequence.length} bits)`;
+        : `${att.fullSequence.length} bits`;
 
     els.historyMeta.textContent = `${discName} · ${countLabel} · ${att.duration} s`;
 
@@ -5494,6 +5503,7 @@
         slots = att.slots;
       } else {
         if (mobile) {
+          const fixedMaxCols = getUniformGridMetrics(baseGroupSize, { fontSize: baseFs }).maxCols;
           effectiveFs = computeStandardMobileFontSize(
             att.discipline,
             att.items.length,
@@ -5507,7 +5517,8 @@
             refW: boardW,
             refH: boardH,
             minVerticalRoom: true,
-            fontSize: effectiveFs
+            fontSize: effectiveFs,
+            fixedMaxCols
           });
         } else {
           const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
@@ -8751,9 +8762,18 @@
   }
 
   if (els.btnMobileHistory) {
-    els.btnMobileHistory.addEventListener('click', () => {
+    els.btnMobileHistory.addEventListener('click', (e) => {
+      e.stopPropagation();
       closeMobileDrawers();
       toggleHistoryView();
+    });
+  }
+
+  if (els.stage) {
+    els.stage.addEventListener('click', (e) => {
+      if (!isMobileViewport() || runtime.phase !== 'HISTORY') return;
+      if (e.target.closest('#btn-mobile-history, button, a, input, select, textarea')) return;
+      startRound();
     });
   }
 
@@ -8785,7 +8805,10 @@
     function canHandleDrawerSwipe(target) {
       if (!isMobileViewport()) return false;
       if (document.querySelector('.modal-backdrop:not(.hidden)')) return false;
-      if (target && target.closest('input, textarea, select, [contenteditable="true"], #dec-groups-grid')) {
+      if (
+        target &&
+        target.closest('input:not(.recall-slot-input[readonly]), textarea, select, [contenteditable="true"], #dec-groups-grid')
+      ) {
         return false;
       }
       if (!hasOpenMobileDrawer()) {
@@ -8806,7 +8829,6 @@
           }
           return true;
         }
-        if (runtime.phase !== 'IDLE' && runtime.phase !== 'RESULT') return false;
       }
       return true;
     }
