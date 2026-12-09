@@ -5911,3 +5911,21 @@ html[data-theme="light"] .bin-recall-mode-bar {
     display: none;
   }
 }
+
+@media (max-width: 960px) {
+  .mobile-numpad.is-hex16 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 340px;
+  }
+  .mobile-numpad.is-hex16 .numpad-btn {
+    height: 38px;
+    font-size: 1.05rem;
+  }
+  .mobile-numpad.is-hex16 .numpad-btn-std-zero {
+    display: none;
+  }
+  .mobile-numpad.is-hex16 .numpad-btn-action {
+    grid-column: span 2;
+    font-size: 0.85rem;
+  }
+}

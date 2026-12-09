@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=91" />
+  <link rel="stylesheet" href="css/styles.css?v=92" />
   <script>
     (function () {
       try {
@@ -733,6 +733,7 @@
           Volver a botones numéricos
         </button>
         <div id="mobile-numpad" class="mobile-numpad" aria-label="Teclado numérico">
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="0">0</button>
           <button type="button" class="numpad-btn" data-digit="1">1</button>
           <button type="button" class="numpad-btn" data-digit="2">2</button>
           <button type="button" class="numpad-btn" data-digit="3">3</button>
@@ -742,8 +743,14 @@
           <button type="button" class="numpad-btn" data-digit="7">7</button>
           <button type="button" class="numpad-btn" data-digit="8">8</button>
           <button type="button" class="numpad-btn" data-digit="9">9</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="10">10</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="11">11</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="12">12</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="13">13</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="14">14</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="15">15</button>
           <button type="button" id="btn-mobile-open-keyboard" class="numpad-btn numpad-btn-action" aria-label="Abrir teclado del sistema">Teclado</button>
-          <button type="button" class="numpad-btn" data-digit="0">0</button>
+          <button type="button" class="numpad-btn numpad-btn-std-zero" data-digit="0">0</button>
           <button type="button" id="btn-mobile-backspace" class="numpad-btn numpad-btn-action numpad-btn-backspace" aria-label="Borrar último dígito">⌫</button>
         </div>
         <div class="action-row">
@@ -1402,6 +1409,6 @@
   <script src="js/stats.js?v=70"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=68"></script>
-  <script src="js/app.js?v=103"></script>
+  <script src="js/app.js?v=105"></script>
 </body>
 </html>

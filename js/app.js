@@ -3068,6 +3068,9 @@
     const minTopM = Math.ceil((6 - 50) / gridStepY);
     const startRowM = Math.max(minTopM, -Math.floor(totalGridRows / 2));
 
+    const overflowsVertical =
+      refDims?.minVerticalRoom && rows > 1 && totalGridRows > maxGridRows;
+
     const slots = [];
     for (let i = 0; i < count; i++) {
       const r = Math.floor(i / maxCols);
@@ -3076,9 +3079,11 @@
       const x = roundCoord(
         Math.max(4, Math.min(96, 50 + (startColK + c * colStride + boxCols / 2) * gridStepX))
       );
-      const y = roundCoord(
-        Math.max(8, Math.min(92, 50 + (startRowM + r * rowStride + boxRows / 2) * gridStepY))
-      );
+      const y = overflowsVertical
+        ? roundCoord(6 + (r / (rows - 1)) * 88)
+        : roundCoord(
+            Math.max(8, Math.min(92, 50 + (startRowM + r * rowStride + boxRows / 2) * gridStepY))
+          );
       slots.push({ x, y });
     }
     return slots;
@@ -3170,7 +3175,7 @@
       disc === 'binaries' && (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3');
     const rowsPerStack = layoutOrGroup === 'stack2' ? 2 : 3;
 
-    while (effectiveFs > 10) {
+    while (effectiveFs > 8) {
       const neededW =
         targetCols * (charsPerSlot * 0.62 * effectiveFs) +
         Math.max(0, targetCols - 1) * (0.45 * effectiveFs);
@@ -3180,10 +3185,10 @@
         neededH = stackRows * (rowsPerStack * (1.12 * effectiveFs) + Math.max(6, 0.55 * effectiveFs));
       } else {
         const rows = Math.ceil(count / targetCols);
-        neededH = rows * (1.28 * effectiveFs + Math.max(6, 0.4 * effectiveFs));
+        neededH = rows * (1.28 * effectiveFs + Math.max(5, 0.4 * effectiveFs));
       }
       if (neededW <= boardW * 0.92 && neededH <= boardH * 0.94) break;
-      effectiveFs = Math.max(10, effectiveFs - 1);
+      effectiveFs = Math.max(8, effectiveFs - 1);
     }
     return effectiveFs;
   }
@@ -4290,12 +4295,23 @@
     const slotInputs = runtime.recallUsingSlotMode ? runtime.recallSlotInputs : [];
     const showBinModeBar = hasBinaryCasilleroMap();
     const binCasActive = isBinaryCasilleroInputActive();
+    const binLookup = binCasActive
+      ? window.CasilleroManager?.getHotkeyLookup?.('binaries', getCurrentBinaryGroupSize()) || {}
+      : {};
+    const useHex16Pad =
+      binCasActive &&
+      (getCurrentBinaryGroupSize() === 4 ||
+        Object.keys(binLookup).some((k) => /^(1[0-5])$/.test(k)));
 
     if (els.binRecallModeBar) {
       els.binRecallModeBar.classList.toggle('hidden', !showBinModeBar);
       els.binInputModeBtns.forEach((btn) => {
         const mode = btn.dataset.binInputMode;
         btn.classList.toggle('active', mode === (binCasActive ? 'casillero' : 'bits'));
+        if (mode === 'casillero') {
+          const is4Bits = getCurrentBinaryGroupSize() === 4;
+          btn.textContent = is4Bits ? 'Casillero (0–15)' : 'Casillero (0–9)';
+        }
       });
     }
 
@@ -4319,9 +4335,22 @@
       if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
 
       const isBinDirectOnly = config.discipline === 'binaries' && !binCasActive;
+      if (els.mobileNumpad) {
+        els.mobileNumpad.classList.toggle('is-hex16', useHex16Pad);
+        els.mobileNumpad.querySelectorAll('.numpad-btn-hex').forEach((btn) => {
+          btn.classList.toggle('hidden', !useHex16Pad);
+        });
+      }
       els.mobileNumpadDigitBtns.forEach((btn) => {
         const d = btn.dataset.digit;
-        btn.disabled = isBinDirectOnly && d !== '0' && d !== '1';
+        if (isBinDirectOnly) {
+          btn.disabled = d !== '0' && d !== '1';
+        } else if (useHex16Pad) {
+          btn.disabled =
+            !binLookup[d] && !Object.keys(binLookup).some((k) => k.startsWith(d));
+        } else {
+          btn.disabled = false;
+        }
       });
     } else if (mobile) {
       input.readOnly = false;
@@ -4368,7 +4397,7 @@
     if (runtime.phase !== 'RECALL') return;
 
     if (config.discipline === 'binaries' && isBinaryCasilleroInputActive()) {
-      if (!/^[0-9]$/.test(digit)) return;
+      if (!/^[0-9]+$/.test(digit)) return;
       if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
         const inputs = runtime.recallSlotInputs;
         let idx = Math.max(0, Math.min(inputs.length - 1, runtime.mobileActiveSlotIdx));
