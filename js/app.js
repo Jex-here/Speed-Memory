@@ -10709,6 +10709,15 @@
     // 5. Durante un intento en curso (PREWAIT, MEMORIZE, RECALL)
     if (isTrainingPhase()) {
       if (e.defaultPrevented) return;
+      if (
+        (runtime.phase === 'PREWAIT' || runtime.phase === 'MEMORIZE') &&
+        (normKey === hk.start || e.code === 'Space')
+      ) {
+        e.preventDefault();
+        runtime.startKeyArmed = false;
+        abortTrainingToIdle();
+        return;
+      }
       if (normKey === hk.zen) {
         e.preventDefault();
         toggleZenPinned();
