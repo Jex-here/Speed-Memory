@@ -3704,6 +3704,38 @@
     if (config.discipline === 'decimals') {
       const chunkSize = getCurrentDecimalGroupSize();
       const customGroups = getCustomDecimalGroupPool(chunkSize);
+      const freeSlots = isFreeModeActive() ? getRawFreeSlots('decimals') : null;
+      const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
+
+      if (hasIgnore) {
+        const slotSizes = getDecimalFreeSlotSizes(freeSlots, config.decimalLength);
+        const pool = config.allowedDecimals;
+        let cursor = 0;
+        return slotSizes
+          .map((len, idx) => {
+            let part = '';
+            if (freeSlots[idx]?.ignoreFilter === true) {
+              for (let i = 0; i < len; i++) {
+                part += String((cursor + i) % 10);
+              }
+              cursor += len;
+            } else if (customGroups !== null && customGroups.length > 0) {
+              while (part.length < len) {
+                part += customGroups[cursor % customGroups.length];
+                cursor++;
+              }
+              part = part.slice(0, len);
+            } else if (pool.length > 0) {
+              for (let i = 0; i < len; i++) {
+                part += String(pool[(cursor + i) % pool.length]);
+              }
+              cursor += len;
+            }
+            return part;
+          })
+          .filter((p) => p.length > 0);
+      }
+
       let seq = '';
 
       if (customGroups !== null) {
@@ -3727,6 +3759,38 @@
     const chunkSize = getCurrentBinaryGroupSize();
     const rows = getCurrentBinaryRows();
     const customGroups = getCustomBinaryGroupPool(chunkSize, rows);
+    const freeSlots = isFreeModeActive() ? getRawFreeSlots('binaries') : null;
+    const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
+
+    if (hasIgnore) {
+      const slotSizes = getBinaryFreeSlotSizes(freeSlots, config.binaryLength);
+      const pool = getActiveBinaryPool();
+      let cursor = 0;
+      return slotSizes
+        .map((len, idx) => {
+          let part = '';
+          if (freeSlots[idx]?.ignoreFilter === true) {
+            for (let i = 0; i < len; i++) {
+              part += String((idx + i) % 2);
+            }
+          } else if (customGroups !== null && customGroups.length > 0) {
+            while (part.length < len) {
+              part += customGroups[cursor % customGroups.length];
+              cursor++;
+            }
+            part = part.slice(0, len);
+          } else if (pool.length > 0) {
+            while (part.length < len) {
+              part += pool[cursor % pool.length];
+              cursor++;
+            }
+            part = part.slice(0, len);
+          }
+          return part;
+        })
+        .filter((p) => p.length > 0);
+    }
+
     if (customGroups !== null) {
       if (customGroups.length === 0) return [];
       const neededGroups = Math.ceil(config.binaryLength / (chunkSize * rows));
@@ -6455,6 +6519,9 @@
         } else if (mergedSize !== defSize) {
           mergedSlot.size = mergedSize;
         }
+        if (selected.every((sIdx) => visible[sIdx]?.ignoreFilter === true)) {
+          mergedSlot.ignoreFilter = true;
+        }
         nextVisible.push(mergedSlot);
       } else if (!selectedSet.has(idx)) {
         nextVisible.push({ ...slot });
@@ -6572,13 +6639,15 @@
               : Math.max(3, Math.min(97, rawX));
 
             nextSelected.add(nextVisible.length);
-            nextVisible.push({
+            const rowSlot = {
               x: roundCoord(sx),
               y: roundCoord(sy),
               size: cLen,
               cols: cLen,
               rows: 1
-            });
+            };
+            if (slot.ignoreFilter === true) rowSlot.ignoreFilter = true;
+            nextVisible.push(rowSlot);
           });
           return;
         }
@@ -6632,6 +6701,9 @@
         } else if (cLen !== defSize) {
           subSlot.size = cLen;
         }
+        if (slot.ignoreFilter === true) {
+          subSlot.ignoreFilter = true;
+        }
         nextSelected.add(nextVisible.length);
         nextVisible.push(subSlot);
         curLeft += w + gapW;
@@ -6640,63 +6712,6 @@
 
     setEditorTargetSlots([...nextVisible, ...trailing]);
     runtime.selectedSlots = nextSelected;
-    renderEditorCanvas();
-  }
-
-  function alignSelectedSlots(axis) {
-    const count = getSlotCountForCurrentConfig();
-    const indices = Array.from(runtime.selectedSlots)
-      .filter((idx) => idx >= 0 && idx < count)
-      .sort((a, b) => a - b);
-    if (indices.length < 2) return;
-
-    const targetSlots = getEditorTargetSlots();
-    const next = cloneSlots(targetSlots);
-    pushEditorUndoSnapshot(captureEditorSnapshot());
-
-    if (axis === 'row') {
-      const avgY = roundCoord(
-        indices.reduce((sum, idx) => sum + next[idx].y, 0) / indices.length
-      );
-      indices.forEach((idx) => {
-        next[idx].y = Math.max(5, Math.min(95, avgY));
-      });
-    } else {
-      const avgX = roundCoord(
-        indices.reduce((sum, idx) => sum + next[idx].x, 0) / indices.length
-      );
-      indices.forEach((idx) => {
-        next[idx].x = Math.max(3, Math.min(97, avgX));
-      });
-    }
-
-    setEditorTargetSlots(next);
-    renderEditorCanvas();
-  }
-
-  function distributeSelectedSlots(axis) {
-    const count = getSlotCountForCurrentConfig();
-    const indices = Array.from(runtime.selectedSlots).filter((idx) => idx >= 0 && idx < count);
-    if (indices.length < 3) return;
-
-    const targetSlots = getEditorTargetSlots();
-    const next = cloneSlots(targetSlots);
-    const sorted = [...indices].sort((a, b) =>
-      axis === 'x' ? next[a].x - next[b].x : next[a].y - next[b].y
-    );
-    const minVal = axis === 'x' ? next[sorted[0]].x : next[sorted[0]].y;
-    const maxVal = axis === 'x' ? next[sorted[sorted.length - 1]].x : next[sorted[sorted.length - 1]].y;
-    const span = maxVal - minVal;
-    if (span < 0.01) return;
-
-    pushEditorUndoSnapshot(captureEditorSnapshot());
-    sorted.forEach((idx, i) => {
-      const val = roundCoord(minVal + (span * i) / (sorted.length - 1));
-      if (axis === 'x') next[idx].x = val;
-      else next[idx].y = val;
-    });
-
-    setEditorTargetSlots(next);
     renderEditorCanvas();
   }
 
@@ -7129,32 +7144,6 @@
           }
         }
       );
-    }
-
-    if (isSelected && reorderTargets.length >= 2) {
-      menuItems.push(
-        { separator: true },
-        {
-          label: 'Alinear en fila (Y)',
-          action: () => alignSelectedSlots('row')
-        },
-        {
-          label: 'Alinear en columna (X)',
-          action: () => alignSelectedSlots('col')
-        }
-      );
-      if (reorderTargets.length >= 3) {
-        menuItems.push(
-          {
-            label: 'Distribuir horizontal',
-            action: () => distributeSelectedSlots('x')
-          },
-          {
-            label: 'Distribuir vertical',
-            action: () => distributeSelectedSlots('y')
-          }
-        );
-      }
     }
 
     menuItems.push(
