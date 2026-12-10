@@ -6101,3 +6101,225 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
     display: none !important;
   }
 }
+
+/* MODO FLASH: controles laterales, scrubber en editor y navegación por frames */
+.flash-time-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.flash-time-controls.hidden {
+  display: none;
+}
+
+.flash-time-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flash-groups-per-frame-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.flash-groups-per-frame-row.hidden {
+  display: none;
+}
+
+.compact-stepper {
+  width: 112px;
+}
+
+.compact-stepper input {
+  width: 38px;
+  font-size: 0.88rem;
+}
+
+.editor-flash-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.editor-flash-bar.hidden {
+  display: none;
+}
+
+.editor-flash-main-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.flash-play-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.editor-flash-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 78px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.editor-flash-scrubber {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.editor-flash-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.flash-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.flash-inline-field input {
+  width: 56px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.82rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.editor-flash-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.flash-frame-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flash-frame-nav.hidden {
+  display: none;
+}
+
+.flash-nav-label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.idle-preview-flash-badge {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 999px;
+  padding: 2px 8px;
+  pointer-events: none;
+}
+
+@media (max-width: 960px) {
+  .editor-flash-bar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .editor-flash-controls-row {
+    gap: 6px;
+  }
+  .flash-inline-field input {
+    width: 48px;
+  }
+}
+
+/* Corrección de estilo de botones Flash y stepper compacto en barra lateral */
+.flash-dur-preset-btn,
+.flash-gap-preset-btn {
+  padding: 7px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.flash-dur-preset-btn:hover,
+.flash-gap-preset-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.flash-dur-preset-btn.active,
+.flash-gap-preset-btn.active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+html[data-theme="light"] .flash-dur-preset-btn,
+html[data-theme="light"] .flash-gap-preset-btn {
+  background: #ffffff;
+  color: var(--muted);
+}
+
+html[data-theme="light"] .flash-dur-preset-btn.active,
+html[data-theme="light"] .flash-gap-preset-btn.active {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.stepper.compact-stepper {
+  width: auto;
+  gap: 5px;
+}
+
+.stepper.compact-stepper .step-btn {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  padding: 0;
+  font-size: 0.95rem;
+}
+
+.stepper.compact-stepper input {
+  width: 36px;
+  min-width: 0;
+  flex: 0 0 36px;
+  padding: 4px 2px;
+  font-size: 0.88rem;
+}

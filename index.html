@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=100" />
+  <link rel="stylesheet" href="css/styles.css?v=102" />
   <script>
     (function () {
       try {
@@ -243,6 +243,14 @@
         <button type="button" id="btn-close-config-drawer" class="mobile-drawer-close" aria-label="Cerrar ajustes">✕</button>
       </div>
       <section class="control-group">
+        <label class="group-label">Presentación</label>
+        <div class="segmented">
+          <button type="button" class="seg-btn pres-btn active" data-presentation="fixed">Fijo</button>
+          <button type="button" class="seg-btn pres-btn" data-presentation="flash">Flash</button>
+        </div>
+      </section>
+
+      <section class="control-group">
         <label class="group-label">Modo de entrenamiento</label>
         <div class="segmented">
           <button class="seg-btn active" data-mode="slow">Lento</button>
@@ -251,18 +259,8 @@
       </section>
 
       <section class="control-group">
-        <label class="group-label">Tiempo de exposición</label>
-        <div class="time-controls time-controls-with-presets">
-          <button type="button" class="preset-btn active" data-time="1" title="Cargar perfil de 1 s">1 s</button>
-          <button type="button" class="preset-btn" data-time="4" title="Cargar perfil de 4 s">4 s</button>
-          <div
-            id="custom-time-wrap"
-            class="custom-input-wrap"
-            title="Rueda del ratón para ajustar ±0.1 s (Shift + rueda: ±1 s)"
-          >
-            <input type="number" id="input-time" inputmode="decimal" min="0.1" max="120" step="0.1" value="1" />
-            <span>s</span>
-          </div>
+        <div class="label-row">
+          <label id="time-section-label" class="group-label">Tiempo de exposición</label>
           <button
             type="button"
             id="btn-toggle-presets"
@@ -274,6 +272,43 @@
               <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
             </svg>
           </button>
+        </div>
+        <div id="fixed-time-controls" class="time-controls">
+          <button type="button" class="preset-btn active" data-time="1" title="Cargar perfil de 1 s">1 s</button>
+          <button type="button" class="preset-btn" data-time="4" title="Cargar perfil de 4 s">4 s</button>
+          <div
+            id="custom-time-wrap"
+            class="custom-input-wrap"
+            title="Rueda del ratón para ajustar ±0.1 s (Shift + rueda: ±1 s)"
+          >
+            <input type="number" id="input-time" inputmode="decimal" min="0.1" max="120" step="0.1" value="1" />
+            <span>s</span>
+          </div>
+        </div>
+
+        <div id="flash-time-controls" class="flash-time-controls hidden">
+          <div class="flash-time-row">
+            <span class="sub-label">Por flash</span>
+            <div class="time-controls">
+              <button type="button" class="flash-dur-preset-btn" data-flash-dur="0.5">0,5 s</button>
+              <button type="button" class="flash-dur-preset-btn" data-flash-dur="1">1 s</button>
+              <div id="custom-flash-dur-wrap" class="custom-input-wrap">
+                <input type="number" id="input-flash-duration" inputmode="decimal" min="0.1" max="120" step="0.1" value="0.8" />
+                <span>s</span>
+              </div>
+            </div>
+          </div>
+          <div class="flash-time-row">
+            <span class="sub-label">Entre flashes</span>
+            <div class="time-controls">
+              <button type="button" class="flash-gap-preset-btn" data-flash-gap="0">0 s</button>
+              <button type="button" class="flash-gap-preset-btn" data-flash-gap="0.2">0,2 s</button>
+              <div id="custom-flash-gap-wrap" class="custom-input-wrap">
+                <input type="number" id="input-flash-gap" inputmode="decimal" min="0" max="10" step="0.05" value="0.1" />
+                <span>s</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- DESPLEGABLE DE CONFIGURACIONES POR DISCIPLINA -->
@@ -330,6 +365,14 @@
           <div class="segmented">
             <button class="dec-group-btn active" data-group="2">2</button>
             <button class="dec-group-btn" data-group="3">3</button>
+          </div>
+          <div id="dec-flash-groups-row" class="flash-groups-per-frame-row hidden">
+            <span class="sub-label">Grupos / flash</span>
+            <div class="stepper compact-stepper">
+              <button type="button" id="btn-dec-flash-gpf-dec" class="step-btn">−</button>
+              <input type="number" id="input-dec-flash-gpf" inputmode="numeric" min="1" max="20" step="1" value="1" />
+              <button type="button" id="btn-dec-flash-gpf-inc" class="step-btn">+</button>
+            </div>
           </div>
         </section>
 
@@ -409,6 +452,14 @@
                 <button type="button" class="bin-rows-btn" data-rows="2">2</button>
                 <button type="button" class="bin-rows-btn" data-rows="3">3</button>
               </div>
+            </div>
+          </div>
+          <div id="bin-flash-groups-row" class="flash-groups-per-frame-row hidden">
+            <span class="sub-label">Grupos / flash</span>
+            <div class="stepper compact-stepper">
+              <button type="button" id="btn-bin-flash-gpf-dec" class="step-btn">−</button>
+              <input type="number" id="input-bin-flash-gpf" inputmode="numeric" min="1" max="20" step="1" value="1" />
+              <button type="button" id="btn-bin-flash-gpf-inc" class="step-btn">+</button>
             </div>
           </div>
         </section>
@@ -670,6 +721,33 @@
           </div>
         </div>
 
+        <div id="editor-flash-bar" class="editor-flash-bar hidden">
+          <div class="editor-flash-main-row">
+            <button type="button" id="btn-flash-play" class="zoom-mini-btn flash-play-btn" title="Reproducir secuencia flash">▶</button>
+            <button type="button" id="btn-flash-prev" class="zoom-mini-btn" title="Frame anterior">◀</button>
+            <span id="editor-flash-label" class="editor-flash-label">Frame 1 / 1</span>
+            <button type="button" id="btn-flash-next" class="zoom-mini-btn" title="Frame siguiente">▶</button>
+            <input type="range" id="editor-flash-scrubber" class="editor-flash-scrubber" min="1" max="1" step="1" value="1" aria-label="Selector de frame" />
+          </div>
+          <div class="editor-flash-controls-row">
+            <label class="flash-inline-field">
+              <span>Duración</span>
+              <input type="number" id="input-flash-frame-dur" inputmode="decimal" min="0.1" max="120" step="0.1" value="0.8" />
+              <span>s</span>
+            </label>
+            <label class="flash-inline-field">
+              <span>Pausa</span>
+              <input type="number" id="input-flash-frame-gap" inputmode="decimal" min="0" max="10" step="0.05" value="0.1" />
+              <span>s</span>
+            </label>
+            <div class="editor-flash-actions">
+              <button type="button" id="btn-flash-add" class="auto-btn" title="Añadir un nuevo frame después del actual">+ Frame</button>
+              <button type="button" id="btn-flash-del" class="auto-btn" title="Eliminar frame actual">− Frame</button>
+              <button type="button" id="btn-flash-apply-all" class="auto-btn" title="Copiar disposición y tiempos de este frame a todos los frames">Aplicar a todos</button>
+            </div>
+          </div>
+        </div>
+
         <div class="editor-zoom-bar">
           <span class="zoom-hint"><kbd>Ctrl</kbd> + rueda para zoom</span>
           <div class="zoom-controls">
@@ -687,6 +765,11 @@
       <div id="view-history" class="stage-view">
         <div class="history-header">
           <h2 class="stage-title">Historial</h2>
+          <div id="history-flash-nav" class="flash-frame-nav hidden">
+            <button type="button" id="btn-history-flash-prev" class="zoom-mini-btn" title="Frame anterior">◀</button>
+            <span id="history-flash-label" class="flash-nav-label">Frame 1 / 1</span>
+            <button type="button" id="btn-history-flash-next" class="zoom-mini-btn" title="Frame siguiente">▶</button>
+          </div>
           <p id="history-meta" class="subtle"></p>
         </div>
         <div id="history-display" class="history-display"></div>
@@ -708,6 +791,11 @@
       <div id="view-recall-slow" class="stage-view">
         <div class="recall-header-bar">
           <h2 class="stage-title">Introduce la secuencia</h2>
+          <div id="recall-flash-nav" class="flash-frame-nav hidden">
+            <button type="button" id="btn-recall-flash-prev" class="zoom-mini-btn" title="Frame anterior">◀</button>
+            <span id="recall-flash-label" class="flash-nav-label">Frame 1 / 1</span>
+            <button type="button" id="btn-recall-flash-next" class="zoom-mini-btn" title="Frame siguiente">▶</button>
+          </div>
           <p id="answer-counter" class="answer-counter"></p>
         </div>
         <div id="recall-slots-board" class="recall-slots-board hidden" aria-label="Casillas de respuesta"></div>
@@ -757,6 +845,11 @@
       <!-- 7. RESULTADO MODO LENTO -->
       <div id="view-result" class="stage-view">
         <div id="result-badge" class="result-badge"></div>
+        <div id="result-flash-nav" class="flash-frame-nav hidden">
+          <button type="button" id="btn-result-flash-prev" class="zoom-mini-btn" title="Frame anterior">◀</button>
+          <span id="result-flash-label" class="flash-nav-label">Frame 1 / 1</span>
+          <button type="button" id="btn-result-flash-next" class="zoom-mini-btn" title="Frame siguiente">▶</button>
+        </div>
         <p id="result-stats" class="result-stats"></p>
         <div id="result-diff" class="result-diff"></div>
         <div class="action-row">
@@ -1404,6 +1497,6 @@
   <script src="js/stats.js?v=70"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=68"></script>
-  <script src="js/app.js?v=120"></script>
+  <script src="js/app.js?v=123"></script>
 </body>
 </html>

@@ -195,6 +195,37 @@
     return clean.length > 0 ? clean : null;
   }
 
+  function sanitizeFlashFrames(rawFrames, maxTotalSlots = 504, fallbackDur = 0.8, fallbackGap = 0.1) {
+    if (!Array.isArray(rawFrames) || rawFrames.length === 0) return null;
+    const clean = [];
+    const limit = Math.min(rawFrames.length, maxTotalSlots);
+    for (let i = 0; i < limit; i++) {
+      const fr = rawFrames[i];
+      if (!isPlainJsonObj(fr)) continue;
+      const slots = sanitizeSlotsArray(fr.slots, maxTotalSlots);
+      if (!slots || slots.length === 0) continue;
+      const rawDur = Number(fr.duration);
+      const duration = Number.isFinite(rawDur)
+        ? Math.round(Math.min(120, Math.max(0.1, rawDur)) * 100) / 100
+        : fallbackDur;
+      const rawGap = Number(fr.gap);
+      const gap = Number.isFinite(rawGap)
+        ? Math.round(Math.min(10, Math.max(0, rawGap)) * 100) / 100
+        : fallbackGap;
+      clean.push({ duration, gap, slots });
+    }
+    return clean.length > 0 ? clean : null;
+  }
+
+  function cloneFlashFrames(frames) {
+    if (!Array.isArray(frames)) return null;
+    return frames.map((fr) => ({
+      duration: Math.round(Math.min(120, Math.max(0.1, Number(fr?.duration) || 0.8)) * 100) / 100,
+      gap: Math.round(Math.min(10, Math.max(0, Number(fr?.gap) ?? 0.1)) * 100) / 100,
+      slots: cloneSlots(fr?.slots || [])
+    }));
+  }
+
   function sanitizePanelObject(rawPanel, fallbackDisc = 'decimals') {
     if (!isPlainJsonObj(rawPanel) || rawPanel.isDefault) return null;
     const cleanSlots = sanitizeSlotsArray(rawPanel.slots, 504);
@@ -385,7 +416,17 @@
 
     snapToGrid: false,
     gridSnapStep: 1,
-    zenAnchor: { x: 50, y: 50 }
+    zenAnchor: { x: 50, y: 50 },
+
+    // Modo Flash
+    presentationMode: 'fixed', // 'fixed' | 'flash'
+    flashGroupsPerFrame: 1,
+    flashDuration: 0.8,
+    flashGap: 0.1,
+    flashFramesByDiscipline: {
+      decimals: null,
+      binaries: null
+    }
   };
 
   let config = structuredClone(DEFAULT_CONFIG);
@@ -435,7 +476,16 @@
     capturingHotkey: null,
     startKeyArmed: false,
     exitHintTimer: null,
-    rafId: null
+    rafId: null,
+    roundFrames: null,
+    editorFlashIdx: 0,
+    editorFlashPlaying: false,
+    editorFlashPlayRafId: null,
+    recallFlashIdx: 0,
+    recallAnswers: [],
+    resultFlashIdx: 0,
+    resultFlashFrames: null,
+    historyFlashIdx: 0
   };
 
   const SUN_ICON_SVG =
@@ -488,7 +538,48 @@
     kbdSubmitSlow: document.getElementById('kbd-submit-slow'),
     kbdNextRound: document.getElementById('kbd-next-round'),
 
+    presBtns: document.querySelectorAll('.pres-btn[data-presentation]'),
     modeBtns: document.querySelectorAll('.seg-btn[data-mode]'),
+    timeSectionLabel: document.getElementById('time-section-label'),
+    fixedTimeControls: document.getElementById('fixed-time-controls'),
+    flashTimeControls: document.getElementById('flash-time-controls'),
+    flashDurPresetBtns: document.querySelectorAll('.flash-dur-preset-btn[data-flash-dur]'),
+    customFlashDurWrap: document.getElementById('custom-flash-dur-wrap'),
+    inputFlashDuration: document.getElementById('input-flash-duration'),
+    flashGapPresetBtns: document.querySelectorAll('.flash-gap-preset-btn[data-flash-gap]'),
+    customFlashGapWrap: document.getElementById('custom-flash-gap-wrap'),
+    inputFlashGap: document.getElementById('input-flash-gap'),
+    decFlashGroupsRow: document.getElementById('dec-flash-groups-row'),
+    btnDecFlashGpfDec: document.getElementById('btn-dec-flash-gpf-dec'),
+    btnDecFlashGpfInc: document.getElementById('btn-dec-flash-gpf-inc'),
+    inputDecFlashGpf: document.getElementById('input-dec-flash-gpf'),
+    binFlashGroupsRow: document.getElementById('bin-flash-groups-row'),
+    btnBinFlashGpfDec: document.getElementById('btn-bin-flash-gpf-dec'),
+    btnBinFlashGpfInc: document.getElementById('btn-bin-flash-gpf-inc'),
+    inputBinFlashGpf: document.getElementById('input-bin-flash-gpf'),
+    editorFlashBar: document.getElementById('editor-flash-bar'),
+    btnFlashPlay: document.getElementById('btn-flash-play'),
+    btnFlashPrev: document.getElementById('btn-flash-prev'),
+    editorFlashLabel: document.getElementById('editor-flash-label'),
+    btnFlashNext: document.getElementById('btn-flash-next'),
+    editorFlashScrubber: document.getElementById('editor-flash-scrubber'),
+    inputFlashFrameDur: document.getElementById('input-flash-frame-dur'),
+    inputFlashFrameGap: document.getElementById('input-flash-frame-gap'),
+    btnFlashAdd: document.getElementById('btn-flash-add'),
+    btnFlashDel: document.getElementById('btn-flash-del'),
+    btnFlashApplyAll: document.getElementById('btn-flash-apply-all'),
+    historyFlashNav: document.getElementById('history-flash-nav'),
+    btnHistoryFlashPrev: document.getElementById('btn-history-flash-prev'),
+    historyFlashLabel: document.getElementById('history-flash-label'),
+    btnHistoryFlashNext: document.getElementById('btn-history-flash-next'),
+    recallFlashNav: document.getElementById('recall-flash-nav'),
+    btnRecallFlashPrev: document.getElementById('btn-recall-flash-prev'),
+    recallFlashLabel: document.getElementById('recall-flash-label'),
+    btnRecallFlashNext: document.getElementById('btn-recall-flash-next'),
+    resultFlashNav: document.getElementById('result-flash-nav'),
+    btnResultFlashPrev: document.getElementById('btn-result-flash-prev'),
+    resultFlashLabel: document.getElementById('result-flash-label'),
+    btnResultFlashNext: document.getElementById('btn-result-flash-next'),
     btnToggleHotkeys: document.getElementById('btn-toggle-hotkeys'),
     hotkeysConfigBody: document.getElementById('hotkeys-config-body'),
     triggerBtns: document.querySelectorAll('.trigger-btn[data-trigger]'),
@@ -915,6 +1006,20 @@
       ? Math.min(120, Math.max(16, Number(profile.fontSize)))
       : DEFAULT_FONT_SIZE;
     const anchor = normalizeZenAnchor(profile.zenAnchor);
+    const presentationMode = profile.presentationMode === 'flash' ? 'flash' : 'fixed';
+    const flashGroupsPerFrame = Number.isFinite(Number(profile.flashGroupsPerFrame))
+      ? Math.min(20, Math.max(1, parseInt(profile.flashGroupsPerFrame, 10)))
+      : DEFAULT_CONFIG.flashGroupsPerFrame;
+    const flashDuration = roundCoord(
+      Number.isFinite(Number(profile.flashDuration))
+        ? Math.min(120, Math.max(0.1, Number(profile.flashDuration)))
+        : DEFAULT_CONFIG.flashDuration
+    );
+    const flashGap = roundCoord(
+      Number.isFinite(Number(profile.flashGap))
+        ? Math.min(10, Math.max(0, Number(profile.flashGap)))
+        : DEFAULT_CONFIG.flashGap
+    );
 
     if (disc === 'decimals') {
       const decimalLength = Number.isFinite(Number(profile.decimalLength))
@@ -961,6 +1066,14 @@
         blockSize: decimalGrouping === 'free' ? blockSize : null,
         freeSlots:
           decimalGrouping === 'free' ? resolveComparableFreeSlots(profile, 'decimals', fallbackPanel) : null,
+        presentationMode,
+        flashGroupsPerFrame: presentationMode === 'flash' ? flashGroupsPerFrame : null,
+        flashDuration: presentationMode === 'flash' ? flashDuration : null,
+        flashGap: presentationMode === 'flash' ? flashGap : null,
+        flashFrames:
+          presentationMode === 'flash' && decimalGrouping === 'free'
+            ? sanitizeFlashFrames(profile.flashFrames, 200, flashDuration, flashGap)
+            : null,
         allowedDecimals,
         normalizedGroups
       });
@@ -1012,6 +1125,14 @@
       freeRows: binaryGrouping === 'free' ? binaryFreeRows : null,
       freeSlots:
         binaryGrouping === 'free' ? resolveComparableFreeSlots(profile, 'binaries', fallbackPanel) : null,
+      presentationMode,
+      flashGroupsPerFrame: presentationMode === 'flash' ? flashGroupsPerFrame : null,
+      flashDuration: presentationMode === 'flash' ? flashDuration : null,
+      flashGap: presentationMode === 'flash' ? flashGap : null,
+      flashFrames:
+        presentationMode === 'flash' && binaryGrouping === 'free'
+          ? sanitizeFlashFrames(profile.flashFrames, 504, flashDuration, flashGap)
+          : null,
       allowedBinaries,
       normalizedBinGroups
     });
@@ -1053,7 +1174,12 @@
       fontSize: DEFAULT_CONFIG.fontSize,
       zenAnchor: { x: 50, y: 50 },
       activePresetId: null,
-      freeDraftSlots: null
+      freeDraftSlots: null,
+      presentationMode: DEFAULT_CONFIG.presentationMode,
+      flashGroupsPerFrame: DEFAULT_CONFIG.flashGroupsPerFrame,
+      flashDuration: DEFAULT_CONFIG.flashDuration,
+      flashGap: DEFAULT_CONFIG.flashGap,
+      flashFrames: null
     };
 
     if (disc === 'decimals') {
@@ -1163,6 +1289,36 @@
     if (includePresetId && profile.activePresetId) {
       out.activePresetId = profile.activePresetId;
     }
+    if (profile.presentationMode === 'flash') {
+      out.presentationMode = 'flash';
+    }
+    if (
+      Number.isFinite(Number(profile.flashGroupsPerFrame)) &&
+      parseInt(profile.flashGroupsPerFrame, 10) !== def.flashGroupsPerFrame
+    ) {
+      out.flashGroupsPerFrame = Math.min(20, Math.max(1, parseInt(profile.flashGroupsPerFrame, 10)));
+    }
+    if (
+      Number.isFinite(Number(profile.flashDuration)) &&
+      Number(profile.flashDuration) !== def.flashDuration
+    ) {
+      out.flashDuration = Math.round(Math.min(120, Math.max(0.1, Number(profile.flashDuration))) * 100) / 100;
+    }
+    if (
+      Number.isFinite(Number(profile.flashGap)) &&
+      Number(profile.flashGap) !== def.flashGap
+    ) {
+      out.flashGap = Math.round(Math.min(10, Math.max(0, Number(profile.flashGap))) * 100) / 100;
+    }
+    const cleanFlashFrames = sanitizeFlashFrames(
+      profile.flashFrames,
+      disc === 'decimals' ? 200 : 504,
+      out.flashDuration ?? def.flashDuration,
+      out.flashGap ?? def.flashGap
+    );
+    if (cleanFlashFrames) {
+      out.flashFrames = cleanFlashFrames;
+    }
 
     if (disc === 'decimals') {
       if (
@@ -1268,7 +1424,23 @@
       fontSize,
       zenAnchor: normalizeZenAnchor(profile.zenAnchor ?? def.zenAnchor),
       activePresetId: sanitizeSafeId(profile.activePresetId),
-      freeDraftSlots: sanitizeSlotsArray(profile.freeDraftSlots, 504)
+      freeDraftSlots: sanitizeSlotsArray(profile.freeDraftSlots, 504),
+      presentationMode: profile.presentationMode === 'flash' ? 'flash' : 'fixed',
+      flashGroupsPerFrame: Number.isFinite(Number(profile.flashGroupsPerFrame))
+        ? Math.min(20, Math.max(1, parseInt(profile.flashGroupsPerFrame, 10)))
+        : def.flashGroupsPerFrame,
+      flashDuration: Number.isFinite(Number(profile.flashDuration))
+        ? Math.round(Math.min(120, Math.max(0.1, Number(profile.flashDuration))) * 100) / 100
+        : def.flashDuration,
+      flashGap: Number.isFinite(Number(profile.flashGap))
+        ? Math.round(Math.min(10, Math.max(0, Number(profile.flashGap))) * 100) / 100
+        : def.flashGap,
+      flashFrames: sanitizeFlashFrames(
+        profile.flashFrames,
+        disc === 'decimals' ? 200 : 504,
+        Number(profile.flashDuration) || def.flashDuration,
+        Number(profile.flashGap) ?? def.flashGap
+      )
     };
 
     if (disc === 'decimals') {
@@ -1349,7 +1521,11 @@
       'binaryFreeRows',
       'activeBinaryPanelId',
       'snapToGrid',
-      'gridSnapStep'
+      'gridSnapStep',
+      'presentationMode',
+      'flashGroupsPerFrame',
+      'flashDuration',
+      'flashGap'
     ];
     scalarKeys.forEach((k) => {
       if (cfg[k] !== DEFAULT_CONFIG[k]) {
@@ -1532,7 +1708,14 @@
       countdown: config.countdown,
       fontSize: config.fontSize,
       zenAnchor: normalizeZenAnchor(config.zenAnchor),
-      activePresetId: config.activePresetIdByDiscipline?.[disc] || null
+      activePresetId: config.activePresetIdByDiscipline?.[disc] || null,
+      presentationMode: config.presentationMode === 'flash' ? 'flash' : 'fixed',
+      flashGroupsPerFrame: config.flashGroupsPerFrame || 1,
+      flashDuration: config.flashDuration ?? 0.8,
+      flashGap: config.flashGap ?? 0.1,
+      flashFrames: Array.isArray(config.flashFramesByDiscipline?.[disc])
+        ? cloneFlashFrames(config.flashFramesByDiscipline[disc])
+        : null
     };
 
     if (disc === 'decimals') {
@@ -1593,6 +1776,25 @@
       config.fontSize = Math.min(120, Math.max(16, Math.round(Number(profile.fontSize))));
     }
     config.zenAnchor = normalizeZenAnchor(profile.zenAnchor);
+    config.presentationMode = profile.presentationMode === 'flash' ? 'flash' : 'fixed';
+    config.flashGroupsPerFrame = Number.isFinite(Number(profile.flashGroupsPerFrame))
+      ? Math.min(20, Math.max(1, parseInt(profile.flashGroupsPerFrame, 10)))
+      : DEFAULT_CONFIG.flashGroupsPerFrame;
+    config.flashDuration = Number.isFinite(Number(profile.flashDuration))
+      ? Math.round(Math.min(120, Math.max(0.1, Number(profile.flashDuration))) * 100) / 100
+      : DEFAULT_CONFIG.flashDuration;
+    config.flashGap = Number.isFinite(Number(profile.flashGap))
+      ? Math.round(Math.min(10, Math.max(0, Number(profile.flashGap))) * 100) / 100
+      : DEFAULT_CONFIG.flashGap;
+    if (!config.flashFramesByDiscipline) {
+      config.flashFramesByDiscipline = { decimals: null, binaries: null };
+    }
+    config.flashFramesByDiscipline[disc] = sanitizeFlashFrames(
+      profile.flashFrames,
+      disc === 'decimals' ? 200 : 504,
+      config.flashDuration,
+      config.flashGap
+    );
 
     if ('activePresetId' in profile) {
       if (!config.activePresetIdByDiscipline) {
@@ -1959,6 +2161,30 @@
     merged.freeDraftSlotsByDiscipline = {
       decimals: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.decimals, 200),
       binaries: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.binaries, 504)
+    };
+    merged.presentationMode = saved.presentationMode === 'flash' ? 'flash' : 'fixed';
+    merged.flashGroupsPerFrame = Number.isFinite(Number(saved.flashGroupsPerFrame))
+      ? Math.min(20, Math.max(1, parseInt(saved.flashGroupsPerFrame, 10)))
+      : DEFAULT_CONFIG.flashGroupsPerFrame;
+    merged.flashDuration = Number.isFinite(Number(saved.flashDuration))
+      ? Math.round(Math.min(120, Math.max(0.1, Number(saved.flashDuration))) * 100) / 100
+      : DEFAULT_CONFIG.flashDuration;
+    merged.flashGap = Number.isFinite(Number(saved.flashGap))
+      ? Math.round(Math.min(10, Math.max(0, Number(saved.flashGap))) * 100) / 100
+      : DEFAULT_CONFIG.flashGap;
+    merged.flashFramesByDiscipline = {
+      decimals: sanitizeFlashFrames(
+        saved.flashFramesByDiscipline?.decimals,
+        200,
+        merged.flashDuration,
+        merged.flashGap
+      ),
+      binaries: sanitizeFlashFrames(
+        saved.flashFramesByDiscipline?.binaries,
+        504,
+        merged.flashDuration,
+        merged.flashGap
+      )
     };
     return merged;
   }
@@ -2865,6 +3091,126 @@
       : config.binaryGrouping === 'free';
   }
 
+  function isFlashModeActive() {
+    return config.presentationMode === 'flash';
+  }
+
+  function getFlashFrameSlotTotalDigits(frame, disc = config.discipline) {
+    if (!frame || !Array.isArray(frame.slots)) return 0;
+    const defSize =
+      disc === 'decimals'
+        ? Number(config.decimalFreeBlockSize) || 2
+        : (Number(config.binaryFreeBlockSize) || Number(config.binaryCols) || 3) *
+          (Number(config.binaryFreeRows) || Number(config.binaryRows) || 1);
+    return frame.slots.reduce((sum, s) => {
+      if (Number.isInteger(s?.size) && s.size >= 1) return sum + s.size;
+      if (disc === 'binaries' && Number.isInteger(s?.cols) && Number.isInteger(s?.rows)) {
+        return sum + s.cols * s.rows;
+      }
+      return sum + defSize;
+    }, 0);
+  }
+
+  function syncLengthFromFlashFrames(disc = config.discipline) {
+    const frames = config.flashFramesByDiscipline?.[disc];
+    if (!Array.isArray(frames) || frames.length === 0) return;
+    let total = 0;
+    frames.forEach((fr) => {
+      total += getFlashFrameSlotTotalDigits(fr, disc);
+    });
+    if (disc === 'decimals') {
+      config.decimalLength = Math.min(200, Math.max(1, total));
+      if (els.inputDecLength) els.inputDecLength.value = config.decimalLength;
+    } else {
+      config.binaryLength = Math.min(504, Math.max(1, total));
+      if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
+    }
+    if (els.inputMobileEditorCount && runtime.phase === 'EDITOR') {
+      els.inputMobileEditorCount.value = disc === 'decimals' ? config.decimalLength : config.binaryLength;
+    }
+  }
+
+  function buildDefaultFlashFrames(disc = config.discipline, { useEditorRef = false } = {}) {
+    const totalLen = disc === 'decimals' ? config.decimalLength : config.binaryLength;
+    const gpf = Math.max(1, Math.min(20, Number(config.flashGroupsPerFrame) || 1));
+    const dur = Math.round(Math.min(120, Math.max(0.1, Number(config.flashDuration) || 0.8)) * 100) / 100;
+    const gap = Math.round(Math.min(10, Math.max(0, Number(config.flashGap) ?? 0.1)) * 100) / 100;
+
+    const charsPerSlot =
+      disc === 'decimals'
+        ? config.decimalGrouping === 'free'
+          ? config.decimalFreeBlockSize || 2
+          : Number(config.decimalGrouping) || 2
+        : config.binaryGrouping === 'free'
+          ? config.binaryFreeBlockSize || 3
+          : config.binaryCols || 3;
+    const rows =
+      disc === 'binaries'
+        ? config.binaryGrouping === 'free'
+          ? config.binaryFreeRows || 1
+          : config.binaryRows || 1
+        : 1;
+    const groupDigits = Math.max(1, charsPerSlot * rows);
+    const layout =
+      disc === 'decimals'
+        ? String(charsPerSlot)
+        : rows === 2
+          ? 'stack2'
+          : rows === 3
+            ? 'stack3'
+            : 'inline';
+
+    const frames = [];
+    let remaining = Math.max(1, totalLen);
+    while (remaining > 0) {
+      const frameSizes = [];
+      for (let g = 0; g < gpf && remaining > 0; g++) {
+        const take = Math.min(groupDigits, remaining);
+        frameSizes.push(take);
+        remaining -= take;
+      }
+      const refDims = useEditorRef ? getEditorStandardRefDims(frameSizes.length) : null;
+      const stdSlots = buildStandardSlots(disc, frameSizes.length, charsPerSlot, layout, refDims);
+      const slots = stdSlots.map((s, idx) => {
+        const sz = frameSizes[idx];
+        if (disc === 'decimals') {
+          return { ...s, size: sz };
+        }
+        const sCols = Math.min(charsPerSlot, sz);
+        const sRows = Math.max(1, Math.ceil(sz / Math.max(1, sCols)));
+        return { ...s, cols: sCols, rows: sRows, size: sz };
+      });
+      frames.push({ duration: dur, gap, slots });
+    }
+    return frames;
+  }
+
+  function getWorkingFlashFrames(disc = config.discipline) {
+    const isDiscFree =
+      disc === 'decimals' ? config.decimalGrouping === 'free' : config.binaryGrouping === 'free';
+    if (isDiscFree) {
+      const custom = config.flashFramesByDiscipline?.[disc];
+      if (Array.isArray(custom) && custom.length > 0) {
+        return cloneFlashFrames(custom);
+      }
+    }
+    return buildDefaultFlashFrames(disc, { useEditorRef: false });
+  }
+
+  function ensureEditorFlashFrames(disc = config.discipline) {
+    if (!config.flashFramesByDiscipline) {
+      config.flashFramesByDiscipline = { decimals: null, binaries: null };
+    }
+    if (!Array.isArray(config.flashFramesByDiscipline[disc]) || config.flashFramesByDiscipline[disc].length === 0) {
+      config.flashFramesByDiscipline[disc] = buildDefaultFlashFrames(disc, { useEditorRef: true });
+    }
+    const frames = config.flashFramesByDiscipline[disc];
+    if (runtime.editorFlashIdx < 0 || runtime.editorFlashIdx >= frames.length) {
+      runtime.editorFlashIdx = Math.max(0, Math.min(frames.length - 1, runtime.editorFlashIdx));
+    }
+    return frames;
+  }
+
   function getCurrentBinaryGroupSize() {
     if (config.binaryGrouping === 'free') {
       return config.binaryFreeBlockSize || 3;
@@ -3099,6 +3445,11 @@
   }
 
   function getSlotCountForCurrentConfig() {
+    if (isFlashModeActive() && runtime.phase === 'EDITOR') {
+      const frames = ensureEditorFlashFrames(config.discipline);
+      const activeFrame = frames[runtime.editorFlashIdx] || frames[0];
+      return activeFrame ? activeFrame.slots.length : 0;
+    }
     if (config.discipline === 'decimals') {
       if (isFreeModeActive()) {
         const rawSlots = getRawFreeSlots('decimals');
@@ -3507,6 +3858,11 @@
 
   function getEditorTargetSlots() {
     const disc = config.discipline;
+    if (isFlashModeActive()) {
+      const frames = ensureEditorFlashFrames(disc);
+      const fr = frames[runtime.editorFlashIdx] || frames[0];
+      return fr.slots;
+    }
     const count = getSlotCountForCurrentConfig();
     if (!config.freeDraftSlotsByDiscipline) {
       config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
@@ -3527,6 +3883,20 @@
 
   function setEditorTargetSlots(newSlots, { markDirty = true } = {}) {
     const disc = config.discipline;
+    if (isFlashModeActive()) {
+      const frames = ensureEditorFlashFrames(disc);
+      if (markDirty && runtime.phase === 'EDITOR') {
+        runtime.editorDirty = true;
+      }
+      const idx = Math.max(0, Math.min(frames.length - 1, runtime.editorFlashIdx));
+      frames[idx].slots = cloneSlots(newSlots);
+      syncLengthFromFlashFrames(disc);
+      syncActivePresetMatch(disc);
+      persistConfig();
+      updateEditorPanelHeaderUI();
+      updateEditorFlashBarUI();
+      return;
+    }
     if (!config.freeDraftSlotsByDiscipline) {
       config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
     }
@@ -3595,7 +3965,138 @@
     return items;
   }
 
+  function generateItemsForSlotsList(slots, disc = config.discipline) {
+    const items = [];
+    let fullSequence = '';
+    if (disc === 'decimals') {
+      const chunkSize = getCurrentDecimalGroupSize();
+      const customGroups = getCustomDecimalGroupPool(chunkSize);
+      const pool = config.allowedDecimals;
+      (slots || []).forEach((slot) => {
+        const len = Number.isInteger(slot?.size) && slot.size >= 1 ? slot.size : chunkSize;
+        let part = '';
+        if (slot?.ignoreFilter === true) {
+          for (let i = 0; i < len; i++) part += String(cryptoRandomInt(10));
+        } else if (customGroups !== null && customGroups.length > 0) {
+          while (part.length < len) part += customGroups[cryptoRandomInt(customGroups.length)];
+          part = part.slice(0, len);
+        } else if (pool.length > 0) {
+          for (let i = 0; i < len; i++) part += pool[cryptoRandomInt(pool.length)];
+        }
+        items.push(part);
+        fullSequence += part;
+      });
+      return { items, fullSequence };
+    }
+
+    const chunkSize = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    const customGroups = getCustomBinaryGroupPool(chunkSize, rows);
+    const pool = getActiveBinaryPool();
+    (slots || []).forEach((slot) => {
+      const len =
+        Number.isInteger(slot?.size) && slot.size >= 1
+          ? slot.size
+          : (Number.isInteger(slot?.cols) ? slot.cols : chunkSize) *
+            (Number.isInteger(slot?.rows) ? slot.rows : rows);
+      let part = '';
+      if (slot?.ignoreFilter === true) {
+        for (let i = 0; i < len; i++) part += String(cryptoRandomInt(2));
+      } else if (customGroups !== null && customGroups.length > 0) {
+        while (part.length < len) part += customGroups[cryptoRandomInt(customGroups.length)];
+        part = part.slice(0, len);
+      } else if (pool.length > 0) {
+        while (part.length < len) part += pool[cryptoRandomInt(pool.length)];
+        part = part.slice(0, len);
+      }
+      items.push(part);
+      fullSequence += part;
+    });
+    return { items, fullSequence };
+  }
+
+  function generateFlashRoundData() {
+    const disc = config.discipline;
+    const frames = getWorkingFlashFrames(disc);
+    const roundFrames = [];
+    const allItems = [];
+    let fullSequence = '';
+    let startOffset = 0;
+
+    frames.forEach((fr) => {
+      const gen = generateItemsForSlotsList(fr.slots, disc);
+      roundFrames.push({
+        duration: fr.duration,
+        gap: fr.gap,
+        slots: cloneSlots(fr.slots),
+        items: gen.items,
+        startOffset,
+        charLen: gen.fullSequence.length
+      });
+      allItems.push(...gen.items);
+      fullSequence += gen.fullSequence;
+      startOffset += gen.items.length;
+    });
+
+    return { items: allItems, fullSequence, roundFrames };
+  }
+
+  function generatePreviewItemsForCount(slotSizes, disc = config.discipline) {
+    const items = [];
+    if (disc === 'decimals') {
+      const chunkSize = getCurrentDecimalGroupSize();
+      const customGroups = getCustomDecimalGroupPool(chunkSize);
+      const pool = config.allowedDecimals;
+      if (customGroups !== null && customGroups.length === 0) return [];
+      if (customGroups === null && pool.length === 0) return [];
+      let cursor = 0;
+      slotSizes.forEach((len) => {
+        let part = '';
+        if (customGroups !== null) {
+          while (part.length < len) {
+            part += customGroups[cursor % customGroups.length];
+            cursor++;
+          }
+        } else {
+          for (let i = 0; i < len; i++) {
+            part += pool[(cursor + i) % pool.length];
+          }
+          cursor += len;
+        }
+        items.push(part.slice(0, len));
+      });
+      return items;
+    }
+
+    const chunkSize = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    const customGroups = getCustomBinaryGroupPool(chunkSize, rows);
+    const pool = getActiveBinaryPool();
+    if (customGroups !== null && customGroups.length === 0) return [];
+    if (customGroups === null && pool.length === 0) return [];
+    let cursor = 0;
+    slotSizes.forEach((len) => {
+      let part = '';
+      if (customGroups !== null) {
+        while (part.length < len) {
+          part += customGroups[cursor % customGroups.length];
+          cursor++;
+        }
+      } else {
+        while (part.length < len) {
+          part += pool[cursor % pool.length];
+          cursor++;
+        }
+      }
+      items.push(part.slice(0, len));
+    });
+    return items;
+  }
+
   function generateRoundData() {
+    if (isFlashModeActive()) {
+      return generateFlashRoundData();
+    }
     if (config.discipline === 'decimals') {
       const chunkSize = getCurrentDecimalGroupSize();
       const customGroups = getCustomDecimalGroupPool(chunkSize);
@@ -3704,6 +4205,36 @@
     if (config.discipline === 'decimals') {
       const chunkSize = getCurrentDecimalGroupSize();
       const customGroups = getCustomDecimalGroupPool(chunkSize);
+      const freeSlots = isFreeModeActive() ? getRawFreeSlots('decimals') : null;
+      const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
+
+      if (hasIgnore) {
+        const slotSizes = getDecimalFreeSlotSizes(freeSlots, config.decimalLength);
+        const pool = config.allowedDecimals;
+        let cursor = 0;
+        return slotSizes.map((len, idx) => {
+          let part = '';
+          if (freeSlots[idx]?.ignoreFilter === true) {
+            for (let i = 0; i < len; i++) {
+              part += String((cursor + i) % 10);
+            }
+            cursor += len;
+          } else if (customGroups !== null && customGroups.length > 0) {
+            while (part.length < len) {
+              part += customGroups[cursor % customGroups.length];
+              cursor++;
+            }
+            part = part.slice(0, len);
+          } else if (pool.length > 0) {
+            for (let i = 0; i < len; i++) {
+              part += String(pool[(cursor + i) % pool.length]);
+            }
+            cursor += len;
+          }
+          return part;
+        }).filter((p) => p.length > 0);
+      }
+
       let seq = '';
 
       if (customGroups !== null) {
@@ -3727,6 +4258,36 @@
     const chunkSize = getCurrentBinaryGroupSize();
     const rows = getCurrentBinaryRows();
     const customGroups = getCustomBinaryGroupPool(chunkSize, rows);
+    const freeSlots = isFreeModeActive() ? getRawFreeSlots('binaries') : null;
+    const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
+
+    if (hasIgnore) {
+      const slotSizes = getBinaryFreeSlotSizes(freeSlots, config.binaryLength);
+      const pool = getActiveBinaryPool();
+      let cursor = 0;
+      return slotSizes.map((len, idx) => {
+        let part = '';
+        if (freeSlots[idx]?.ignoreFilter === true) {
+          for (let i = 0; i < len; i++) {
+            part += String((idx + i) % 2);
+          }
+        } else if (customGroups !== null && customGroups.length > 0) {
+          while (part.length < len) {
+            part += customGroups[cursor % customGroups.length];
+            cursor++;
+          }
+          part = part.slice(0, len);
+        } else if (pool.length > 0) {
+          while (part.length < len) {
+            part += pool[cursor % pool.length];
+            cursor++;
+          }
+          part = part.slice(0, len);
+        }
+        return part;
+      }).filter((p) => p.length > 0);
+    }
+
     if (customGroups !== null) {
       if (customGroups.length === 0) return [];
       const neededGroups = Math.ceil(config.binaryLength / (chunkSize * rows));
@@ -3807,12 +4368,57 @@
     const boxWidth = box.clientWidth || 440;
     const boxHeight = box.clientHeight || Math.round(boxWidth / CANVAS_ASPECT_RATIO);
     const freeActive = isFreeModeActive();
+    const flashActive = isFlashModeActive();
     const charsPerItem = getCurrentCharsPerItem();
     const layoutOrGroup =
       config.discipline === 'decimals' ? config.decimalGrouping : getBinaryStandardLayout();
+
+    let previewItems = items;
+    let flashBadgeHtml = '';
     let scaledSize;
     let slots;
-    if (freeActive && !isMobileViewport()) {
+
+    if (flashActive) {
+      const frames = getWorkingFlashFrames(config.discipline);
+      const firstFrame = frames[0];
+      if (!firstFrame || !firstFrame.slots.length) return;
+      const defSize =
+        config.discipline === 'decimals'
+          ? config.decimalFreeBlockSize || 2
+          : getCurrentBinaryGroupSize() * getCurrentBinaryRows();
+      const firstSizes = firstFrame.slots.map((s) =>
+        Number.isInteger(s?.size) && s.size >= 1
+          ? s.size
+          : Number.isInteger(s?.cols) && Number.isInteger(s?.rows)
+            ? s.cols * s.rows
+            : defSize
+      );
+      previewItems = generatePreviewItemsForCount(firstSizes, config.discipline);
+      if (previewItems.length === 0) return;
+      slots = firstFrame.slots;
+      if (freeActive && !isMobileViewport()) {
+        scaledSize = getDesktopFreeFrameMetrics(boxWidth, boxHeight, config.fontSize, {
+          slotCount: slots.length
+        }).fontSize;
+      } else {
+        const { refW, refH } = getStageReferenceDimensions();
+        const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
+        const baseFs = getEffectiveFontSize(config.fontSize, freeActive);
+        const fittedFs = !isMobileViewport()
+          ? computeStandardDesktopFontSize(
+              config.discipline,
+              previewItems.length,
+              charsPerItem,
+              layoutOrGroup,
+              refW,
+              refH,
+              baseFs
+            )
+          : baseFs;
+        scaledSize = Math.max(6, Math.round(fittedFs * previewScale * 10) / 10);
+      }
+      flashBadgeHtml = `<span class="idle-preview-flash-badge">Flash 1 / ${frames.length} · ${firstFrame.duration}s</span>`;
+    } else if (freeActive && !isMobileViewport()) {
       scaledSize = getDesktopFreeFrameMetrics(boxWidth, boxHeight, config.fontSize).fontSize;
       slots = getWorkingFreeSlots(config.discipline, items.length);
     } else if (freeActive) {
@@ -3844,10 +4450,10 @@
       });
     }
     if (!slots) return;
-    const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(items, slots);
+    const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(previewItems, slots);
     setPreviewHtml(
-      `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`,
-      { type: 'free', scaledSize, items, slots: safeCoords }
+      `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>${flashBadgeHtml}`,
+      { type: 'free', scaledSize, items: previewItems, slots: safeCoords }
     );
     if (runtime.zenPinned) {
       renderZenGhostBoxes();
@@ -3910,8 +4516,48 @@
       return;
     }
 
+    let ghostItems = items;
     let slots;
-    if (freeActive) {
+    if (isFlashModeActive()) {
+      const frames = getWorkingFlashFrames(config.discipline);
+      const firstFrame = frames[0];
+      if (!firstFrame || !firstFrame.slots.length) {
+        layer.innerHTML = '';
+        return;
+      }
+      slots = firstFrame.slots;
+      const defSize =
+        config.discipline === 'decimals'
+          ? config.decimalFreeBlockSize || 2
+          : getCurrentBinaryGroupSize() * getCurrentBinaryRows();
+      const firstSizes = slots.map((s) =>
+        Number.isInteger(s?.size) && s.size >= 1
+          ? s.size
+          : Number.isInteger(s?.cols) && Number.isInteger(s?.rows)
+            ? s.cols * s.rows
+            : defSize
+      );
+      ghostItems = generatePreviewItemsForCount(firstSizes, config.discipline);
+      if (freeActive) {
+        applyMemorizeFreeFrame(layer, true, config.fontSize);
+      } else {
+        applyMemorizeFreeFrame(layer, false, config.fontSize);
+        const { refW, refH } = getStageReferenceDimensions();
+        const charsPerItem = getCurrentCharsPerItem();
+        const layoutOrGroup =
+          config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+        const fittedFs = computeStandardDesktopFontSize(
+          config.discipline,
+          ghostItems.length,
+          charsPerItem,
+          layoutOrGroup,
+          refW,
+          refH,
+          getEffectiveFontSize(config.fontSize, false)
+        );
+        layer.style.fontSize = `${fittedFs}px`;
+      }
+    } else if (freeActive) {
       applyMemorizeFreeFrame(layer, true, config.fontSize);
       slots = getWorkingFreeSlots(config.discipline, items.length);
     } else {
@@ -3940,7 +4586,7 @@
       layer.innerHTML = '';
       return;
     }
-    layer.innerHTML = buildPositionedItemsHTML(items, slots).html;
+    layer.innerHTML = buildPositionedItemsHTML(ghostItems, slots).html;
   }
 
   function initZenFocalMark() {
@@ -4083,9 +4729,48 @@
     els.tabs.forEach((btn) =>
       btn.classList.toggle('active', btn.dataset.discipline === config.discipline)
     );
+    const isFlash = isFlashModeActive();
+    els.presBtns.forEach((btn) =>
+      btn.classList.toggle('active', btn.dataset.presentation === (isFlash ? 'flash' : 'fixed'))
+    );
     els.modeBtns.forEach((btn) =>
       btn.classList.toggle('active', btn.dataset.mode === config.mode)
     );
+    if (els.timeSectionLabel) {
+      els.timeSectionLabel.textContent = isFlash ? 'Tiempo de flash' : 'Tiempo de exposición';
+    }
+    if (els.fixedTimeControls) {
+      els.fixedTimeControls.classList.toggle('hidden', isFlash);
+    }
+    if (els.flashTimeControls) {
+      els.flashTimeControls.classList.toggle('hidden', !isFlash);
+    }
+    els.flashDurPresetBtns.forEach((btn) =>
+      btn.classList.toggle('active', Number(btn.dataset.flashDur) === Number(config.flashDuration))
+    );
+    if (els.customFlashDurWrap) {
+      els.customFlashDurWrap.classList.toggle(
+        'active',
+        Number(config.flashDuration) !== 0.5 && Number(config.flashDuration) !== 1
+      );
+    }
+    if (els.inputFlashDuration) els.inputFlashDuration.value = config.flashDuration;
+    els.flashGapPresetBtns.forEach((btn) =>
+      btn.classList.toggle('active', Number(btn.dataset.flashGap) === Number(config.flashGap))
+    );
+    if (els.customFlashGapWrap) {
+      els.customFlashGapWrap.classList.toggle(
+        'active',
+        Number(config.flashGap) !== 0 && Number(config.flashGap) !== 0.2
+      );
+    }
+    if (els.inputFlashGap) els.inputFlashGap.value = config.flashGap;
+
+    const showGpf = isFlash && !isFreeModeActive();
+    if (els.decFlashGroupsRow) els.decFlashGroupsRow.classList.toggle('hidden', !showGpf);
+    if (els.binFlashGroupsRow) els.binFlashGroupsRow.classList.toggle('hidden', !showGpf);
+    if (els.inputDecFlashGpf) els.inputDecFlashGpf.value = config.flashGroupsPerFrame;
+    if (els.inputBinFlashGpf) els.inputBinFlashGpf.value = config.flashGroupsPerFrame;
     els.presetTimeBtns.forEach((btn) =>
       btn.classList.toggle('active', btn.dataset.time === activeSlot)
     );
@@ -4384,13 +5069,48 @@
     return html;
   }
 
-  function renderMemorizeSequence(items) {
+  function renderMemorizeSequence(items, customSlots = null) {
     const el = els.sequenceDisplay;
     const freeActive = isFreeModeActive();
     const mobile = isMobileViewport();
     el.classList.remove('free-mode', 'bin-stacked-mode');
     let slots;
-    if (freeActive && !mobile) {
+    if (Array.isArray(customSlots)) {
+      slots = customSlots;
+      if (freeActive && !mobile) {
+        applyMemorizeFreeFrame(el, true, config.fontSize, { slotCount: slots.length });
+      } else if (freeActive) {
+        applyMemorizeFreeFrame(el, false, config.fontSize);
+        el.style.fontSize = `${getEffectiveFontSize(config.fontSize, true)}px`;
+      } else {
+        applyMemorizeFreeFrame(el, false, config.fontSize);
+        const { refW, refH } = getStageReferenceDimensions();
+        const charsPerItem = getCurrentCharsPerItem();
+        const layoutOrGroup =
+          config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+        const baseFs = getEffectiveFontSize(config.fontSize, false);
+        const fittedFs = mobile
+          ? computeStandardMobileFontSize(
+              config.discipline,
+              items.length,
+              charsPerItem,
+              layoutOrGroup,
+              refW,
+              refH,
+              baseFs
+            )
+          : computeStandardDesktopFontSize(
+              config.discipline,
+              items.length,
+              charsPerItem,
+              layoutOrGroup,
+              refW,
+              refH,
+              baseFs
+            );
+        el.style.fontSize = `${fittedFs}px`;
+      }
+    } else if (freeActive && !mobile) {
       applyMemorizeFreeFrame(el, true, config.fontSize);
       slots = getWorkingFreeSlots(config.discipline, items.length);
     } else if (freeActive) {
@@ -4480,6 +5200,11 @@
     const generated = generateRoundData();
     runtime.currentItems = generated.items;
     runtime.fullSequence = generated.fullSequence;
+    runtime.roundFrames = Array.isArray(generated.roundFrames) ? generated.roundFrames : null;
+    runtime.recallFlashIdx = 0;
+    runtime.recallAnswers = new Array(generated.items.length).fill('');
+    runtime.resultFlashIdx = 0;
+    runtime.resultFlashFrames = null;
 
     if (config.countdown > 0) {
       runPreWait(config.countdown);
@@ -4511,6 +5236,69 @@
     runtime.phase = 'MEMORIZE';
     setView('MEMORIZE');
     updateZenState();
+
+    if (isFlashModeActive() && Array.isArray(runtime.roundFrames) && runtime.roundFrames.length > 0) {
+      const frames = runtime.roundFrames;
+      let frameIdx = 0;
+      let subPhase = 'SHOW'; // 'SHOW' | 'GAP'
+      let phaseStart = performance.now();
+
+      const showCurrentFrame = () => {
+        const fr = frames[frameIdx];
+        renderMemorizeSequence(fr.items, fr.slots);
+      };
+
+      const clearStageForGap = () => {
+        els.sequenceDisplay.innerHTML = '';
+        els.sequenceDisplay.classList.remove('free-mode', 'bin-stacked-mode');
+        resetBoxFrameStyles(els.sequenceDisplay);
+      };
+
+      showCurrentFrame();
+
+      function flashTick(now) {
+        const fr = frames[frameIdx];
+        if (!fr) {
+          clearStageForGap();
+          finishMemorizePhase();
+          return;
+        }
+        const targetMs =
+          subPhase === 'SHOW'
+            ? Math.max(50, (Number(fr.duration) || 0.8) * 1000)
+            : Math.max(0, (Number(fr.gap) || 0) * 1000);
+
+        if (now - phaseStart >= targetMs) {
+          if (subPhase === 'SHOW') {
+            clearStageForGap();
+            if (frameIdx + 1 >= frames.length) {
+              finishMemorizePhase();
+              return;
+            }
+            const gapMs = Math.max(0, (Number(fr.gap) || 0) * 1000);
+            if (gapMs > 0) {
+              subPhase = 'GAP';
+              phaseStart = now;
+            } else {
+              frameIdx++;
+              subPhase = 'SHOW';
+              phaseStart = now;
+              showCurrentFrame();
+            }
+          } else {
+            frameIdx++;
+            subPhase = 'SHOW';
+            phaseStart = now;
+            showCurrentFrame();
+          }
+        }
+        runtime.rafId = requestAnimationFrame(flashTick);
+      }
+
+      runtime.rafId = requestAnimationFrame(flashTick);
+      return;
+    }
+
     renderMemorizeSequence(runtime.currentItems);
 
     const durationMs = Math.max(50, config.duration * 1000);
@@ -4532,9 +5320,19 @@
 
   function saveLastAttemptSnapshot() {
     const freeActive = isFreeModeActive();
+    const flashActive = isFlashModeActive() && Array.isArray(runtime.roundFrames) && runtime.roundFrames.length > 0;
     const panel = freeActive ? getActivePanel() : null;
     let slotsSnapshot = null;
-    if (freeActive) {
+    let flashFramesSnapshot = null;
+    if (flashActive) {
+      flashFramesSnapshot = runtime.roundFrames.map((fr) => ({
+        duration: fr.duration,
+        gap: fr.gap,
+        items: [...fr.items],
+        slots: cloneSlots(fr.slots)
+      }));
+      slotsSnapshot = flashFramesSnapshot[0]?.slots || null;
+    } else if (freeActive) {
       const workingSlots = getWorkingFreeSlots(config.discipline, runtime.currentItems.length);
       slotsSnapshot = workingSlots ? workingSlots.map((s) => ({ ...s })) : null;
     } else {
@@ -4549,7 +5347,9 @@
     runtime.lastAttempt = {
       discipline: config.discipline,
       mode: config.mode,
-      duration: config.duration,
+      duration: flashActive
+        ? flashFramesSnapshot.reduce((s, f) => s + (Number(f.duration) || 0) + (Number(f.gap) || 0), 0)
+        : config.duration,
       fontSize: config.fontSize,
       items: [...runtime.currentItems],
       fullSequence: runtime.fullSequence,
@@ -4562,6 +5362,8 @@
       binaryBitLength: getCurrentBinaryGroupSize(),
       binaryRows: getCurrentBinaryRows(),
       isFree: freeActive,
+      isFlash: flashActive,
+      flashFrames: flashFramesSnapshot,
       panelName: panel ? panel.name : null,
       slots: slotsSnapshot
     };
@@ -4752,6 +5554,8 @@
                   runtime.recallPending = null;
                   if (idx + 1 < inputs.length) {
                     setMobileActiveRecallSlot(idx + 1, { armReplaceIfFull: true });
+                  } else if (isFlashRecallActive() && runtime.recallFlashIdx + 1 < runtime.roundFrames.length) {
+                    goToRecallFlashFrame(runtime.recallFlashIdx + 1, { focusMode: 'start' });
                   } else {
                     setMobileActiveRecallSlot(idx, { armReplaceIfFull: false });
                   }
@@ -4807,6 +5611,12 @@
             runtime.recallPending = null;
             if (inp.value.length >= expLen && idx + 1 < inputs.length) {
               setMobileActiveRecallSlot(idx + 1, { armReplaceIfFull: true });
+            } else if (
+              inp.value.length >= expLen &&
+              isFlashRecallActive() &&
+              runtime.recallFlashIdx + 1 < runtime.roundFrames.length
+            ) {
+              goToRecallFlashFrame(runtime.recallFlashIdx + 1, { focusMode: 'start' });
             } else {
               setMobileActiveRecallSlot(idx, { armReplaceIfFull: false });
             }
@@ -4861,8 +5671,14 @@
       updateRecallSlotVisualState(inp);
       updateAnswerCounter();
 
-      if (inp.value.length >= expLen && idx + 1 < inputs.length) {
-        setMobileActiveRecallSlot(idx + 1, { armReplaceIfFull: true });
+      if (inp.value.length >= expLen) {
+        if (idx + 1 < inputs.length) {
+          setMobileActiveRecallSlot(idx + 1, { armReplaceIfFull: true });
+        } else if (isFlashRecallActive() && runtime.recallFlashIdx + 1 < runtime.roundFrames.length) {
+          goToRecallFlashFrame(runtime.recallFlashIdx + 1, { focusMode: 'start' });
+        } else {
+          setMobileActiveRecallSlot(idx, { armReplaceIfFull: false });
+        }
       } else {
         setMobileActiveRecallSlot(idx, { armReplaceIfFull: false });
       }
@@ -4900,6 +5716,8 @@
           updateAnswerCounter();
         }
         setMobileActiveRecallSlot(idx - 1, { armReplaceIfFull: false });
+      } else if (isFlashRecallActive() && runtime.recallFlashIdx > 0) {
+        goToRecallFlashFrame(runtime.recallFlashIdx - 1, { focusMode: 'end' });
       }
       return;
     }
@@ -4915,6 +5733,7 @@
     runtime.recallSlotInputs = [];
     runtime.mobileActiveSlotIdx = 0;
     runtime.mobileSlotReplaceOnNextDigit = false;
+    if (els.recallFlashNav) els.recallFlashNav.classList.add('hidden');
     if (els.stage) els.stage.classList.remove('recall-slots-stage');
     if (els.views?.RECALL) els.views.RECALL.classList.remove('slot-recall-mode');
     if (els.recallSlotsBoard) {
@@ -4942,7 +5761,67 @@
     input.classList.toggle('is-filled', len >= expLen);
   }
 
+  function isFlashRecallActive() {
+    return (
+      isFlashModeActive() &&
+      Array.isArray(runtime.roundFrames) &&
+      runtime.roundFrames.length > 0
+    );
+  }
+
+  function syncRecallFrameAnswersFromDOM() {
+    if (!isFlashRecallActive() || !runtime.recallUsingSlotMode) return;
+    const fr = runtime.roundFrames[runtime.recallFlashIdx];
+    if (!fr) return;
+    if (!Array.isArray(runtime.recallAnswers) || runtime.recallAnswers.length !== runtime.currentItems.length) {
+      runtime.recallAnswers = new Array(runtime.currentItems.length).fill('');
+    }
+    runtime.recallSlotInputs.forEach((inp, localIdx) => {
+      runtime.recallAnswers[fr.startOffset + localIdx] = inp ? inp.value : '';
+    });
+  }
+
+  function updateRecallFlashNavUI() {
+    if (!els.recallFlashNav) return;
+    const active = isFlashRecallActive() && runtime.recallUsingSlotMode;
+    els.recallFlashNav.classList.toggle('hidden', !active);
+    if (!active) return;
+    const total = runtime.roundFrames.length;
+    const idx = Math.max(0, Math.min(total - 1, runtime.recallFlashIdx));
+    if (els.recallFlashLabel) els.recallFlashLabel.textContent = `Flash ${idx + 1} / ${total}`;
+    if (els.btnRecallFlashPrev) els.btnRecallFlashPrev.disabled = idx <= 0;
+    if (els.btnRecallFlashNext) els.btnRecallFlashNext.disabled = idx >= total - 1;
+  }
+
+  function goToRecallFlashFrame(nextIdx, { focusMode = 'start' } = {}) {
+    if (!isFlashRecallActive()) return false;
+    const total = runtime.roundFrames.length;
+    if (nextIdx < 0 || nextIdx >= total) return false;
+    syncRecallFrameAnswersFromDOM();
+    runtime.recallPending = null;
+    runtime.recallFlashIdx = nextIdx;
+    runtime.mobileActiveSlotIdx = 0;
+    runtime.mobileSlotReplaceOnNextDigit = false;
+    const fr = runtime.roundFrames[nextIdx];
+    const preserved = fr.items.map((_, i) => runtime.recallAnswers[fr.startOffset + i] || '');
+    renderRecallSlotsBoard(fr.items, preserved, fr.slots);
+    applyMobileRecallInputMode();
+    updateRecallFlashNavUI();
+    updateAnswerCounter();
+    const targetSlot = focusMode === 'end' ? Math.max(0, runtime.recallSlotInputs.length - 1) : 0;
+    if (isMobileViewport() && !runtime.mobileUseSystemKeyboard) {
+      setMobileActiveRecallSlot(targetSlot, { armReplaceIfFull: false });
+    } else {
+      focusRecallSlot(targetSlot, focusMode === 'end' ? 'end' : 'start');
+    }
+    return true;
+  }
+
   function getRecallTypedCount() {
+    if (isFlashRecallActive() && runtime.recallUsingSlotMode) {
+      syncRecallFrameAnswersFromDOM();
+      return runtime.recallAnswers.reduce((sum, val) => sum + (val ? val.length : 0), 0);
+    }
     if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
       return runtime.recallSlotInputs.reduce((sum, inp) => sum + inp.value.length, 0);
     }
@@ -4950,6 +5829,12 @@
   }
 
   function getRecallTypedString() {
+    if (isFlashRecallActive() && runtime.recallUsingSlotMode) {
+      syncRecallFrameAnswersFromDOM();
+      return runtime.currentItems
+        .map((it, idx) => (runtime.recallAnswers[idx] || '').padEnd(it.length, '—'))
+        .join('');
+    }
     if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
       return runtime.recallSlotInputs
         .map((inp) => {
@@ -5075,9 +5960,14 @@
       };
     } else {
       runtime.recallPending = null;
-      if (input.value.length >= maxLen && nextPos >= maxLen && slotIdx + 1 < inputs.length) {
-        const nextInp = inputs[slotIdx + 1];
-        focusRecallSlot(slotIdx + 1, nextInp.value.length > 0 ? 'select' : 'start');
+      if (input.value.length >= maxLen && nextPos >= maxLen) {
+        if (slotIdx + 1 < inputs.length) {
+          const nextInp = inputs[slotIdx + 1];
+          focusRecallSlot(slotIdx + 1, nextInp.value.length > 0 ? 'select' : 'start');
+        } else if (isFlashRecallActive() && runtime.recallFlashIdx + 1 < runtime.roundFrames.length) {
+          goToRecallFlashFrame(runtime.recallFlashIdx + 1, { focusMode: 'start' });
+          return true;
+        }
       }
     }
 
@@ -5127,11 +6017,15 @@
         !isDeletion &&
         !runtime.recallPending &&
         input.value.length >= expectedLen &&
-        caret >= expectedLen &&
-        slotIdx + 1 < runtime.recallSlotInputs.length
+        caret >= expectedLen
       ) {
-        const nextInp = runtime.recallSlotInputs[slotIdx + 1];
-        focusRecallSlot(slotIdx + 1, nextInp.value.length > 0 ? 'select' : 'start');
+        if (slotIdx + 1 < runtime.recallSlotInputs.length) {
+          const nextInp = runtime.recallSlotInputs[slotIdx + 1];
+          focusRecallSlot(slotIdx + 1, nextInp.value.length > 0 ? 'select' : 'start');
+        } else if (isFlashRecallActive() && runtime.recallFlashIdx + 1 < runtime.roundFrames.length) {
+          goToRecallFlashFrame(runtime.recallFlashIdx + 1, { focusMode: 'start' });
+          return;
+        }
       }
     });
 
@@ -5169,33 +6063,48 @@
 
       if (e.key === 'Backspace') {
         runtime.recallPending = null;
-        if (start === 0 && end === 0 && slotIdx > 0) {
-          e.preventDefault();
-          const prev = runtime.recallSlotInputs[slotIdx - 1];
-          if (prev && prev.value.length > 0) {
-            prev.value = prev.value.slice(0, -1);
-            updateRecallSlotVisualState(prev);
-            updateAnswerCounter();
+        if (start === 0 && end === 0) {
+          if (slotIdx > 0) {
+            e.preventDefault();
+            const prev = runtime.recallSlotInputs[slotIdx - 1];
+            if (prev && prev.value.length > 0) {
+              prev.value = prev.value.slice(0, -1);
+              updateRecallSlotVisualState(prev);
+              updateAnswerCounter();
+            }
+            focusRecallSlot(slotIdx - 1, 'end');
+          } else if (isFlashRecallActive() && runtime.recallFlashIdx > 0) {
+            e.preventDefault();
+            goToRecallFlashFrame(runtime.recallFlashIdx - 1, { focusMode: 'end' });
           }
-          focusRecallSlot(slotIdx - 1, 'end');
         }
         return;
       }
 
       if (e.key === 'ArrowLeft') {
         runtime.recallPending = null;
-        if (start === 0 && end === 0 && slotIdx > 0) {
-          e.preventDefault();
-          focusRecallSlot(slotIdx - 1, 'end');
+        if (start === 0 && end === 0) {
+          if (slotIdx > 0) {
+            e.preventDefault();
+            focusRecallSlot(slotIdx - 1, 'end');
+          } else if (isFlashRecallActive() && runtime.recallFlashIdx > 0) {
+            e.preventDefault();
+            goToRecallFlashFrame(runtime.recallFlashIdx - 1, { focusMode: 'end' });
+          }
         }
         return;
       }
 
       if (e.key === 'ArrowRight') {
         runtime.recallPending = null;
-        if (start === input.value.length && end === input.value.length && slotIdx + 1 < runtime.recallSlotInputs.length) {
-          e.preventDefault();
-          focusRecallSlot(slotIdx + 1, 'start');
+        if (start === input.value.length && end === input.value.length) {
+          if (slotIdx + 1 < runtime.recallSlotInputs.length) {
+            e.preventDefault();
+            focusRecallSlot(slotIdx + 1, 'start');
+          } else if (isFlashRecallActive() && runtime.recallFlashIdx + 1 < runtime.roundFrames.length) {
+            e.preventDefault();
+            goToRecallFlashFrame(runtime.recallFlashIdx + 1, { focusMode: 'start' });
+          }
         }
         return;
       }
@@ -5349,7 +6258,7 @@
     return input;
   }
 
-  function renderRecallSlotsBoard(items, preservedValues = null) {
+  function renderRecallSlotsBoard(items, preservedValues = null, customSlots = null) {
     const board = els.recallSlotsBoard;
     if (!board) return;
 
@@ -5368,7 +6277,49 @@
     let effectiveFs = baseFs;
     let slots = null;
 
-    if (isFreeModeActive()) {
+    if (Array.isArray(customSlots)) {
+      if (isFreeModeActive()) {
+        if (mobile) {
+          const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
+          effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
+        } else {
+          const metrics = applyFlexBoardFreeFrame(board, boardW, boardH, config.fontSize, {
+            slotCount: customSlots.length
+          });
+          effectiveFs = Math.max(10, metrics.fontSize);
+        }
+      } else {
+        const charsPerItem = getCurrentCharsPerItem();
+        const layoutOrGroup =
+          config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+        if (mobile) {
+          effectiveFs = computeStandardMobileFontSize(
+            config.discipline,
+            items.length,
+            charsPerItem,
+            layoutOrGroup,
+            boardW,
+            boardH,
+            baseFs
+          );
+        } else {
+          const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
+          const scaledBase = Math.max(10, Math.round(baseFs * desktopScale * 10) / 10);
+          effectiveFs = computeStandardDesktopFontSize(
+            config.discipline,
+            items.length,
+            charsPerItem,
+            layoutOrGroup,
+            Math.round(stageW * desktopScale),
+            boardH,
+            scaledBase,
+            { minVerticalRoom: true }
+          );
+        }
+      }
+      board.style.fontSize = `${effectiveFs}px`;
+      slots = customSlots;
+    } else if (isFreeModeActive()) {
       if (mobile) {
         const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
         effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
@@ -5505,11 +6456,18 @@
       runtime.recallUsingSlotMode = true;
       runtime.mobileActiveSlotIdx = 0;
       runtime.mobileSlotReplaceOnNextDigit = false;
+      runtime.recallFlashIdx = 0;
       els.stage.classList.add('recall-slots-stage');
       els.views.RECALL.classList.add('slot-recall-mode');
       applyMobileRecallInputMode();
-      renderRecallSlotsBoard(runtime.currentItems);
+      if (isFlashRecallActive()) {
+        const firstFrame = runtime.roundFrames[0];
+        renderRecallSlotsBoard(firstFrame.items, null, firstFrame.slots);
+      } else {
+        renderRecallSlotsBoard(runtime.currentItems);
+      }
       applyMobileRecallInputMode();
+      updateRecallFlashNavUI();
       updateAnswerCounter();
       if (isMobileViewport()) {
         setMobileActiveRecallSlot(0, { armReplaceIfFull: false });
@@ -5548,6 +6506,27 @@
     }
     const typed = getRecallTypedString();
     const expected = runtime.fullSequence;
+    const isFlashRun = isFlashRecallActive();
+    if (isFlashRun) {
+      let charCursor = 0;
+      runtime.resultFlashIdx = 0;
+      runtime.resultFlashFrames = runtime.roundFrames.map((fr) => {
+        const expSlice = expected.slice(charCursor, charCursor + fr.charLen);
+        const typSlice = typed.slice(charCursor, charCursor + fr.charLen);
+        charCursor += fr.charLen;
+        return {
+          duration: fr.duration,
+          gap: fr.gap,
+          items: [...fr.items],
+          slots: cloneSlots(fr.slots),
+          expected: expSlice,
+          typed: typSlice
+        };
+      });
+    } else {
+      runtime.resultFlashFrames = null;
+      runtime.resultFlashIdx = 0;
+    }
     let hits = 0;
 
     for (let i = 0; i < expected.length; i++) {
@@ -5587,7 +6566,15 @@
     runtime.resultReviewingCorrect = false;
     els.resultBadge.className = `result-badge ${isPerfect ? 'win' : 'fail'}`;
     els.resultBadge.textContent = isPerfect ? '¡Perfecto!' : `${hits} / ${expected.length} aciertos`;
-    els.resultStats.textContent = `Precisión: ${pct}% · Tiempo: ${config.duration} s`;
+    const displayDuration = isFlashRun
+      ? Math.round(
+          runtime.resultFlashFrames.reduce(
+            (s, f) => s + (Number(f.duration) || 0) + (Number(f.gap) || 0),
+            0
+          ) * 100
+        ) / 100
+      : config.duration;
+    els.resultStats.textContent = `Precisión: ${pct}% · Tiempo: ${displayDuration} s`;
     if (els.btnReviewResult) {
       els.btnReviewResult.classList.remove('active');
       els.btnReviewResult.setAttribute('aria-pressed', 'false');
@@ -5622,8 +6609,28 @@
     });
   }
 
+  function updateResultFlashNavUI() {
+    if (!els.resultFlashNav) return;
+    const frames = runtime.resultFlashFrames;
+    const active = Array.isArray(frames) && frames.length > 0;
+    els.resultFlashNav.classList.toggle('hidden', !active);
+    if (!active) return;
+    const idx = Math.max(0, Math.min(frames.length - 1, runtime.resultFlashIdx));
+    runtime.resultFlashIdx = idx;
+    if (els.resultFlashLabel) {
+      els.resultFlashLabel.textContent = `Flash ${idx + 1} / ${frames.length}`;
+    }
+    if (els.btnResultFlashPrev) els.btnResultFlashPrev.disabled = idx <= 0;
+    if (els.btnResultFlashNext) els.btnResultFlashNext.disabled = idx >= frames.length - 1;
+  }
+
   function renderSlowDiffResult(expected, typed) {
-    const items = runtime.currentItems;
+    const flashFrames = runtime.resultFlashFrames;
+    const isFlashRun = Array.isArray(flashFrames) && flashFrames.length > 0;
+    updateResultFlashNavUI();
+    const activeFrame = isFlashRun ? flashFrames[runtime.resultFlashIdx] || flashFrames[0] : null;
+    const items = activeFrame ? activeFrame.items : runtime.currentItems;
+    const activeTyped = activeFrame ? activeFrame.typed : typed;
     const container = els.resultDiff;
     if (!container) return;
 
@@ -5640,7 +6647,48 @@
       let effectiveFs = baseFs;
       let slots = null;
 
-      if (isFreeModeActive()) {
+      if (activeFrame) {
+        if (isFreeModeActive()) {
+          if (mobile) {
+            const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
+            effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
+          } else {
+            const metrics = applyFlexBoardFreeFrame(container, boardW, boardH, config.fontSize, {
+              slotCount: activeFrame.slots.length
+            });
+            effectiveFs = Math.max(10, metrics.fontSize);
+          }
+        } else {
+          const charsPerItem = getCurrentCharsPerItem();
+          const layoutOrGroup =
+            config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+          if (mobile) {
+            effectiveFs = computeStandardMobileFontSize(
+              config.discipline,
+              items.length,
+              charsPerItem,
+              layoutOrGroup,
+              boardW,
+              boardH,
+              baseFs
+            );
+          } else {
+            const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
+            const scaledBase = Math.max(10, Math.round(baseFs * desktopScale * 10) / 10);
+            effectiveFs = computeStandardDesktopFontSize(
+              config.discipline,
+              items.length,
+              charsPerItem,
+              layoutOrGroup,
+              Math.round(stageW * desktopScale),
+              boardH,
+              scaledBase,
+              { minVerticalRoom: true }
+            );
+          }
+        }
+        slots = activeFrame.slots;
+      } else if (isFreeModeActive()) {
         if (mobile) {
           const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
           effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
@@ -5718,7 +6766,7 @@
                 groupHtml += '<span class="slot-matrix-row">';
                 for (let i = 0; i < rowSlice.length; i++) {
                   const expChar = rowSlice[i];
-                  const typChar = typed[cursor++];
+                  const typChar = activeTyped[cursor++];
                   if (typChar === expChar) {
                     groupHtml += `<span class="diff-spatial-char ok">${escapeHtml(expChar)}</span>`;
                   } else {
@@ -5741,7 +6789,7 @@
             let groupHtml = `<div class="diff-spatial-group" style="left:${safeX}%; top:${safeY}%;${alignStyle}">`;
             for (let i = 0; i < itemStr.length; i++) {
               const expChar = itemStr[i];
-              const typChar = typed[cursor++];
+              const typChar = activeTyped[cursor++];
               if (typChar === expChar) {
                 groupHtml += `<span class="diff-spatial-char ok">${escapeHtml(expChar)}</span>`;
               } else {
@@ -5824,6 +6872,7 @@
     if (runtime.phase !== 'IDLE') return;
 
     runtime.phase = 'HISTORY';
+    runtime.historyFlashIdx = 0;
     closeMobileDrawers();
     setView('HISTORY');
     updateZenState();
@@ -5834,17 +6883,37 @@
     const att = runtime.lastAttempt;
     if (!att) return;
 
+    const isFlashAtt = Boolean(att.isFlash && Array.isArray(att.flashFrames) && att.flashFrames.length > 0);
+    if (els.historyFlashNav) {
+      els.historyFlashNav.classList.toggle('hidden', !isFlashAtt);
+    }
+    let activeFlashFrame = null;
+    if (isFlashAtt) {
+      const totalF = att.flashFrames.length;
+      const idx = Math.max(0, Math.min(totalF - 1, runtime.historyFlashIdx));
+      runtime.historyFlashIdx = idx;
+      activeFlashFrame = att.flashFrames[idx];
+      if (els.historyFlashLabel) {
+        els.historyFlashLabel.textContent = `Flash ${idx + 1} / ${totalF}`;
+      }
+      if (els.btnHistoryFlashPrev) els.btnHistoryFlashPrev.disabled = idx <= 0;
+      if (els.btnHistoryFlashNext) els.btnHistoryFlashNext.disabled = idx >= totalF - 1;
+    }
+
     const discName = att.discipline === 'decimals' ? 'Decimales' : 'Binarios';
     const countLabel =
       att.discipline === 'decimals'
         ? `${att.fullSequence.length} dígitos`
         : `${att.fullSequence.length} bits`;
+    const totalDur = Math.round((Number(att.duration) || 0) * 100) / 100;
 
-    els.historyMeta.textContent = `${discName} · ${countLabel} · ${att.duration} s`;
+    els.historyMeta.textContent = `${discName} · ${countLabel} · ${totalDur} s`;
+
+    const displayItems = activeFlashFrame ? activeFlashFrame.items : att.items;
 
     let html = '';
 
-    if (att.slots || att.discipline === 'decimals' || att.discipline === 'binaries') {
+    if (att.slots || activeFlashFrame || att.discipline === 'decimals' || att.discipline === 'binaries') {
       if (els.views.HISTORY) els.views.HISTORY.classList.add('spatial-history-mode');
       els.historyDisplay.classList.add('is-spatial');
 
@@ -5866,7 +6935,48 @@
       let slots = null;
       let historyFrameStyle = '';
 
-      if (att.isFree && att.slots) {
+      if (activeFlashFrame) {
+        if (att.isFree) {
+          if (mobile) {
+            const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
+            effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
+          } else {
+            const histRows =
+              att.discipline === 'binaries' ? att.binaryFreeRows || att.binaryRows || 1 : 1;
+            const metrics = getDesktopFreeFrameMetrics(boardW, boardH, att.fontSize, {
+              disc: att.discipline,
+              slotCount: activeFlashFrame.slots.length,
+              charsPerSlot: baseGroupSize,
+              rows: histRows
+            });
+            effectiveFs = Math.max(10, metrics.fontSize);
+            historyFrameStyle = ` width:${metrics.frameW}px; height:${metrics.frameH}px; flex:0 0 auto; margin:auto;`;
+          }
+        } else if (mobile) {
+          effectiveFs = computeStandardMobileFontSize(
+            att.discipline,
+            displayItems.length,
+            baseGroupSize,
+            layoutOrGroup,
+            boardW,
+            boardH,
+            baseFs
+          );
+        } else {
+          const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
+          const scaledBase = Math.max(10, Math.round(baseFs * desktopScale * 10) / 10);
+          effectiveFs = computeStandardDesktopFontSize(
+            att.discipline,
+            displayItems.length,
+            baseGroupSize,
+            layoutOrGroup,
+            Math.round(stageW * desktopScale),
+            boardH,
+            scaledBase
+          );
+        }
+        slots = activeFlashFrame.slots;
+      } else if (att.isFree && att.slots) {
         if (mobile) {
           const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
           effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
@@ -5933,7 +7043,7 @@
               : att.binaryRows || (att.binaryLayout === 'stack2' ? 2 : att.binaryLayout === 'stack3' ? 3 : 1)
             : 1;
         html = `<div class="history-spatial-preview" style="font-size:${effectiveFs}px;${historyFrameStyle}">`;
-        att.items.forEach((text, idx) => {
+        displayItems.forEach((text, idx) => {
           const pos = slots[idx] || { x: 50, y: 50 };
           const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos?.x) || 0)));
           const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos?.y) || 0)));
@@ -5980,6 +7090,10 @@
   function captureEditorSnapshot() {
     return {
       slots: cloneSlots(getEditorTargetSlots()),
+      flashFrames: isFlashModeActive()
+        ? cloneFlashFrames(ensureEditorFlashFrames(config.discipline))
+        : null,
+      editorFlashIdx: runtime.editorFlashIdx,
       decimalLength: config.decimalLength,
       decimalFreeBlockSize: config.decimalFreeBlockSize,
       binaryLength: config.binaryLength,
@@ -5990,6 +7104,16 @@
 
   function applyEditorSnapshot(snap) {
     exitEditorReorderMode();
+    if (isFlashModeActive() && Array.isArray(snap.flashFrames) && snap.flashFrames.length > 0) {
+      if (!config.flashFramesByDiscipline) {
+        config.flashFramesByDiscipline = { decimals: null, binaries: null };
+      }
+      config.flashFramesByDiscipline[config.discipline] = cloneFlashFrames(snap.flashFrames);
+      runtime.editorFlashIdx = Math.max(
+        0,
+        Math.min(snap.flashFrames.length - 1, Number(snap.editorFlashIdx) || 0)
+      );
+    }
     config.decimalLength = snap.decimalLength;
     if ([1, 2, 3].includes(Number(snap.decimalFreeBlockSize))) {
       config.decimalFreeBlockSize = Number(snap.decimalFreeBlockSize);
@@ -6455,6 +7579,9 @@
         } else if (mergedSize !== defSize) {
           mergedSlot.size = mergedSize;
         }
+        if (selected.every((sIdx) => visible[sIdx]?.ignoreFilter === true)) {
+          mergedSlot.ignoreFilter = true;
+        }
         nextVisible.push(mergedSlot);
       } else if (!selectedSet.has(idx)) {
         nextVisible.push({ ...slot });
@@ -6572,13 +7699,15 @@
               : Math.max(3, Math.min(97, rawX));
 
             nextSelected.add(nextVisible.length);
-            nextVisible.push({
+            const rowSlot = {
               x: roundCoord(sx),
               y: roundCoord(sy),
               size: cLen,
               cols: cLen,
               rows: 1
-            });
+            };
+            if (slot.ignoreFilter === true) rowSlot.ignoreFilter = true;
+            nextVisible.push(rowSlot);
           });
           return;
         }
@@ -6632,6 +7761,9 @@
         } else if (cLen !== defSize) {
           subSlot.size = cLen;
         }
+        if (slot.ignoreFilter === true) {
+          subSlot.ignoreFilter = true;
+        }
         nextSelected.add(nextVisible.length);
         nextVisible.push(subSlot);
         curLeft += w + gapW;
@@ -6640,63 +7772,6 @@
 
     setEditorTargetSlots([...nextVisible, ...trailing]);
     runtime.selectedSlots = nextSelected;
-    renderEditorCanvas();
-  }
-
-  function alignSelectedSlots(axis) {
-    const count = getSlotCountForCurrentConfig();
-    const indices = Array.from(runtime.selectedSlots)
-      .filter((idx) => idx >= 0 && idx < count)
-      .sort((a, b) => a - b);
-    if (indices.length < 2) return;
-
-    const targetSlots = getEditorTargetSlots();
-    const next = cloneSlots(targetSlots);
-    pushEditorUndoSnapshot(captureEditorSnapshot());
-
-    if (axis === 'row') {
-      const avgY = roundCoord(
-        indices.reduce((sum, idx) => sum + next[idx].y, 0) / indices.length
-      );
-      indices.forEach((idx) => {
-        next[idx].y = Math.max(5, Math.min(95, avgY));
-      });
-    } else {
-      const avgX = roundCoord(
-        indices.reduce((sum, idx) => sum + next[idx].x, 0) / indices.length
-      );
-      indices.forEach((idx) => {
-        next[idx].x = Math.max(3, Math.min(97, avgX));
-      });
-    }
-
-    setEditorTargetSlots(next);
-    renderEditorCanvas();
-  }
-
-  function distributeSelectedSlots(axis) {
-    const count = getSlotCountForCurrentConfig();
-    const indices = Array.from(runtime.selectedSlots).filter((idx) => idx >= 0 && idx < count);
-    if (indices.length < 3) return;
-
-    const targetSlots = getEditorTargetSlots();
-    const next = cloneSlots(targetSlots);
-    const sorted = [...indices].sort((a, b) =>
-      axis === 'x' ? next[a].x - next[b].x : next[a].y - next[b].y
-    );
-    const minVal = axis === 'x' ? next[sorted[0]].x : next[sorted[0]].y;
-    const maxVal = axis === 'x' ? next[sorted[sorted.length - 1]].x : next[sorted[sorted.length - 1]].y;
-    const span = maxVal - minVal;
-    if (span < 0.01) return;
-
-    pushEditorUndoSnapshot(captureEditorSnapshot());
-    sorted.forEach((idx, i) => {
-      const val = roundCoord(minVal + (span * i) / (sorted.length - 1));
-      if (axis === 'x') next[idx].x = val;
-      else next[idx].y = val;
-    });
-
-    setEditorTargetSlots(next);
     renderEditorCanvas();
   }
 
@@ -7129,32 +8204,6 @@
           }
         }
       );
-    }
-
-    if (isSelected && reorderTargets.length >= 2) {
-      menuItems.push(
-        { separator: true },
-        {
-          label: 'Alinear en fila (Y)',
-          action: () => alignSelectedSlots('row')
-        },
-        {
-          label: 'Alinear en columna (X)',
-          action: () => alignSelectedSlots('col')
-        }
-      );
-      if (reorderTargets.length >= 3) {
-        menuItems.push(
-          {
-            label: 'Distribuir horizontal',
-            action: () => distributeSelectedSlots('x')
-          },
-          {
-            label: 'Distribuir vertical',
-            action: () => distributeSelectedSlots('y')
-          }
-        );
-      }
     }
 
     menuItems.push(
@@ -8037,6 +9086,157 @@
     renderEditorCanvas();
   }
 
+  function stopEditorFlashPlayback() {
+    if (runtime.editorFlashPlayRafId) {
+      cancelAnimationFrame(runtime.editorFlashPlayRafId);
+      runtime.editorFlashPlayRafId = null;
+    }
+    runtime.editorFlashPlaying = false;
+    if (els.btnFlashPlay) {
+      els.btnFlashPlay.classList.remove('active');
+      els.btnFlashPlay.textContent = '▶';
+    }
+  }
+
+  function updateEditorFlashBarUI() {
+    if (!els.editorFlashBar) return;
+    const isFlash = isFlashModeActive();
+    els.editorFlashBar.classList.toggle('hidden', !isFlash);
+    if (!isFlash) {
+      stopEditorFlashPlayback();
+      return;
+    }
+    const frames = ensureEditorFlashFrames(config.discipline);
+    const total = frames.length;
+    const idx = Math.max(0, Math.min(total - 1, runtime.editorFlashIdx));
+    runtime.editorFlashIdx = idx;
+    const fr = frames[idx];
+
+    if (els.editorFlashLabel) els.editorFlashLabel.textContent = `Frame ${idx + 1} / ${total}`;
+    if (els.btnFlashPrev) els.btnFlashPrev.disabled = idx <= 0 || runtime.editorFlashPlaying;
+    if (els.btnFlashNext) els.btnFlashNext.disabled = idx >= total - 1 || runtime.editorFlashPlaying;
+    if (els.editorFlashScrubber) {
+      els.editorFlashScrubber.min = '1';
+      els.editorFlashScrubber.max = String(total);
+      els.editorFlashScrubber.value = String(idx + 1);
+      els.editorFlashScrubber.disabled = total <= 1;
+    }
+    if (els.inputFlashFrameDur && document.activeElement !== els.inputFlashFrameDur) {
+      els.inputFlashFrameDur.value = fr.duration;
+    }
+    if (els.inputFlashFrameGap && document.activeElement !== els.inputFlashFrameGap) {
+      els.inputFlashFrameGap.value = fr.gap;
+    }
+    if (els.btnFlashDel) {
+      els.btnFlashDel.disabled = total <= 1 || runtime.editorFlashPlaying;
+    }
+    if (els.btnFlashAdd) {
+      els.btnFlashAdd.disabled = runtime.editorFlashPlaying;
+    }
+    if (els.btnFlashApplyAll) {
+      els.btnFlashApplyAll.disabled = total <= 1 || runtime.editorFlashPlaying;
+    }
+  }
+
+  function setEditorFlashIndex(nextIdx) {
+    if (!isFlashModeActive()) return;
+    stopEditorFlashPlayback();
+    const frames = ensureEditorFlashFrames(config.discipline);
+    const clamped = Math.max(0, Math.min(frames.length - 1, nextIdx));
+    if (clamped === runtime.editorFlashIdx) {
+      updateEditorFlashBarUI();
+      return;
+    }
+    runtime.editorFlashIdx = clamped;
+    runtime.selectedSlots.clear();
+    exitEditorReorderMode();
+    renderEditorCanvas();
+    updateEditorFlashBarUI();
+  }
+
+  function toggleEditorFlashPlayback() {
+    if (!isFlashModeActive() || runtime.phase !== 'EDITOR') return;
+    if (runtime.editorFlashPlaying) {
+      stopEditorFlashPlayback();
+      renderEditorCanvas();
+      updateEditorFlashBarUI();
+      return;
+    }
+    const frames = ensureEditorFlashFrames(config.discipline);
+    if (frames.length === 0) return;
+
+    runtime.editorFlashPlaying = true;
+    runtime.selectedSlots.clear();
+    exitEditorReorderMode();
+    if (els.btnFlashPlay) {
+      els.btnFlashPlay.classList.add('active');
+      els.btnFlashPlay.textContent = '⏹';
+    }
+
+    let playIdx = runtime.editorFlashIdx;
+    let subPhase = 'SHOW';
+    let phaseStart = performance.now();
+
+    const showPlayFrame = () => {
+      runtime.editorFlashIdx = playIdx;
+      renderEditorCanvas();
+      updateEditorFlashBarUI();
+    };
+
+    const clearCanvasForGap = () => {
+      els.layoutCanvas.innerHTML = '';
+      if (els.editorGridSvg) els.layoutCanvas.appendChild(els.editorGridSvg);
+    };
+
+    showPlayFrame();
+
+    const tick = (now) => {
+      if (!runtime.editorFlashPlaying || runtime.phase !== 'EDITOR') {
+        stopEditorFlashPlayback();
+        return;
+      }
+      const fr = frames[playIdx];
+      if (!fr) {
+        stopEditorFlashPlayback();
+        return;
+      }
+      const targetMs =
+        subPhase === 'SHOW'
+          ? Math.max(50, (Number(fr.duration) || 0.8) * 1000)
+          : Math.max(0, (Number(fr.gap) || 0) * 1000);
+
+      if (now - phaseStart >= targetMs) {
+        if (subPhase === 'SHOW') {
+          if (playIdx + 1 >= frames.length) {
+            stopEditorFlashPlayback();
+            renderEditorCanvas();
+            updateEditorFlashBarUI();
+            return;
+          }
+          const gapMs = Math.max(0, (Number(fr.gap) || 0) * 1000);
+          if (gapMs > 0) {
+            clearCanvasForGap();
+            subPhase = 'GAP';
+            phaseStart = now;
+          } else {
+            playIdx++;
+            subPhase = 'SHOW';
+            phaseStart = now;
+            showPlayFrame();
+          }
+        } else {
+          playIdx++;
+          subPhase = 'SHOW';
+          phaseStart = now;
+          showPlayFrame();
+        }
+      }
+      runtime.editorFlashPlayRafId = requestAnimationFrame(tick);
+    };
+
+    runtime.editorFlashPlayRafId = requestAnimationFrame(tick);
+  }
+
   function renderEditor() {
     updateEditorPanelHeaderUI();
     if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden') && !runtime.renamingPanelId) {
@@ -8048,6 +9248,7 @@
       els.selectGridStep.value = String(config.gridSnapStep);
     }
     updateEditorGridVisuals();
+    updateEditorFlashBarUI();
 
     els.editorAutoActions.innerHTML = '';
 
@@ -8078,9 +9279,25 @@
     btnResetRow.title = 'Coloca todos los bloques en matriz ordenada';
     btnResetRow.addEventListener('click', () => {
       exitEditorReorderMode();
+      stopEditorFlashPlayback();
       const snapBefore = captureEditorSnapshot();
       pushEditorUndoSnapshot(snapBefore);
       const disc = config.discipline;
+      if (isFlashModeActive()) {
+        if (!config.flashFramesByDiscipline) {
+          config.flashFramesByDiscipline = { decimals: null, binaries: null };
+        }
+        config.flashFramesByDiscipline[disc] = buildDefaultFlashFrames(disc, { useEditorRef: true });
+        runtime.editorFlashIdx = 0;
+        runtime.editorEnteredFromStandard = true;
+        runtime.editorDirty = false;
+        syncLengthFromFlashFrames(disc);
+        runtime.selectedSlots.clear();
+        persistConfig();
+        renderEditorCanvas();
+        updateEditorFlashBarUI();
+        return;
+      }
       const defBlock = disc === 'decimals' ? config.decimalFreeBlockSize : config.binaryFreeBlockSize;
       const totalLen = disc === 'decimals' ? config.decimalLength : config.binaryLength;
       const binRows = disc === 'binaries' ? config.binaryFreeRows || config.binaryRows || 1 : 1;
@@ -8917,10 +10134,14 @@
         }
         persistConfig();
       } else {
+        if (config.flashFramesByDiscipline?.[disc]) {
+          // Mantener frames si están en modo flash
+        }
         // Mantiene vigente la configuración de panel libre actual
         persistConfig();
       }
     }
+    stopEditorFlashPlayback();
     runtime.editorEnteredFromStandard = false;
     runtime.editorDirty = false;
     runtime.editorStandardBaseline = null;
@@ -9786,6 +11007,263 @@
   els.btnLastAttempt.addEventListener('click', toggleHistoryView);
   els.btnCloseHistory.addEventListener('click', goToIdle);
   els.btnHistoryNext.addEventListener('click', startRound);
+
+  // Navegación de frames en Flash (Recall, Result, History)
+  if (els.btnRecallFlashPrev) {
+    els.btnRecallFlashPrev.addEventListener('click', () => {
+      goToRecallFlashFrame(runtime.recallFlashIdx - 1, { focusMode: 'start' });
+    });
+  }
+  if (els.btnRecallFlashNext) {
+    els.btnRecallFlashNext.addEventListener('click', () => {
+      goToRecallFlashFrame(runtime.recallFlashIdx + 1, { focusMode: 'start' });
+    });
+  }
+  if (els.btnResultFlashPrev) {
+    els.btnResultFlashPrev.addEventListener('click', () => {
+      if (!Array.isArray(runtime.resultFlashFrames)) return;
+      runtime.resultFlashIdx = Math.max(0, runtime.resultFlashIdx - 1);
+      renderSlowDiffResult(runtime.fullSequence, '');
+    });
+  }
+  if (els.btnResultFlashNext) {
+    els.btnResultFlashNext.addEventListener('click', () => {
+      if (!Array.isArray(runtime.resultFlashFrames)) return;
+      runtime.resultFlashIdx = Math.min(runtime.resultFlashFrames.length - 1, runtime.resultFlashIdx + 1);
+      renderSlowDiffResult(runtime.fullSequence, '');
+    });
+  }
+  if (els.btnHistoryFlashPrev) {
+    els.btnHistoryFlashPrev.addEventListener('click', () => {
+      if (!runtime.lastAttempt?.flashFrames) return;
+      runtime.historyFlashIdx = Math.max(0, runtime.historyFlashIdx - 1);
+      renderLastAttemptView();
+    });
+  }
+  if (els.btnHistoryFlashNext) {
+    els.btnHistoryFlashNext.addEventListener('click', () => {
+      if (!runtime.lastAttempt?.flashFrames) return;
+      runtime.historyFlashIdx = Math.min(
+        runtime.lastAttempt.flashFrames.length - 1,
+        runtime.historyFlashIdx + 1
+      );
+      renderLastAttemptView();
+    });
+  }
+
+  // Controles de Presentación (Fijo / Flash)
+  els.presBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextPres = btn.dataset.presentation === 'flash' ? 'flash' : 'fixed';
+      if (config.presentationMode === nextPres) return;
+      abortTrainingToIdle();
+      stopEditorFlashPlayback();
+      config.presentationMode = nextPres;
+      runtime.editorFlashIdx = 0;
+      if (runtime.phase === 'EDITOR') {
+        runtime.selectedSlots.clear();
+        if (nextPres === 'flash') {
+          ensureEditorFlashFrames(config.discipline);
+        }
+      }
+      syncActivePresetMatch(config.discipline);
+      persistConfig();
+      syncUI();
+    });
+  });
+
+  // Controles de Tiempo de Flash (Por flash / Entre flashes / Grupos por flash)
+  function setFlashDuration(val) {
+    abortTrainingToIdle();
+    const clamped = Math.round(Math.min(120, Math.max(0.1, Number(val) || 0.8)) * 100) / 100;
+    config.flashDuration = clamped;
+    if (isFlashModeActive() && Array.isArray(config.flashFramesByDiscipline?.[config.discipline])) {
+      config.flashFramesByDiscipline[config.discipline].forEach((fr) => {
+        fr.duration = clamped;
+      });
+    }
+    syncActivePresetMatch(config.discipline);
+    persistConfig();
+    syncUI();
+  }
+
+  function setFlashGap(val) {
+    abortTrainingToIdle();
+    const num = Number(val);
+    const clamped = Number.isFinite(num) ? Math.round(Math.min(10, Math.max(0, num)) * 100) / 100 : 0.1;
+    config.flashGap = clamped;
+    if (isFlashModeActive() && Array.isArray(config.flashFramesByDiscipline?.[config.discipline])) {
+      config.flashFramesByDiscipline[config.discipline].forEach((fr) => {
+        fr.gap = clamped;
+      });
+    }
+    syncActivePresetMatch(config.discipline);
+    persistConfig();
+    syncUI();
+  }
+
+  els.flashDurPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => setFlashDuration(Number(btn.dataset.flashDur)));
+  });
+  if (els.inputFlashDuration) {
+    els.inputFlashDuration.addEventListener('change', () => setFlashDuration(els.inputFlashDuration.value));
+  }
+  els.flashGapPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => setFlashGap(Number(btn.dataset.flashGap)));
+  });
+  if (els.inputFlashGap) {
+    els.inputFlashGap.addEventListener('change', () => setFlashGap(els.inputFlashGap.value));
+  }
+
+  function changeFlashGroupsPerFrame(deltaOrAbs, isAbsolute = false) {
+    abortTrainingToIdle();
+    const raw = isAbsolute ? Number(deltaOrAbs) : config.flashGroupsPerFrame + Number(deltaOrAbs);
+    const nextGpf = Number.isFinite(raw) ? Math.min(20, Math.max(1, Math.round(raw))) : 1;
+    if (nextGpf === config.flashGroupsPerFrame) {
+      syncUI();
+      return;
+    }
+    config.flashGroupsPerFrame = nextGpf;
+    syncActivePresetMatch(config.discipline);
+    persistConfig();
+    syncUI();
+  }
+
+  if (els.btnDecFlashGpfDec) els.btnDecFlashGpfDec.addEventListener('click', () => changeFlashGroupsPerFrame(-1));
+  if (els.btnDecFlashGpfInc) els.btnDecFlashGpfInc.addEventListener('click', () => changeFlashGroupsPerFrame(1));
+  if (els.inputDecFlashGpf) {
+    els.inputDecFlashGpf.addEventListener('change', () => changeFlashGroupsPerFrame(els.inputDecFlashGpf.value, true));
+  }
+  if (els.btnBinFlashGpfDec) els.btnBinFlashGpfDec.addEventListener('click', () => changeFlashGroupsPerFrame(-1));
+  if (els.btnBinFlashGpfInc) els.btnBinFlashGpfInc.addEventListener('click', () => changeFlashGroupsPerFrame(1));
+  if (els.inputBinFlashGpf) {
+    els.inputBinFlashGpf.addEventListener('change', () => changeFlashGroupsPerFrame(els.inputBinFlashGpf.value, true));
+  }
+
+  // Barra Flash del Editor de Panel
+  if (els.btnFlashPlay) els.btnFlashPlay.addEventListener('click', toggleEditorFlashPlayback);
+  if (els.btnFlashPrev) {
+    els.btnFlashPrev.addEventListener('click', () => setEditorFlashIndex(runtime.editorFlashIdx - 1));
+  }
+  if (els.btnFlashNext) {
+    els.btnFlashNext.addEventListener('click', () => setEditorFlashIndex(runtime.editorFlashIdx + 1));
+  }
+  if (els.editorFlashScrubber) {
+    els.editorFlashScrubber.addEventListener('input', () => {
+      const idx = Math.max(0, (parseInt(els.editorFlashScrubber.value, 10) || 1) - 1);
+      setEditorFlashIndex(idx);
+    });
+  }
+  if (els.inputFlashFrameDur) {
+    els.inputFlashFrameDur.addEventListener('change', () => {
+      if (!isFlashModeActive()) return;
+      stopEditorFlashPlayback();
+      const frames = ensureEditorFlashFrames(config.discipline);
+      const fr = frames[runtime.editorFlashIdx];
+      if (!fr) return;
+      pushEditorUndoSnapshot(captureEditorSnapshot());
+      const val = Number(els.inputFlashFrameDur.value);
+      fr.duration = Number.isFinite(val) ? Math.round(Math.min(120, Math.max(0.1, val)) * 100) / 100 : 0.8;
+      runtime.editorDirty = true;
+      persistConfig();
+      updateEditorFlashBarUI();
+    });
+  }
+  if (els.inputFlashFrameGap) {
+    els.inputFlashFrameGap.addEventListener('change', () => {
+      if (!isFlashModeActive()) return;
+      stopEditorFlashPlayback();
+      const frames = ensureEditorFlashFrames(config.discipline);
+      const fr = frames[runtime.editorFlashIdx];
+      if (!fr) return;
+      pushEditorUndoSnapshot(captureEditorSnapshot());
+      const val = Number(els.inputFlashFrameGap.value);
+      fr.gap = Number.isFinite(val) ? Math.round(Math.min(10, Math.max(0, val)) * 100) / 100 : 0.1;
+      runtime.editorDirty = true;
+      persistConfig();
+      updateEditorFlashBarUI();
+    });
+  }
+  if (els.btnFlashAdd) {
+    els.btnFlashAdd.addEventListener('click', () => {
+      if (!isFlashModeActive()) return;
+      stopEditorFlashPlayback();
+      const disc = config.discipline;
+      const frames = ensureEditorFlashFrames(disc);
+      const cur = frames[runtime.editorFlashIdx] || frames[0];
+      const maxLen = disc === 'decimals' ? 200 : 504;
+      const curTotal = frames.reduce((s, f) => s + getFlashFrameSlotTotalDigits(f, disc), 0);
+      const curFrameDigits = getFlashFrameSlotTotalDigits(cur, disc);
+      if (curTotal + curFrameDigits > maxLen) {
+        showWarning(`Máximo ${maxLen} dígitos en total.`);
+        return;
+      }
+      pushEditorUndoSnapshot(captureEditorSnapshot());
+      const cloned = {
+        duration: cur.duration,
+        gap: cur.gap,
+        slots: cloneSlots(cur.slots)
+      };
+      const insertAt = runtime.editorFlashIdx + 1;
+      frames.splice(insertAt, 0, cloned);
+      runtime.editorFlashIdx = insertAt;
+      runtime.editorDirty = true;
+      runtime.selectedSlots.clear();
+      syncLengthFromFlashFrames(disc);
+      persistConfig();
+      renderEditorCanvas();
+      updateEditorFlashBarUI();
+    });
+  }
+  if (els.btnFlashDel) {
+    els.btnFlashDel.addEventListener('click', () => {
+      if (!isFlashModeActive()) return;
+      stopEditorFlashPlayback();
+      const disc = config.discipline;
+      const frames = ensureEditorFlashFrames(disc);
+      if (frames.length <= 1) return;
+      pushEditorUndoSnapshot(captureEditorSnapshot());
+      frames.splice(runtime.editorFlashIdx, 1);
+      runtime.editorFlashIdx = Math.max(0, Math.min(frames.length - 1, runtime.editorFlashIdx));
+      runtime.editorDirty = true;
+      runtime.selectedSlots.clear();
+      syncLengthFromFlashFrames(disc);
+      persistConfig();
+      renderEditorCanvas();
+      updateEditorFlashBarUI();
+    });
+  }
+  if (els.btnFlashApplyAll) {
+    els.btnFlashApplyAll.addEventListener('click', () => {
+      if (!isFlashModeActive()) return;
+      stopEditorFlashPlayback();
+      const disc = config.discipline;
+      const frames = ensureEditorFlashFrames(disc);
+      if (frames.length <= 1) return;
+      const cur = frames[runtime.editorFlashIdx];
+      if (!cur) return;
+      const maxLen = disc === 'decimals' ? 200 : 504;
+      const perFrame = getFlashFrameSlotTotalDigits(cur, disc);
+      if (perFrame * frames.length > maxLen) {
+        showWarning(`Aplicar a todos superaría el límite de ${maxLen} dígitos.`);
+        return;
+      }
+      pushEditorUndoSnapshot(captureEditorSnapshot());
+      for (let i = 0; i < frames.length; i++) {
+        if (i === runtime.editorFlashIdx) continue;
+        frames[i] = {
+          duration: cur.duration,
+          gap: cur.gap,
+          slots: cloneSlots(cur.slots)
+        };
+      }
+      runtime.editorDirty = true;
+      syncLengthFromFlashFrames(disc);
+      persistConfig();
+      renderEditorCanvas();
+      updateEditorFlashBarUI();
+    });
+  }
 
   // Cambiar entre Lento y Rápido no desvincula el ajuste guardado activo
   els.modeBtns.forEach((btn) => {
