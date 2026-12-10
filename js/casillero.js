@@ -139,12 +139,12 @@
     return parseTokenList(str.trim().split(/\s+/).join(',')).join(', ');
   }
 
-  // Extrae consonantes fonéticas en español respetando 'ch' y dígrafos personalizados
+  // Extrae consonantes fonéticas en español respetando 'ch', 'll' y dígrafos personalizados
   function extractPhoneticConsonants(word, customMultiTokens = []) {
     if (!word || typeof word !== 'string') return [];
     const normalized = normalizeLettersRaw(word);
 
-    const multiSet = new Set(['ch']);
+    const multiSet = new Set(['ch', 'll']);
     customMultiTokens.forEach((tok) => {
       if (typeof tok === 'string' && tok.length >= 2) {
         multiSet.add(tok);
@@ -171,11 +171,6 @@
 
       if (normalized.startsWith('rr', i)) {
         out.push('r');
-        i += 2;
-        continue;
-      }
-      if (normalized.startsWith('ll', i)) {
-        out.push('l');
         i += 2;
         continue;
       }
