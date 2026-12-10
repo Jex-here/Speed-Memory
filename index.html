@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=99" />
+  <link rel="stylesheet" href="css/styles.css?v=100" />
   <script>
     (function () {
       try {
@@ -298,11 +298,6 @@
             <button type="button" id="btn-save-preset" class="secondary-btn compact-btn">Guardar</button>
           </div>
 
-          <div id="presets-overwrite-banner" class="presets-overwrite-banner hidden">
-            <span id="presets-overwrite-text">Pulsa el ajuste que quieras sobrescribir</span>
-            <button type="button" id="btn-cancel-overwrite" class="mini-link-btn">Cancelar</button>
-          </div>
-
           <p id="presets-folder-note" class="presets-folder-note hidden"></p>
 
           <div id="presets-list" class="presets-list"></div>
@@ -388,7 +383,7 @@
           <label class="group-label">Cantidad de dígitos</label>
           <div class="stepper">
             <button id="btn-bin-len-dec" class="step-btn" type="button">−</button>
-            <input type="number" id="input-bin-length" inputmode="numeric" min="1" max="300" step="1" value="12" />
+            <input type="number" id="input-bin-length" inputmode="numeric" min="1" max="504" step="1" value="12" />
             <button id="btn-bin-len-inc" class="step-btn" type="button">+</button>
           </div>
         </section>
@@ -490,7 +485,7 @@
             <button type="button" id="btn-fontsize-default" class="mini-link-btn">Predeterminado</button>
           </div>
         </div>
-        <input type="range" id="input-fontsize" min="28" max="120" step="4" value="64" />
+        <input type="range" id="input-fontsize" min="16" max="120" step="2" value="64" />
       </section>
 
       <!-- AJUSTES DE ATAJOS DE TECLADO (ABRE FLOTANDO HACIA ARRIBA) -->
@@ -534,11 +529,11 @@
         <span>H</span>
       </button>
 
-      <!-- MARCA DISCRETA ARRASTRABLE EN MODO ZEN -->
+      <!-- GUÍA VISUAL TENUE DE CAJAS EN MODO ZEN -->
       <div
-        id="zen-focal-mark"
-        class="zen-focal-mark hidden"
-        title="Arrastra para mover · Doble clic para centrar&#10;Clic fuera para ocultar/mostrar"
+        id="zen-ghost-layer"
+        class="zen-ghost-layer hidden"
+        aria-hidden="true"
       ></div>
 
       <!-- 1. ESPERA -->
@@ -1292,7 +1287,7 @@
               if (snap && typeof snap === 'object') {
                 prevBox.textContent = '';
                 var fs = Math.max(7, Math.min(120, Number(snap.scaledSize) || 24));
-                var list = Array.isArray(snap.items) ? snap.items.slice(0, 300) : [];
+                var list = Array.isArray(snap.items) ? snap.items.slice(0, 504) : [];
                 if (snap.type === 'empty') {
                   var emptySpan = document.createElement('span');
                   emptySpan.className = 'idle-preview-empty';
@@ -1409,6 +1404,6 @@
   <script src="js/stats.js?v=70"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=68"></script>
-  <script src="js/app.js?v=115"></script>
+  <script src="js/app.js?v=120"></script>
 </body>
 </html>

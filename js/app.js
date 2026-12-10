@@ -99,11 +99,11 @@
         y: roundCoord(Math.max(0, Math.min(100, Number(s?.y) || 0)))
       };
       const sz = Number(s?.size);
-      if (Number.isInteger(sz) && sz >= 1 && sz <= 300) {
+      if (Number.isInteger(sz) && sz >= 1 && sz <= 504) {
         out.size = sz;
       }
       const cols = Number(s?.cols);
-      if (Number.isInteger(cols) && cols >= 1 && cols <= 300) {
+      if (Number.isInteger(cols) && cols >= 1 && cols <= 504) {
         out.cols = cols;
       }
       const rows = Number(s?.rows);
@@ -161,7 +161,7 @@
     return /^[a-zA-Z0-9_.-]{1,64}$/.test(trimmed) ? trimmed : null;
   }
 
-  function sanitizeSlotsArray(rawSlots, maxSlots = 300) {
+  function sanitizeSlotsArray(rawSlots, maxSlots = 504) {
     if (!Array.isArray(rawSlots) || rawSlots.length === 0) return null;
     const limit = Math.min(rawSlots.length, maxSlots);
     const clean = [];
@@ -176,11 +176,11 @@
         y: roundCoord(Math.max(0, Math.min(100, y)))
       };
       const sz = Number(s.size);
-      if (Number.isInteger(sz) && sz >= 1 && sz <= 300) {
+      if (Number.isInteger(sz) && sz >= 1 && sz <= 504) {
         cleanSlot.size = sz;
       }
       const cols = Number(s.cols);
-      if (Number.isInteger(cols) && cols >= 1 && cols <= 300) {
+      if (Number.isInteger(cols) && cols >= 1 && cols <= 504) {
         cleanSlot.cols = cols;
       }
       const rows = Number(s.rows);
@@ -197,7 +197,7 @@
 
   function sanitizePanelObject(rawPanel, fallbackDisc = 'decimals') {
     if (!isPlainJsonObj(rawPanel) || rawPanel.isDefault) return null;
-    const cleanSlots = sanitizeSlotsArray(rawPanel.slots, 300);
+    const cleanSlots = sanitizeSlotsArray(rawPanel.slots, 504);
     if (!cleanSlots) return null;
     const disc =
       rawPanel.discipline === 'binaries'
@@ -229,7 +229,7 @@
       }
     } else if (disc === 'binaries') {
       const binLen = Number(rawPanel.binaryLength);
-      if (Number.isInteger(binLen) && binLen >= 1 && binLen <= 300) {
+      if (Number.isInteger(binLen) && binLen >= 1 && binLen <= 504) {
         result.binaryLength = binLen;
       }
       const binBlk = Number(rawPanel.binaryFreeBlockSize);
@@ -465,7 +465,7 @@
     stage: document.getElementById('stage'),
     tabs: document.querySelectorAll('.tab-btn:not(.disabled)'),
     btnToggleZen: document.getElementById('btn-toggle-zen'),
-    zenFocalMark: document.getElementById('zen-focal-mark'),
+    zenGhostLayer: document.getElementById('zen-ghost-layer'),
     btnDesktopMenu: document.getElementById('btn-desktop-menu'),
     desktopMenuPopover: document.getElementById('desktop-menu-popover'),
     btnOpenAccount: document.getElementById('btn-open-account'),
@@ -716,13 +716,51 @@
   const DESKTOP_FREE_REF_W = 1480;
   const DESKTOP_FREE_REF_H = Math.round((DESKTOP_FREE_REF_W / CANVAS_ASPECT_RATIO) * 10) / 10;
 
-  function getDesktopFreeFrameMetrics(availW, availH, baseFontSize = config.fontSize) {
+  function getDesktopFreeBaseFontSize(baseFontSize = config.fontSize, opts = null) {
+    const disc = opts?.disc || config.discipline;
+    const count =
+      Number.isInteger(opts?.slotCount) && opts.slotCount > 0
+        ? opts.slotCount
+        : getSlotCountForCurrentConfig();
+    const charsPerSlot =
+      Number.isInteger(opts?.charsPerSlot) && opts.charsPerSlot > 0
+        ? opts.charsPerSlot
+        : disc === 'decimals'
+          ? getCurrentDecimalGroupSize()
+          : getCurrentBinaryGroupSize();
+    const rows =
+      disc === 'binaries'
+        ? Number.isInteger(opts?.rows) && opts.rows > 0
+          ? opts.rows
+          : getCurrentBinaryRows()
+        : 1;
+    const layout =
+      disc === 'decimals'
+        ? String(charsPerSlot)
+        : rows === 2
+          ? 'stack2'
+          : rows === 3
+            ? 'stack3'
+            : 'inline';
+    return computeStandardDesktopFontSize(
+      disc,
+      count,
+      charsPerSlot,
+      layout,
+      DESKTOP_FREE_REF_W,
+      DESKTOP_FREE_REF_H,
+      baseFontSize
+    );
+  }
+
+  function getDesktopFreeFrameMetrics(availW, availH, baseFontSize = config.fontSize, opts = null) {
     const safeW = Math.max(120, Number(availW) || DESKTOP_FREE_REF_W);
     const safeH = Math.max(80, Number(availH) || DESKTOP_FREE_REF_H);
     const frameW = Math.min(safeW, safeH * CANVAS_ASPECT_RATIO);
     const frameH = frameW / CANVAS_ASPECT_RATIO;
     const scale = frameW / DESKTOP_FREE_REF_W;
-    const fontSize = Math.max(7, Math.round(baseFontSize * scale * 10) / 10);
+    const effectiveBase = getDesktopFreeBaseFontSize(baseFontSize, opts);
+    const fontSize = Math.max(7, Math.round(effectiveBase * scale * 10) / 10);
     return {
       frameW: Math.round(frameW * 10) / 10,
       frameH: Math.round(frameH * 10) / 10,
@@ -731,12 +769,15 @@
     };
   }
 
-  function getEditorStandardRefDims() {
+  function getEditorStandardRefDims(slotCount = null) {
     if (isMobileViewport()) return null;
     return {
       refW: DESKTOP_FREE_REF_W,
       refH: DESKTOP_FREE_REF_H,
-      fontSize: config.fontSize
+      fontSize: getDesktopFreeBaseFontSize(
+        config.fontSize,
+        Number.isInteger(slotCount) && slotCount > 0 ? { slotCount } : null
+      )
     };
   }
 
@@ -871,7 +912,7 @@
         : 1
     );
     const fontSize = Number.isFinite(Number(profile.fontSize))
-      ? Math.min(120, Math.max(28, Number(profile.fontSize)))
+      ? Math.min(120, Math.max(16, Number(profile.fontSize)))
       : DEFAULT_FONT_SIZE;
     const anchor = normalizeZenAnchor(profile.zenAnchor);
 
@@ -926,7 +967,7 @@
     }
 
     const binaryLength = Number.isFinite(Number(profile.binaryLength))
-      ? Math.min(300, Math.max(1, parseInt(profile.binaryLength, 10)))
+      ? Math.min(504, Math.max(1, parseInt(profile.binaryLength, 10)))
       : DEFAULT_CONFIG.binaryLength;
     const binaryCols = [2, 3, 4].includes(Number(profile.binaryCols))
       ? Number(profile.binaryCols)
@@ -1114,7 +1155,7 @@
       out.countdown = Math.round(Math.min(3, Math.max(0, Number(profile.countdown))) * 10) / 10;
     }
     if (Number.isFinite(Number(profile.fontSize)) && Number(profile.fontSize) !== def.fontSize) {
-      out.fontSize = Math.min(120, Math.max(28, Number(profile.fontSize)));
+      out.fontSize = Math.min(120, Math.max(16, Number(profile.fontSize)));
     }
     if (profile.zenAnchor && !isDefaultZenAnchor(profile.zenAnchor)) {
       out.zenAnchor = normalizeZenAnchor(profile.zenAnchor);
@@ -1160,7 +1201,7 @@
         Number.isFinite(Number(profile.binaryLength)) &&
         parseInt(profile.binaryLength, 10) !== def.binaryLength
       ) {
-        out.binaryLength = Math.min(300, Math.max(1, parseInt(profile.binaryLength, 10)));
+        out.binaryLength = Math.min(504, Math.max(1, parseInt(profile.binaryLength, 10)));
       }
       if ([2, 3, 4].includes(Number(profile.binaryCols)) && Number(profile.binaryCols) !== def.binaryCols) {
         out.binaryCols = Number(profile.binaryCols);
@@ -1217,7 +1258,7 @@
       ? Math.round(Math.min(3, Math.max(0, Number(profile.countdown))) * 10) / 10
       : def.countdown;
     const fontSize = Number.isFinite(Number(profile.fontSize))
-      ? Math.min(120, Math.max(28, Math.round(Number(profile.fontSize))))
+      ? Math.min(120, Math.max(16, Math.round(Number(profile.fontSize))))
       : def.fontSize;
 
     const expanded = {
@@ -1227,7 +1268,7 @@
       fontSize,
       zenAnchor: normalizeZenAnchor(profile.zenAnchor ?? def.zenAnchor),
       activePresetId: sanitizeSafeId(profile.activePresetId),
-      freeDraftSlots: sanitizeSlotsArray(profile.freeDraftSlots, 300)
+      freeDraftSlots: sanitizeSlotsArray(profile.freeDraftSlots, 504)
     };
 
     if (disc === 'decimals') {
@@ -1251,7 +1292,7 @@
       expanded.activeDecimalPanelId = sanitizeSafeId(profile.activeDecimalPanelId);
     } else {
       expanded.binaryLength = Number.isFinite(Number(profile.binaryLength))
-        ? Math.min(300, Math.max(1, parseInt(profile.binaryLength, 10)))
+        ? Math.min(504, Math.max(1, parseInt(profile.binaryLength, 10)))
         : def.binaryLength;
       expanded.binaryCols = [2, 3, 4].includes(Number(profile.binaryCols))
         ? Number(profile.binaryCols)
@@ -1549,7 +1590,7 @@
       config.countdown = Math.round(Math.min(3, Math.max(0, Number(profile.countdown))) * 10) / 10;
     }
     if (Number.isFinite(Number(profile.fontSize))) {
-      config.fontSize = Math.min(120, Math.max(28, Math.round(Number(profile.fontSize))));
+      config.fontSize = Math.min(120, Math.max(16, Math.round(Number(profile.fontSize))));
     }
     config.zenAnchor = normalizeZenAnchor(profile.zenAnchor);
 
@@ -1595,7 +1636,7 @@
       }
     } else {
       if (Number.isFinite(Number(profile.binaryLength))) {
-        config.binaryLength = Math.min(300, Math.max(1, parseInt(profile.binaryLength, 10)));
+        config.binaryLength = Math.min(504, Math.max(1, parseInt(profile.binaryLength, 10)));
       }
       if ([2, 3, 4].includes(Number(profile.binaryCols))) {
         config.binaryCols = Number(profile.binaryCols);
@@ -1636,7 +1677,7 @@
       if (!config.freeDraftSlotsByDiscipline) {
         config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
       }
-      const cleanDraft = sanitizeSlotsArray(profile.freeDraftSlots, 300);
+      const cleanDraft = sanitizeSlotsArray(profile.freeDraftSlots, 504);
       if (cleanDraft) {
         config.freeDraftSlotsByDiscipline.binaries = cleanDraft;
       } else {
@@ -1785,7 +1826,7 @@
 
     const fsVal = Number(saved.fontSize);
     merged.fontSize = Number.isFinite(fsVal)
-      ? Math.min(120, Math.max(28, Math.round(fsVal)))
+      ? Math.min(120, Math.max(16, Math.round(fsVal)))
       : DEFAULT_CONFIG.fontSize;
 
     merged.theme = saved.theme === 'light' ? 'light' : 'dark';
@@ -1816,10 +1857,10 @@
 
     const rawBinLen = parseInt(saved.binaryLength, 10);
     if (Number.isFinite(rawBinLen)) {
-      merged.binaryLength = Math.min(300, Math.max(1, rawBinLen));
+      merged.binaryLength = Math.min(504, Math.max(1, rawBinLen));
     } else if (Number.isFinite(parseInt(saved.binaryChainCount, 10))) {
       const legacyBits = [2, 3, 4].includes(Number(saved.binaryBitLength)) ? Number(saved.binaryBitLength) : 3;
-      merged.binaryLength = Math.min(300, Math.max(1, parseInt(saved.binaryChainCount, 10) * legacyBits));
+      merged.binaryLength = Math.min(504, Math.max(1, parseInt(saved.binaryChainCount, 10) * legacyBits));
     } else {
       merged.binaryLength = DEFAULT_CONFIG.binaryLength;
     }
@@ -1917,7 +1958,7 @@
     merged.zenAnchor = normalizeZenAnchor(saved.zenAnchor);
     merged.freeDraftSlotsByDiscipline = {
       decimals: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.decimals, 200),
-      binaries: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.binaries, 300)
+      binaries: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.binaries, 504)
     };
     return merged;
   }
@@ -2234,12 +2275,8 @@
       tokens.length > 0 ? `(${filteredList.length} / ${list.length})` : `(${list.length})`;
 
     const isOverwrite = runtime.presetOverwriteMode && list.length > 0;
-    els.presetsOverwriteBanner.classList.toggle('hidden', !isOverwrite);
-    if (isOverwrite && els.presetsOverwriteText) {
-      const nextAuto = getNextAutoName('Configuración', list);
-      els.presetsOverwriteText.textContent = isMobileViewport()
-        ? `Sobrescribir o crear «${nextAuto}»`
-        : `Pulsa un ajuste para sobrescribir o Guardar de nuevo para crear «${nextAuto}»`;
+    if (els.presetsOverwriteBanner) {
+      els.presetsOverwriteBanner.classList.add('hidden');
     }
     els.presetsList.classList.toggle('overwrite-mode', isOverwrite);
     els.btnSavePreset.textContent = 'Guardar';
@@ -3167,8 +3204,7 @@
     const minTopM = Math.ceil((6 - 50) / gridStepY);
     const startRowM = Math.max(minTopM, -Math.floor(totalGridRows / 2));
 
-    const overflowsVertical =
-      refDims?.minVerticalRoom && rows > 1 && totalGridRows > maxGridRows;
+    const overflowsVertical = rows > 1 && totalGridRows > maxGridRows;
 
     const slots = [];
     for (let i = 0; i < count; i++) {
@@ -3230,6 +3266,8 @@
     const minTopM = Math.ceil((6 - 50) / gridStepY);
     const startRowM = Math.max(minTopM, -Math.floor(totalGridRows / 2));
 
+    const overflowsVertical = stackRows > 1 && totalGridRows > maxGridRows;
+
     const slots = [];
     for (let s = 0; s < matrixCount; s++) {
       const sr = Math.floor(s / maxCols);
@@ -3238,12 +3276,71 @@
       const x = roundCoord(
         Math.max(4, Math.min(96, 50 + (startColK + sc * colStride + boxCols / 2) * gridStepX))
       );
-      const y = roundCoord(
-        Math.max(6, Math.min(94, 50 + (startRowM + sr * rowStride + boxRows / 2) * gridStepY))
-      );
+      const y = overflowsVertical
+        ? roundCoord(8 + (sr / (stackRows - 1)) * 84)
+        : roundCoord(
+            Math.max(6, Math.min(94, 50 + (startRowM + sr * rowStride + boxRows / 2) * gridStepY))
+          );
       slots.push({ x, y, cols: charsPerSlot, rows: rowsPerStack });
     }
     return slots;
+  }
+
+  function computeStandardDesktopFontSize(
+    disc,
+    count,
+    charsPerSlot,
+    layoutOrGroup,
+    availW,
+    availH,
+    baseFs,
+    { minVerticalRoom = false } = {}
+  ) {
+    if (count <= 0) return baseFs;
+    const safeW = Math.max(240, Number(availW) || 800);
+    const safeH = Math.max(180, Number(availH) || 540);
+    const isStacked =
+      disc === 'binaries' && (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3');
+    const rowsPerStack = layoutOrGroup === 'stack2' ? 2 : layoutOrGroup === 'stack3' ? 3 : 1;
+    const maxRowWidthPx = safeW * 0.74;
+    const maxAllowedH = safeH * (minVerticalRoom ? 0.88 : 0.86);
+
+    const fitsAt = (fs) => {
+      const blockW = charsPerSlot * 0.6 * fs;
+      const gapX = 0.45 * fs;
+      const stepX = blockW + gapX;
+      const maxCols = Math.min(10, Math.max(1, Math.floor((maxRowWidthPx + gapX) / stepX)));
+      const usedCols = Math.min(count, maxCols);
+      const neededW = usedCols * blockW + Math.max(0, usedCols - 1) * gapX;
+      if (neededW > safeW * 0.92) return false;
+
+      const numRows = Math.ceil(count / maxCols);
+      if (numRows <= 1) {
+        const singleH = isStacked ? rowsPerStack * 1.05 * fs : 1.25 * fs;
+        return singleH <= maxAllowedH;
+      }
+
+      if (isStacked) {
+        const itemH = minVerticalRoom ? 1.14 * fs + 2 : 1.04 * fs;
+        const groupGap = minVerticalRoom ? Math.max(6, 0.55 * fs) : Math.max(10, 0.72 * fs);
+        const totalH = numRows * (rowsPerStack * itemH) + (numRows - 1) * groupGap;
+        return totalH <= maxAllowedH;
+      }
+      const rowH = minVerticalRoom ? Math.max(1.36 * fs + 10, 1.65 * fs) : 1.68 * fs;
+      const totalH = (numRows - 1) * rowH + 1.2 * fs;
+      return totalH <= maxAllowedH;
+    };
+
+    if (fitsAt(baseFs)) return baseFs;
+
+    let lo = 10;
+    let hi = baseFs;
+    for (let iter = 0; iter < 14; iter++) {
+      const mid = (lo + hi) / 2;
+      if (fitsAt(mid)) lo = mid;
+      else hi = mid;
+    }
+    return Math.max(10, Math.floor(lo * 2) / 2);
   }
 
   function buildStandardSlots(
@@ -3709,30 +3806,52 @@
 
     const boxWidth = box.clientWidth || 440;
     const boxHeight = box.clientHeight || Math.round(boxWidth / CANVAS_ASPECT_RATIO);
+    const freeActive = isFreeModeActive();
+    const charsPerItem = getCurrentCharsPerItem();
+    const layoutOrGroup =
+      config.discipline === 'decimals' ? config.decimalGrouping : getBinaryStandardLayout();
     let scaledSize;
-    if (isFreeModeActive() && !isMobileViewport()) {
+    let slots;
+    if (freeActive && !isMobileViewport()) {
       scaledSize = getDesktopFreeFrameMetrics(boxWidth, boxHeight, config.fontSize).fontSize;
+      slots = getWorkingFreeSlots(config.discipline, items.length);
+    } else if (freeActive) {
+      const { refW, refH } = getStageReferenceDimensions();
+      const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
+      const effectiveBase = getEffectiveFontSize(config.fontSize, true);
+      scaledSize = Math.max(7, Math.round(effectiveBase * previewScale * 10) / 10);
+      slots = getWorkingFreeSlots(config.discipline, items.length);
     } else {
       const { refW, refH } = getStageReferenceDimensions();
       const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
-      const effectiveBase = getEffectiveFontSize(config.fontSize, isFreeModeActive());
-      scaledSize = Math.max(7, Math.round(effectiveBase * previewScale * 10) / 10);
+      const baseFs = getEffectiveFontSize(config.fontSize, false);
+      const fittedFs = !isMobileViewport()
+        ? computeStandardDesktopFontSize(
+            config.discipline,
+            items.length,
+            charsPerItem,
+            layoutOrGroup,
+            refW,
+            refH,
+            baseFs
+          )
+        : baseFs;
+      scaledSize = Math.max(6, Math.round(fittedFs * previewScale * 10) / 10);
+      slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
+        refW,
+        refH,
+        fontSize: fittedFs
+      });
     }
-
-    const slots = isFreeModeActive()
-      ? getWorkingFreeSlots(config.discipline, items.length)
-      : buildStandardSlots(
-          config.discipline,
-          items.length,
-          getCurrentCharsPerItem(),
-          config.discipline === 'decimals' ? config.decimalGrouping : getBinaryStandardLayout()
-        );
     if (!slots) return;
     const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(items, slots);
     setPreviewHtml(
       `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`,
       { type: 'free', scaledSize, items, slots: safeCoords }
     );
+    if (runtime.zenPinned) {
+      renderZenGhostBoxes();
+    }
   }
 
   // --- CONTROL DE VISTAS Y MODO ZEN ---
@@ -3761,78 +3880,75 @@
     updateMobileHistoryFab();
   }
 
-  function applyZenAnchorPosition() {
-    const anchor = normalizeZenAnchor(config.zenAnchor);
-    els.zenFocalMark.style.left = `${anchor.x}%`;
-    els.zenFocalMark.style.top = `${anchor.y}%`;
+  function renderZenGhostBoxes() {
+    const layer = els.zenGhostLayer;
+    if (!layer) return;
+    const show =
+      !isMobileViewport() &&
+      runtime.zenPinned &&
+      !runtime.zenMarkHidden &&
+      (runtime.phase === 'IDLE' || runtime.phase === 'PREWAIT');
+
+    layer.classList.toggle('hidden', !show);
+    if (!show) {
+      layer.innerHTML = '';
+      resetBoxFrameStyles(layer);
+      return;
+    }
+
+    const freeActive = isFreeModeActive();
+    if (freeActive && !getWorkingFreeSlots()) {
+      layer.innerHTML = '';
+      resetBoxFrameStyles(layer);
+      return;
+    }
+
+    const items = generatePreviewItems();
+    if (items.length === 0) {
+      layer.innerHTML = '';
+      resetBoxFrameStyles(layer);
+      return;
+    }
+
+    let slots;
+    if (freeActive) {
+      applyMemorizeFreeFrame(layer, true, config.fontSize);
+      slots = getWorkingFreeSlots(config.discipline, items.length);
+    } else {
+      applyMemorizeFreeFrame(layer, false, config.fontSize);
+      const { refW, refH } = getStageReferenceDimensions();
+      const charsPerItem = getCurrentCharsPerItem();
+      const layoutOrGroup =
+        config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+      const fittedFs = computeStandardDesktopFontSize(
+        config.discipline,
+        items.length,
+        charsPerItem,
+        layoutOrGroup,
+        refW,
+        refH,
+        getEffectiveFontSize(config.fontSize, false)
+      );
+      layer.style.fontSize = `${fittedFs}px`;
+      slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
+        refW,
+        refH,
+        fontSize: fittedFs
+      });
+    }
+    if (!slots) {
+      layer.innerHTML = '';
+      return;
+    }
+    layer.innerHTML = buildPositionedItemsHTML(items, slots).html;
   }
 
   function initZenFocalMark() {
-    const mark = els.zenFocalMark;
-    let dragging = false;
-    let offsetX = 0;
-    let offsetY = 0;
-
-    mark.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || runtime.phase !== 'IDLE') return;
-      e.stopPropagation();
-      dragging = true;
-      mark.classList.add('dragging');
-      mark.setPointerCapture(e.pointerId);
-
-      const rect = els.stage.getBoundingClientRect();
-      const cursorX = ((e.clientX - rect.left) / rect.width) * 100;
-      const cursorY = ((e.clientY - rect.top) / rect.height) * 100;
-      offsetX = config.zenAnchor.x - cursorX;
-      offsetY = config.zenAnchor.y - cursorY;
-    });
-
-    mark.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const rect = els.stage.getBoundingClientRect();
-      let x = ((e.clientX - rect.left) / rect.width) * 100 + offsetX;
-      let y = ((e.clientY - rect.top) / rect.height) * 100 + offsetY;
-
-      x = Math.max(3, Math.min(97, x));
-      y = Math.max(4, Math.min(96, y));
-
-      config.zenAnchor = { x: roundCoord(x), y: roundCoord(y) };
-      applyZenAnchorPosition();
-    });
-
-    const endDrag = () => {
-      if (!dragging) return;
-      dragging = false;
-      mark.classList.remove('dragging');
-      persistConfig();
-    };
-
-    mark.addEventListener('pointerup', endDrag);
-    mark.addEventListener('pointercancel', endDrag);
-
-    mark.addEventListener('dblclick', (e) => {
-      if (!runtime.zenPinned || runtime.phase !== 'IDLE') return;
-      e.stopPropagation();
-      config.zenAnchor = { x: 50, y: 50 };
-      runtime.zenMarkHidden = false;
-      updateZenState();
-      persistConfig();
-    });
-
     els.stage.addEventListener('click', (e) => {
       if (!runtime.zenPinned || runtime.phase !== 'IDLE') return;
-      if (e.target === mark || mark.contains(e.target)) return;
+      if (e.target.closest('button, a, input, select, textarea')) return;
       runtime.zenMarkHidden = !runtime.zenMarkHidden;
       updateZenState();
-    });
-
-    els.stage.addEventListener('dblclick', (e) => {
-      if (!runtime.zenPinned || runtime.phase !== 'IDLE') return;
-      if (e.target === mark || mark.contains(e.target)) return;
-      config.zenAnchor = { x: 50, y: 50 };
-      runtime.zenMarkHidden = false;
-      updateZenState();
-      persistConfig();
     });
   }
 
@@ -3857,14 +3973,7 @@
     const zenActive = !isMobileViewport() && runtime.zenPinned && runtime.phase !== 'EDITOR';
     document.body.classList.toggle('zen-active', zenActive);
     els.btnToggleZen.classList.toggle('active', runtime.zenPinned);
-
-    const showFocalMark =
-      !isMobileViewport() &&
-      runtime.zenPinned &&
-      !runtime.zenMarkHidden &&
-      runtime.phase === 'IDLE';
-    els.zenFocalMark.classList.toggle('hidden', !showFocalMark);
-    applyZenAnchorPosition();
+    renderZenGhostBoxes();
   }
 
   function flashEditorExitHint() {
@@ -4037,7 +4146,7 @@
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = isDec ? '200' : '300';
+      els.inputMobileEditorCount.max = isDec ? '200' : '504';
       els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryLength;
       els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
     }
@@ -4278,22 +4387,49 @@
   function renderMemorizeSequence(items) {
     const el = els.sequenceDisplay;
     const freeActive = isFreeModeActive();
+    const mobile = isMobileViewport();
     el.classList.remove('free-mode', 'bin-stacked-mode');
-    if (freeActive && !isMobileViewport()) {
+    let slots;
+    if (freeActive && !mobile) {
       applyMemorizeFreeFrame(el, true, config.fontSize);
+      slots = getWorkingFreeSlots(config.discipline, items.length);
+    } else if (freeActive) {
+      applyMemorizeFreeFrame(el, false, config.fontSize);
+      el.style.fontSize = `${getEffectiveFontSize(config.fontSize, true)}px`;
+      slots = getWorkingFreeSlots(config.discipline, items.length);
     } else {
       applyMemorizeFreeFrame(el, false, config.fontSize);
-      el.style.fontSize = `${getEffectiveFontSize(config.fontSize, freeActive)}px`;
+      const { refW, refH } = getStageReferenceDimensions();
+      const charsPerItem = getCurrentCharsPerItem();
+      const layoutOrGroup =
+        config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+      const baseFs = getEffectiveFontSize(config.fontSize, false);
+      const fittedFs = mobile
+        ? computeStandardMobileFontSize(
+            config.discipline,
+            items.length,
+            charsPerItem,
+            layoutOrGroup,
+            refW,
+            refH,
+            baseFs
+          )
+        : computeStandardDesktopFontSize(
+            config.discipline,
+            items.length,
+            charsPerItem,
+            layoutOrGroup,
+            refW,
+            refH,
+            baseFs
+          );
+      el.style.fontSize = `${fittedFs}px`;
+      slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
+        refW,
+        refH,
+        fontSize: fittedFs
+      });
     }
-
-    const slots = freeActive
-      ? getWorkingFreeSlots(config.discipline, items.length)
-      : buildStandardSlots(
-          config.discipline,
-          items.length,
-          getCurrentCharsPerItem(),
-          config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout()
-        );
     if (!slots) return;
     el.classList.add('free-mode');
     el.innerHTML = buildPositionedItemsHTML(items, slots).html;
@@ -5267,10 +5403,21 @@
         });
       } else {
         const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
-        effectiveFs = Math.max(12, Math.round(baseFs * desktopScale * 10) / 10);
+        const scaledBase = Math.max(10, Math.round(baseFs * desktopScale * 10) / 10);
+        const targetW = Math.round(stageW * desktopScale);
+        effectiveFs = computeStandardDesktopFontSize(
+          config.discipline,
+          items.length,
+          charsPerItem,
+          layoutOrGroup,
+          targetW,
+          boardH,
+          scaledBase,
+          { minVerticalRoom: true }
+        );
         board.style.fontSize = `${effectiveFs}px`;
         slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
-          refW: Math.round(stageW * desktopScale),
+          refW: targetW,
           refH: boardH,
           minVerticalRoom: true,
           fontSize: effectiveFs
@@ -5526,10 +5673,22 @@
           });
         } else {
           const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
-          effectiveFs = Math.max(12, Math.round(baseFs * desktopScale * 10) / 10);
+          const scaledBase = Math.max(10, Math.round(baseFs * desktopScale * 10) / 10);
+          const targetW = Math.round(stageW * desktopScale);
+          effectiveFs = computeStandardDesktopFontSize(
+            config.discipline,
+            items.length,
+            charsPerItem,
+            layoutOrGroup,
+            targetW,
+            boardH,
+            scaledBase,
+            { minVerticalRoom: true }
+          );
           slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
-            refW: Math.round(stageW * desktopScale),
+            refW: targetW,
             refH: boardH,
+            minVerticalRoom: true,
             fontSize: effectiveFs
           });
         }
@@ -5712,7 +5871,16 @@
           const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
           effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
         } else {
-          const metrics = getDesktopFreeFrameMetrics(boardW, boardH, att.fontSize);
+          const histRows =
+            att.discipline === 'binaries'
+              ? att.binaryFreeRows || att.binaryRows || 1
+              : 1;
+          const metrics = getDesktopFreeFrameMetrics(boardW, boardH, att.fontSize, {
+            disc: att.discipline,
+            slotCount: att.slots.length,
+            charsPerSlot: baseGroupSize,
+            rows: histRows
+          });
           effectiveFs = Math.max(10, metrics.fontSize);
           historyFrameStyle = ` width:${metrics.frameW}px; height:${metrics.frameH}px; flex:0 0 auto; margin:auto;`;
         }
@@ -5738,9 +5906,19 @@
           });
         } else {
           const desktopScale = Math.min(1, boardW / stageW, boardH / stageH);
-          effectiveFs = Math.max(12, Math.round(baseFs * desktopScale * 10) / 10);
+          const scaledBase = Math.max(10, Math.round(baseFs * desktopScale * 10) / 10);
+          const targetW = Math.round(stageW * desktopScale);
+          effectiveFs = computeStandardDesktopFontSize(
+            att.discipline,
+            att.items.length,
+            baseGroupSize,
+            layoutOrGroup,
+            targetW,
+            boardH,
+            scaledBase
+          );
           slots = buildStandardSlots(att.discipline, att.items.length, baseGroupSize, layoutOrGroup, {
-            refW: Math.round(stageW * desktopScale),
+            refW: targetW,
             refH: boardH,
             fontSize: effectiveFs
           });
@@ -5837,7 +6015,7 @@
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = isDec ? '200' : '300';
+      els.inputMobileEditorCount.max = isDec ? '200' : '504';
       els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryLength;
       els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
     }
@@ -5941,7 +6119,7 @@
 
     const count = getSlotCountForCurrentConfig();
     const defSize = getActiveFreeDefaultSize();
-    const maxTotalLen = config.discipline === 'decimals' ? 200 : 300;
+    const maxTotalLen = config.discipline === 'decimals' ? 200 : 504;
     const curTotalLen = config.discipline === 'decimals' ? config.decimalLength : config.binaryLength;
     let toPaste = [];
     let addedDigits = 0;
@@ -6028,7 +6206,7 @@
       config.decimalLength = Math.min(200, config.decimalLength + addedDigits);
       els.inputDecLength.value = config.decimalLength;
     } else {
-      config.binaryLength = Math.min(300, config.binaryLength + addedDigits);
+      config.binaryLength = Math.min(504, config.binaryLength + addedDigits);
       if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
     }
 
@@ -8714,12 +8892,10 @@
         updateAnswerCounter();
       }
     } else if (runtime.phase === 'MEMORIZE') {
-      const freeActive = isFreeModeActive();
-      if (freeActive && !isMobileViewport()) {
+      if (isFreeModeActive() && !isMobileViewport()) {
         applyMemorizeFreeFrame(els.sequenceDisplay, true, config.fontSize);
-      } else {
-        applyMemorizeFreeFrame(els.sequenceDisplay, false, config.fontSize);
-        els.sequenceDisplay.style.fontSize = `${getEffectiveFontSize(config.fontSize, freeActive)}px`;
+      } else if (Array.isArray(runtime.currentItems) && runtime.currentItems.length > 0) {
+        renderMemorizeSequence(runtime.currentItems);
       }
     }
   });
@@ -8947,10 +9123,12 @@
     closePresetsPopover();
   });
 
-  els.btnCancelOverwrite.addEventListener('click', (e) => {
-    e.stopPropagation();
-    exitPresetOverwriteMode();
-  });
+  if (els.btnCancelOverwrite) {
+    els.btnCancelOverwrite.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exitPresetOverwriteMode();
+    });
+  }
 
   els.btnSavePreset.addEventListener('click', handleSavePresetClick);
 
@@ -9884,6 +10062,29 @@
     bindTouchVerticalScrubber(inputEl, stepFn);
   }
 
+  function refreshUntouchedEditorMatrixIfNeeded() {
+    if (runtime.phase !== 'EDITOR' || !runtime.editorEnteredFromStandard || runtime.editorDirty) {
+      return;
+    }
+    const disc = config.discipline;
+    if (disc === 'decimals') {
+      const blk = config.decimalFreeBlockSize || 2;
+      const cnt = getSlotCountForCurrentConfig();
+      setEditorTargetSlots(buildCompactRowSlots(cnt, blk, getEditorStandardRefDims(cnt)), {
+        markDirty: false
+      });
+    } else {
+      const cols = config.binaryFreeBlockSize || config.binaryCols || 3;
+      const rows = config.binaryFreeRows || config.binaryRows || 1;
+      const cnt = Math.ceil(config.binaryLength / (cols * rows));
+      const layout = rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
+      setEditorTargetSlots(
+        buildStandardSlots('binaries', cnt, cols, layout, getEditorStandardRefDims(cnt)),
+        { markDirty: false }
+      );
+    }
+  }
+
   // Decimales
   function changeDecimalLength(delta) {
     abortTrainingToIdle();
@@ -9893,6 +10094,7 @@
       pushEditorUndoSnapshot(captureEditorSnapshot());
     }
     config.decimalLength = nextVal;
+    refreshUntouchedEditorMatrixIfNeeded();
     syncActivePanelMatch('decimals');
     persistConfig();
     syncUI();
@@ -9909,7 +10111,12 @@
   els.inputDecLength.addEventListener('change', () => {
     abortTrainingToIdle();
     const val = parseInt(els.inputDecLength.value, 10);
-    config.decimalLength = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 8;
+    const nextVal = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 8;
+    if (runtime.phase === 'EDITOR' && nextVal !== config.decimalLength) {
+      pushEditorUndoSnapshot(captureEditorSnapshot());
+    }
+    config.decimalLength = nextVal;
+    refreshUntouchedEditorMatrixIfNeeded();
     syncActivePanelMatch('decimals');
     persistConfig();
     syncUI();
@@ -9927,9 +10134,12 @@
             runtime.editorStandardBaseline = btn.dataset.group;
           }
           const newCount = getSlotCountForCurrentConfig();
-          setEditorTargetSlots(buildCompactRowSlots(newCount, nextSize), {
-            markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
-          });
+          setEditorTargetSlots(
+            buildCompactRowSlots(newCount, nextSize, getEditorStandardRefDims(newCount)),
+            {
+              markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+            }
+          );
           runtime.selectedSlots.clear();
         }
       } else {
@@ -9996,12 +10206,13 @@
   // Binarios
   function changeBinaryLength(delta) {
     abortTrainingToIdle();
-    const nextVal = Math.min(300, Math.max(1, config.binaryLength + delta));
+    const nextVal = Math.min(504, Math.max(1, config.binaryLength + delta));
     if (nextVal === config.binaryLength) return;
     if (runtime.phase === 'EDITOR') {
       pushEditorUndoSnapshot(captureEditorSnapshot());
     }
     config.binaryLength = nextVal;
+    refreshUntouchedEditorMatrixIfNeeded();
     syncActivePanelMatch('binaries');
     persistConfig();
     syncUI();
@@ -10018,7 +10229,12 @@
   els.inputBinLength.addEventListener('change', () => {
     abortTrainingToIdle();
     const val = parseInt(els.inputBinLength.value, 10);
-    config.binaryLength = Number.isFinite(val) ? Math.min(300, Math.max(1, val)) : 12;
+    const nextVal = Number.isFinite(val) ? Math.min(504, Math.max(1, val)) : 12;
+    if (runtime.phase === 'EDITOR' && nextVal !== config.binaryLength) {
+      pushEditorUndoSnapshot(captureEditorSnapshot());
+    }
+    config.binaryLength = nextVal;
+    refreshUntouchedEditorMatrixIfNeeded();
     syncActivePanelMatch('binaries');
     persistConfig();
     syncUI();
@@ -10052,7 +10268,7 @@
         config.decimalLength = nextVal;
         syncActivePanelMatch('decimals');
       } else {
-        const nextVal = Number.isFinite(val) ? Math.min(300, Math.max(1, val)) : 12;
+        const nextVal = Number.isFinite(val) ? Math.min(504, Math.max(1, val)) : 12;
         if (runtime.phase === 'EDITOR' && nextVal !== config.binaryLength) {
           pushEditorUndoSnapshot(captureEditorSnapshot());
         }
@@ -10260,7 +10476,7 @@
   // Tamaño de dígitos
   function applyFontSizeChange(nextSize) {
     abortTrainingToIdle();
-    const clamped = Math.min(120, Math.max(28, nextSize));
+    const clamped = Math.min(120, Math.max(16, nextSize));
     if (clamped === config.fontSize) return;
     config.fontSize = clamped;
     els.inputFontSize.value = config.fontSize;
@@ -10270,10 +10486,19 @@
       renderPresetsPopover();
     }
     if (runtime.phase === 'EDITOR') {
-      updateEditorGridVisuals();
-      updateEditorSlotFontSizes();
-    } else if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
-      renderIdlePreview();
+      if (runtime.editorEnteredFromStandard && !runtime.editorDirty) {
+        refreshUntouchedEditorMatrixIfNeeded();
+        renderEditorCanvas();
+      } else {
+        updateEditorGridVisuals();
+        updateEditorSlotFontSizes();
+      }
+    } else if (runtime.phase === 'IDLE') {
+      if (runtime.zenPinned) {
+        renderZenGhostBoxes();
+      } else {
+        renderIdlePreview();
+      }
     }
   }
 
@@ -10301,6 +10526,7 @@
   els.btnFontSizeDefault.addEventListener('click', () => {
     abortTrainingToIdle();
     config.fontSize = DEFAULT_FONT_SIZE;
+    refreshUntouchedEditorMatrixIfNeeded();
     persistConfig();
     syncUI();
   });
@@ -10590,7 +10816,7 @@
             ? parsed.panel.slots
             : null;
 
-        if (!rawSlots || rawSlots.length === 0 || rawSlots.length > 300) {
+        if (!rawSlots || rawSlots.length === 0 || rawSlots.length > 504) {
           throw new Error('El archivo no contiene coordenadas de panel válidas.');
         }
 

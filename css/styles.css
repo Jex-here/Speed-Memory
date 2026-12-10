@@ -6060,3 +6060,44 @@ html[data-theme="light"] .bin-recall-mode-bar {
   stroke-dasharray: none;
   opacity: 0.9;
 }
+
+/* Guía visual tenue de cajas en Modo Zen */
+.zen-ghost-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 15;
+}
+
+.zen-ghost-layer.hidden {
+  display: none;
+}
+
+.zen-ghost-layer .free-item {
+  color: transparent !important;
+  user-select: none;
+  pointer-events: none;
+  padding: 0.04em 0.03em 0.04em 0.06em;
+  border-radius: 0.07em;
+  background: rgba(148, 163, 184, 0.03);
+  outline: 1px solid rgba(148, 163, 184, 0.14);
+  outline-offset: 0;
+}
+
+.zen-ghost-layer .free-item .slot-matrix-row {
+  color: transparent !important;
+}
+
+html[data-theme="light"] .zen-ghost-layer .free-item {
+  background: rgba(15, 23, 42, 0.028);
+  outline-color: rgba(15, 23, 42, 0.13);
+}
+
+@media (max-width: 960px) {
+  #zen-ghost-layer {
+    display: none !important;
+  }
+}
