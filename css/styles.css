@@ -6101,3 +6101,99 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
     display: none !important;
   }
 }
+
+/* Barras de desplazamiento modernas integradas con el tema (sin flechas estilo Windows 2000) */
+.layout-viewport,
+.config-panel,
+.dec-groups-grid,
+.presets-list,
+.cas-body,
+.cas-adv-grid {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.layout-viewport::-webkit-scrollbar,
+.config-panel::-webkit-scrollbar,
+.dec-groups-grid::-webkit-scrollbar,
+.presets-list::-webkit-scrollbar,
+.cas-body::-webkit-scrollbar,
+.cas-adv-grid::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.layout-viewport::-webkit-scrollbar-button,
+.config-panel::-webkit-scrollbar-button,
+.dec-groups-grid::-webkit-scrollbar-button,
+.presets-list::-webkit-scrollbar-button,
+.cas-body::-webkit-scrollbar-button,
+.cas-adv-grid::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.layout-viewport::-webkit-scrollbar-track,
+.layout-viewport::-webkit-scrollbar-corner,
+.config-panel::-webkit-scrollbar-track,
+.dec-groups-grid::-webkit-scrollbar-track,
+.presets-list::-webkit-scrollbar-track,
+.cas-body::-webkit-scrollbar-track,
+.cas-adv-grid::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.layout-viewport::-webkit-scrollbar-thumb,
+.config-panel::-webkit-scrollbar-thumb,
+.dec-groups-grid::-webkit-scrollbar-thumb,
+.presets-list::-webkit-scrollbar-thumb,
+.cas-body::-webkit-scrollbar-thumb,
+.cas-adv-grid::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.layout-viewport::-webkit-scrollbar-thumb:hover,
+.config-panel::-webkit-scrollbar-thumb:hover,
+.dec-groups-grid::-webkit-scrollbar-thumb:hover,
+.presets-list::-webkit-scrollbar-thumb:hover,
+.cas-body::-webkit-scrollbar-thumb:hover,
+.cas-adv-grid::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.55);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html[data-theme="light"] .layout-viewport,
+html[data-theme="light"] .config-panel,
+html[data-theme="light"] .dec-groups-grid,
+html[data-theme="light"] .presets-list,
+html[data-theme="light"] .cas-body,
+html[data-theme="light"] .cas-adv-grid {
+  scrollbar-color: rgba(100, 116, 139, 0.34) transparent;
+}
+
+html[data-theme="light"] .layout-viewport::-webkit-scrollbar-thumb,
+html[data-theme="light"] .config-panel::-webkit-scrollbar-thumb,
+html[data-theme="light"] .dec-groups-grid::-webkit-scrollbar-thumb,
+html[data-theme="light"] .presets-list::-webkit-scrollbar-thumb,
+html[data-theme="light"] .cas-body::-webkit-scrollbar-thumb,
+html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.32);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html[data-theme="light"] .layout-viewport::-webkit-scrollbar-thumb:hover,
+html[data-theme="light"] .config-panel::-webkit-scrollbar-thumb:hover,
+html[data-theme="light"] .dec-groups-grid::-webkit-scrollbar-thumb:hover,
+html[data-theme="light"] .presets-list::-webkit-scrollbar-thumb:hover,
+html[data-theme="light"] .cas-body::-webkit-scrollbar-thumb:hover,
+html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb:hover {
+  background: rgba(2, 132, 199, 0.55);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}

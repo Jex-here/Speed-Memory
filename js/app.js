@@ -2733,6 +2733,7 @@
         btn.textContent = grp;
       }
       btn.addEventListener('click', (e) => {
+        if (performance.now() < binGroupsDragSuppressClickUntil) return;
         abortTrainingToIdle();
         toggleBinaryGroupItem(grp, cols, rows, allGroups, e.shiftKey);
       });
@@ -4327,15 +4328,27 @@
       } else if (nextDigitAction === 'custom') {
         const savedSubset =
           size === activeSize ? runtime.savedCustomGroupsByDigit?.[`${size}:${digit}`] : null;
+        let added = 0;
         if (Array.isArray(savedSubset) && savedSubset.length > 0) {
-          savedSubset.forEach((grp) => {
-            if (grp.split('').every((ch) => digitSet.has(Number(ch)))) nextSet.add(grp);
+          const matching = savedSubset.filter((grp) =>
+            grp.split('').every((ch) => digitSet.has(Number(ch)))
+          );
+          const toRestore = matching.length > 0 ? matching : savedSubset;
+          toRestore.forEach((grp) => {
+            nextSet.add(grp);
+            added++;
           });
         } else {
           allGroups.forEach((grp) => {
             if (!grp.includes(dStr)) return;
-            if (grp.split('').every((ch) => digitSet.has(Number(ch)))) nextSet.add(grp);
+            if (grp.split('').every((ch) => digitSet.has(Number(ch)))) {
+              nextSet.add(grp);
+              added++;
+            }
           });
+        }
+        if (added === 0) {
+          nextSet.add(dStr.repeat(size));
         }
       } else {
         allGroups.forEach((grp) => {
@@ -4398,9 +4411,15 @@
           } else if (action === 'custom') {
             const savedSubset = runtime.savedCustomBinaryGroupsByChain?.[`${key}:${chain}`];
             const activeSetWithNew = new Set([...activeSet, chain]);
+            let added = 0;
             if (Array.isArray(savedSubset) && savedSubset.length > 0) {
-              savedSubset.forEach((g) => {
-                if (splitCodeIntoRows(g, bits).every((c) => activeSetWithNew.has(c))) nextSet.add(g);
+              const matching = savedSubset.filter((g) =>
+                splitCodeIntoRows(g, bits).every((c) => activeSetWithNew.has(c))
+              );
+              const toRestore = matching.length > 0 ? matching : savedSubset;
+              toRestore.forEach((g) => {
+                nextSet.add(g);
+                added++;
               });
             } else {
               allGroups.forEach((g) => {
@@ -4409,8 +4428,12 @@
                   splitCodeIntoRows(g, bits).every((c) => activeSetWithNew.has(c))
                 ) {
                   nextSet.add(g);
+                  added++;
                 }
               });
+            }
+            if (added === 0) {
+              nextSet.add(chain.repeat(rows));
             }
           } else {
             allGroups.forEach((g) => {
@@ -9427,6 +9450,214 @@
     els.decGroupsGrid.addEventListener('touchend', finishDragSelection, { passive: true });
     els.decGroupsGrid.addEventListener('touchcancel', finishDragSelection, { passive: true });
     els.decGroupsGrid.addEventListener('contextmenu', (e) => {
+      if (isMobileViewport()) e.preventDefault();
+    });
+  })();
+
+  let binGroupsDragSuppressClickUntil = 0;
+
+  // Selección por pulsación larga + arrastre con auto-scroll en móvil (#bin-groups-grid)
+  (() => {
+    if (!els.binGroupsGrid) return;
+    const dragState = {
+      holdTimer: null,
+      active: false,
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastY: 0,
+      cols: 3,
+      rows: 1,
+      allGroups: [],
+      baseSet: null,
+      startIdx: -1,
+      lastEndIdx: -1,
+      targetActive: true,
+      scrollRaf: null
+    };
+
+    function clearHoldTimer() {
+      if (dragState.holdTimer) {
+        clearTimeout(dragState.holdTimer);
+        dragState.holdTimer = null;
+      }
+    }
+
+    function getInitialActiveSet(cols, rows, allGroups) {
+      const current = getCustomBinaryGroupPool(cols, rows);
+      const baseSet = new Set(config.allowedBinariesByBits?.[cols] || []);
+      const initialList =
+        current === null
+          ? allGroups.filter((g) => splitCodeIntoRows(g, cols).every((c) => baseSet.has(c)))
+          : current;
+      return new Set(initialList);
+    }
+
+    function applyRangeSelection(endIdx) {
+      if (endIdx === -1 || endIdx === dragState.lastEndIdx) return;
+      dragState.lastEndIdx = endIdx;
+      const nextSet = new Set(dragState.baseSet);
+      const from = Math.min(dragState.startIdx, endIdx);
+      const to = Math.max(dragState.startIdx, endIdx);
+      for (let i = from; i <= to; i++) {
+        if (dragState.targetActive) nextSet.add(dragState.allGroups[i]);
+        else nextSet.delete(dragState.allGroups[i]);
+      }
+
+      const key = getBinaryGroupPoolKey(dragState.cols, dragState.rows);
+      runtime.savedCustomBinaryGroupsByChain = {};
+      runtime.lastBinGroupAnchor = {
+        key,
+        code: dragState.allGroups[endIdx],
+        active: dragState.targetActive
+      };
+
+      if (!config.allowedBinaryGroupsByBits) config.allowedBinaryGroupsByBits = {};
+      if (nextSet.size === dragState.allGroups.length) {
+        config.allowedBinaryGroupsByBits[key] = null;
+      } else {
+        config.allowedBinaryGroupsByBits[key] = dragState.allGroups.filter((g) => nextSet.has(g));
+      }
+
+      syncAllowedBinaryChainsFromGroups(dragState.cols, dragState.rows);
+      showWarning('');
+      renderBinaryPool();
+      renderIdlePreview();
+
+      els.binGroupsGrid.querySelectorAll('.dec-group-chip').forEach((chip) => {
+        chip.classList.toggle('active', nextSet.has(chip.dataset.group));
+      });
+      if (els.binGroupsCount) {
+        els.binGroupsCount.textContent = `(${nextSet.size}/${dragState.allGroups.length})`;
+      }
+      updateBinaryGroupsButtonState();
+    }
+
+    function updateAtPoint(clientX, clientY) {
+      const rect = els.binGroupsGrid.getBoundingClientRect();
+      const probeX = Math.min(rect.right - 6, Math.max(rect.left + 6, clientX));
+      const probeY = Math.min(rect.bottom - 6, Math.max(rect.top + 6, clientY));
+      const hit = document.elementFromPoint(probeX, probeY);
+      const chip = hit ? hit.closest('.dec-group-chip') : null;
+      if (!chip || !els.binGroupsGrid.contains(chip)) return;
+      const idx = dragState.allGroups.indexOf(chip.dataset.group);
+      if (idx !== -1) applyRangeSelection(idx);
+    }
+
+    function stepAutoScroll() {
+      if (!dragState.active) {
+        dragState.scrollRaf = null;
+        return;
+      }
+      const rect = els.binGroupsGrid.getBoundingClientRect();
+      const edgeZone = 38;
+      let speed = 0;
+      if (dragState.lastY > rect.bottom - edgeZone) {
+        const ratio = Math.min(1.8, (dragState.lastY - (rect.bottom - edgeZone)) / edgeZone);
+        speed = 3 + ratio * 7;
+      } else if (dragState.lastY < rect.top + edgeZone) {
+        const ratio = Math.min(1.8, (rect.top + edgeZone - dragState.lastY) / edgeZone);
+        speed = -(3 + ratio * 7);
+      }
+
+      if (speed !== 0) {
+        const prevScroll = els.binGroupsGrid.scrollTop;
+        els.binGroupsGrid.scrollTop += speed;
+        if (els.binGroupsGrid.scrollTop !== prevScroll) {
+          updateAtPoint(dragState.lastX, dragState.lastY);
+        }
+        dragState.scrollRaf = requestAnimationFrame(stepAutoScroll);
+      } else {
+        dragState.scrollRaf = null;
+      }
+    }
+
+    function ensureAutoScroll() {
+      if (dragState.active && !dragState.scrollRaf) {
+        dragState.scrollRaf = requestAnimationFrame(stepAutoScroll);
+      }
+    }
+
+    function finishDragSelection() {
+      clearHoldTimer();
+      if (!dragState.active) return;
+      dragState.active = false;
+      if (dragState.scrollRaf) {
+        cancelAnimationFrame(dragState.scrollRaf);
+        dragState.scrollRaf = null;
+      }
+      els.binGroupsGrid.classList.remove('is-drag-selecting');
+      binGroupsDragSuppressClickUntil = performance.now() + 400;
+      persistConfig();
+      renderBinGroupsPopover();
+    }
+
+    els.binGroupsGrid.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!isMobileViewport() || e.touches.length !== 1) return;
+        const chip = e.target.closest('.dec-group-chip');
+        if (!chip) return;
+        const t = e.touches[0];
+        clearHoldTimer();
+        dragState.startX = t.clientX;
+        dragState.startY = t.clientY;
+        dragState.lastX = t.clientX;
+        dragState.lastY = t.clientY;
+
+        dragState.holdTimer = setTimeout(() => {
+          dragState.holdTimer = null;
+          const cols = getCurrentBinaryGroupSize();
+          const rows = getCurrentBinaryRows();
+          const allGroups = generateAllBinaryStrings(cols * rows);
+          const startIdx = allGroups.indexOf(chip.dataset.group);
+          if (startIdx === -1) return;
+          abortTrainingToIdle();
+          dragState.active = true;
+          dragState.cols = cols;
+          dragState.rows = rows;
+          dragState.allGroups = allGroups;
+          dragState.baseSet = getInitialActiveSet(cols, rows, allGroups);
+          dragState.startIdx = startIdx;
+          dragState.lastEndIdx = -1;
+          dragState.targetActive = !dragState.baseSet.has(chip.dataset.group);
+          els.binGroupsGrid.classList.add('is-drag-selecting');
+          if (navigator.vibrate) navigator.vibrate(15);
+          applyRangeSelection(startIdx);
+        }, 260);
+      },
+      { passive: true }
+    );
+
+    els.binGroupsGrid.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length !== 1) {
+          finishDragSelection();
+          return;
+        }
+        const t = e.touches[0];
+        dragState.lastX = t.clientX;
+        dragState.lastY = t.clientY;
+        if (!dragState.active) {
+          if (
+            dragState.holdTimer &&
+            (Math.abs(t.clientX - dragState.startX) > 10 || Math.abs(t.clientY - dragState.startY) > 10)
+          ) {
+            clearHoldTimer();
+          }
+          return;
+        }
+        e.preventDefault();
+        updateAtPoint(t.clientX, t.clientY);
+        ensureAutoScroll();
+      },
+      { passive: false }
+    );
+
+    els.binGroupsGrid.addEventListener('touchend', finishDragSelection, { passive: true });
+    els.binGroupsGrid.addEventListener('touchcancel', finishDragSelection, { passive: true });
+    els.binGroupsGrid.addEventListener('contextmenu', (e) => {
       if (isMobileViewport()) e.preventDefault();
     });
   })();
