@@ -4330,11 +4330,7 @@
           size === activeSize ? runtime.savedCustomGroupsByDigit?.[`${size}:${digit}`] : null;
         let added = 0;
         if (Array.isArray(savedSubset) && savedSubset.length > 0) {
-          const matching = savedSubset.filter((grp) =>
-            grp.split('').every((ch) => digitSet.has(Number(ch)))
-          );
-          const toRestore = matching.length > 0 ? matching : savedSubset;
-          toRestore.forEach((grp) => {
+          savedSubset.forEach((grp) => {
             nextSet.add(grp);
             added++;
           });
@@ -4410,18 +4406,14 @@
             });
           } else if (action === 'custom') {
             const savedSubset = runtime.savedCustomBinaryGroupsByChain?.[`${key}:${chain}`];
-            const activeSetWithNew = new Set([...activeSet, chain]);
             let added = 0;
             if (Array.isArray(savedSubset) && savedSubset.length > 0) {
-              const matching = savedSubset.filter((g) =>
-                splitCodeIntoRows(g, bits).every((c) => activeSetWithNew.has(c))
-              );
-              const toRestore = matching.length > 0 ? matching : savedSubset;
-              toRestore.forEach((g) => {
+              savedSubset.forEach((g) => {
                 nextSet.add(g);
                 added++;
               });
             } else {
+              const activeSetWithNew = new Set([...activeSet, chain]);
               allGroups.forEach((g) => {
                 if (
                   splitCodeIntoRows(g, bits).includes(chain) &&
