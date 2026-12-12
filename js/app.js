@@ -3364,9 +3364,13 @@
     layoutOrGroup,
     boardW,
     boardH,
-    baseFs
+    baseFs,
+    opts = {}
   ) {
-    const targetCols = getUniformGridMetrics(charsPerSlot, { fontSize: baseFs }).maxCols;
+    const targetCols =
+      Number.isInteger(opts?.fixedMaxCols) && opts.fixedMaxCols >= 1
+        ? opts.fixedMaxCols
+        : getUniformGridMetrics(charsPerSlot, { fontSize: baseFs }).maxCols;
     let effectiveFs = Math.max(10, Math.min(baseFs, 36));
     const isStacked =
       disc === 'binaries' && (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3');
@@ -3388,6 +3392,20 @@
       effectiveFs = Math.max(8, effectiveFs - 1);
     }
     return effectiveFs;
+  }
+
+  function getMobileTrainingMaxCols(disc, count, charsPerSlot, layoutOrGroup, baseFs) {
+    const { refW, refH } = getStageReferenceDimensions();
+    const trainFs = computeStandardMobileFontSize(
+      disc,
+      count,
+      charsPerSlot,
+      layoutOrGroup,
+      refW,
+      refH,
+      baseFs
+    );
+    return getUniformGridMetrics(charsPerSlot, { refW, refH, fontSize: trainFs }).maxCols;
   }
 
   function getDecimalSlotAlignMissingChars(
@@ -5462,7 +5480,13 @@
       const layoutOrGroup =
         config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
       if (mobile) {
-        const fixedMaxCols = getUniformGridMetrics(charsPerItem, { fontSize: baseFs }).maxCols;
+        const fixedMaxCols = getMobileTrainingMaxCols(
+          config.discipline,
+          items.length,
+          charsPerItem,
+          layoutOrGroup,
+          baseFs
+        );
         effectiveFs = computeStandardMobileFontSize(
           config.discipline,
           items.length,
@@ -5470,7 +5494,8 @@
           layoutOrGroup,
           boardW,
           boardH,
-          baseFs
+          baseFs,
+          { fixedMaxCols }
         );
         board.style.fontSize = `${effectiveFs}px`;
         slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
@@ -5733,7 +5758,13 @@
         const layoutOrGroup =
           config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
         if (mobile) {
-          const fixedMaxCols = getUniformGridMetrics(charsPerItem, { fontSize: baseFs }).maxCols;
+          const fixedMaxCols = getMobileTrainingMaxCols(
+            config.discipline,
+            items.length,
+            charsPerItem,
+            layoutOrGroup,
+            baseFs
+          );
           effectiveFs = computeStandardMobileFontSize(
             config.discipline,
             items.length,
@@ -5741,7 +5772,8 @@
             layoutOrGroup,
             boardW,
             boardH,
-            baseFs
+            baseFs,
+            { fixedMaxCols }
           );
           slots = buildStandardSlots(config.discipline, items.length, charsPerItem, layoutOrGroup, {
             refW: boardW,
@@ -5966,7 +5998,13 @@
         slots = att.slots;
       } else {
         if (mobile) {
-          const fixedMaxCols = getUniformGridMetrics(baseGroupSize, { fontSize: baseFs }).maxCols;
+          const fixedMaxCols = getMobileTrainingMaxCols(
+            att.discipline,
+            att.items.length,
+            baseGroupSize,
+            layoutOrGroup,
+            baseFs
+          );
           effectiveFs = computeStandardMobileFontSize(
             att.discipline,
             att.items.length,
@@ -5974,7 +6012,8 @@
             layoutOrGroup,
             boardW,
             boardH,
-            baseFs
+            baseFs,
+            { fixedMaxCols }
           );
           slots = buildStandardSlots(att.discipline, att.items.length, baseGroupSize, layoutOrGroup, {
             refW: boardW,
