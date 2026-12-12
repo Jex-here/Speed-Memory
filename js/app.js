@@ -16,6 +16,8 @@
     start: 'space',
     submit: 'enter',
     review: 'r',
+    casFail: 'x',
+    panel: 'p',
     zen: 'z',
     casillero: 'c',
     history: 'h',
@@ -28,6 +30,8 @@
     { id: 'start', label: 'Iniciar intento' },
     { id: 'submit', label: 'Comprobar' },
     { id: 'review', label: 'Revisar resultado' },
+    { id: 'casFail', label: 'Fallo (Casillero)' },
+    { id: 'panel', label: 'Panel' },
     { id: 'zen', label: 'Modo Zen' },
     { id: 'casillero', label: 'Casillero' },
     { id: 'history', label: 'Historial' },
@@ -686,7 +690,10 @@
     casDrillActions: document.getElementById('cas-drill-actions'),
     btnCasDrillFail: document.getElementById('btn-cas-drill-fail'),
     btnCasDrillNext: document.getElementById('btn-cas-drill-next'),
-    btnCasDrillExit: document.getElementById('btn-cas-drill-exit')
+    btnCasDrillExit: document.getElementById('btn-cas-drill-exit'),
+    kbdCasDrillFail: document.getElementById('kbd-cas-drill-fail'),
+    kbdCasDrillNext: document.getElementById('kbd-cas-drill-next'),
+    kbdCasDrillExit: document.getElementById('kbd-cas-drill-exit')
   };
 
   // --- UTILIDADES MÓVILES Y CAJONES LATERALES (≤ 960px) ---
@@ -2879,6 +2886,7 @@
     const startLbl = formatHotkeyLabel(hk.start);
     const submitLbl = formatHotkeyLabel(hk.submit);
     const reviewLbl = formatHotkeyLabel(hk.review || 'r');
+    const casFailLbl = formatHotkeyLabel(hk.casFail || 'x');
     const zenLbl = formatHotkeyLabel(hk.zen);
     const casLbl = formatHotkeyLabel(hk.casillero);
     const histLbl = formatHotkeyLabel(hk.history);
@@ -2894,6 +2902,9 @@
     els.kbdCancelSlow.textContent = cancelLbl;
     els.kbdSubmitSlow.textContent = submitLbl;
     if (els.kbdReviewResult) els.kbdReviewResult.textContent = reviewLbl;
+    if (els.kbdCasDrillFail) els.kbdCasDrillFail.textContent = casFailLbl;
+    if (els.kbdCasDrillNext) els.kbdCasDrillNext.textContent = startLbl;
+    if (els.kbdCasDrillExit) els.kbdCasDrillExit.textContent = cancelLbl;
     els.kbdNextRound.textContent = startLbl;
   }
 
@@ -4201,6 +4212,7 @@
   // --- SINCRONIZACIÓN DE INTERFAZ ---
   function syncUI() {
     applyTheme();
+    document.body.classList.toggle('casillero-mode', config.mode === 'casillero');
     const isDec = config.discipline === 'decimals';
     const activeSlot = getActiveTimeSlot();
 
@@ -4717,15 +4729,17 @@
       nextWeight = Math.min(6.0, prev.weight * 1.6);
     }
 
+    const effectiveMs = isError ? Math.max(elapsedMs, 3000) : elapsedMs;
     const nextCount = (prev.count || 0) + 1;
     const nextAvg =
-      prev.count > 0 ? Math.round(prev.avgMs * 0.7 + elapsedMs * 0.3) : elapsedMs;
+      prev.count > 0 ? Math.round(prev.avgMs * 0.7 + effectiveMs * 0.3) : effectiveMs;
 
     srsMap[key] = {
       weight: Math.round(nextWeight * 100) / 100,
-      lastMs: elapsedMs,
+      lastMs: effectiveMs,
       avgMs: nextAvg,
-      count: nextCount
+      count: nextCount,
+      errors: (prev.errors || 0) + (isError ? 1 : 0)
     };
     saveCasDrillSrs(srsMap);
   }
@@ -4807,9 +4821,10 @@
   function advanceCasilleroDrill(isError = false) {
     const d = runtime.casDrill;
     if (!d || d.stage !== 'REVEAL') return;
+    const effectiveMs = isError ? Math.max(d.lastElapsedMs, 3000) : d.lastElapsedMs;
     recordCasDrillOutcome(d.currentCode, d.lastElapsedMs, isError);
     d.count += 1;
-    d.totalMs += d.lastElapsedMs;
+    d.totalMs += effectiveMs;
     showNextCasDrillStimulus();
   }
 
@@ -6428,6 +6443,7 @@
       config.binaryFreeRows = Number(snap.binaryFreeRows);
       config.binaryRows = config.binaryFreeRows;
     }
+    document.body.classList.toggle('casillero-mode', config.mode === 'casillero');
     const isDec = config.discipline === 'decimals';
     els.inputDecLength.value = config.decimalLength;
     if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
@@ -12275,6 +12291,12 @@
 
       const keyLower = e.key.toLowerCase();
 
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && normKey === (hk.panel || 'p')) {
+        e.preventDefault();
+        goToIdle();
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         if (keyLower === 'c' || e.code === 'KeyC') {
           if (runtime.selectedSlots.size > 0) {
@@ -12393,7 +12415,7 @@
         }
         return;
       }
-      if (e.key.toLowerCase() === 'x' && runtime.casDrill?.stage === 'REVEAL') {
+      if (normKey === (hk.casFail || 'x') && runtime.casDrill?.stage === 'REVEAL') {
         e.preventDefault();
         advanceCasilleroDrill(true);
         return;
@@ -12435,6 +12457,12 @@
       if (normKey === hk.zen) {
         e.preventDefault();
         toggleZenPinned();
+      } else if (normKey === (hk.panel || 'p')) {
+        if (config.mode !== 'casillero') {
+          e.preventDefault();
+          const btn = config.discipline === 'decimals' ? els.btnOpenDecEditor : els.btnOpenBinEditor;
+          if (btn) btn.click();
+        }
       } else if (normKey === hk.casillero) {
         e.preventDefault();
         openCasilleroFromAnyPhase();
@@ -12544,12 +12572,64 @@
     return false;
   }
 
+  function startCasilleroDrillForCodes({ discipline, format, codes }) {
+    if ((discipline !== 'decimals' && discipline !== 'binaries') || !Array.isArray(codes) || codes.length === 0) {
+      return;
+    }
+    abortTrainingToIdle();
+    config.discipline = discipline;
+    config.mode = 'casillero';
+
+    if (discipline === 'binaries') {
+      const m = /^([1-4])x([1-3])$/.exec(String(format || ''));
+      const cols = m ? Number(m[1]) : getCurrentBinaryGroupSize();
+      const rows = m ? Number(m[2]) : getCurrentBinaryRows();
+      config.binaryCols = cols;
+      config.binaryRows = rows;
+      config.binaryGrouping = 'grid';
+      if (rows > 1) {
+        const key = getBinaryGroupPoolKey(cols, rows);
+        const valid = sanitizeBinaryListForBits(codes, cols * rows);
+        if (valid.length > 0) {
+          if (!config.allowedBinaryGroupsByBits) config.allowedBinaryGroupsByBits = {};
+          config.allowedBinaryGroupsByBits[key] = valid;
+          syncAllowedBinaryChainsFromGroups(cols, rows);
+        }
+      } else {
+        const valid = sanitizeBinaryListForBits(codes, cols);
+        if (valid.length > 0) {
+          config.allowedBinariesByBits[cols] = valid;
+        }
+      }
+    } else {
+      const size = [1, 2, 3].includes(Number(format)) ? Number(format) : getCurrentDecimalGroupSize();
+      if (size === 2 || size === 3) {
+        config.decimalGrouping = String(size);
+      }
+      if (size === 1) {
+        const valid = sanitizeAllowedDecimals(codes.map(Number));
+        if (valid.length > 0) config.allowedDecimals = valid;
+      } else {
+        const valid = sanitizeDecimalGroupsForSize(codes, size);
+        if (valid && valid.length > 0) {
+          config.allowedDecimalGroupsBySize[size] = valid;
+          syncAllowedDigitsFromCurrentGroups();
+        }
+      }
+    }
+
+    persistConfig();
+    syncUI();
+    startCasilleroDrill();
+  }
+
   // Puente público consumido por js/cloud.js y js/stats.js
   window.SpeedMemoryApp = {
     buildFullSyncPayload: buildFullBackupPayload,
     validateAndApplyPayload,
     hasMeaningfulLocalData,
     applyTargetedDrill,
+    startCasilleroDrillForCodes,
     closeMobileDrawers
   };
 

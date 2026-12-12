@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=108" />
+  <link rel="stylesheet" href="css/styles.css?v=111" />
   <script>
     (function () {
       try {
@@ -251,7 +251,7 @@
         </div>
       </section>
 
-      <section class="control-group">
+      <section class="control-group hide-in-casillero">
         <label class="group-label">Tiempo de exposición</label>
         <div class="time-controls time-controls-with-presets">
           <button type="button" class="preset-btn active" data-time="1" title="Cargar perfil de 1 s">1 s</button>
@@ -314,7 +314,7 @@
 
       <!-- CONTROLES EXCLUSIVOS DE DECIMALES -->
       <div id="section-decimals" class="discipline-section">
-        <section class="control-group">
+        <section class="control-group hide-in-casillero">
           <label class="group-label">Cantidad de dígitos</label>
           <div class="stepper">
             <button id="btn-dec-len-dec" class="step-btn" type="button">−</button>
@@ -326,7 +326,7 @@
         <section class="control-group">
           <div class="label-row">
             <label class="group-label">Agrupación visual</label>
-            <button type="button" id="btn-open-dec-editor" class="pool-settings-btn" title="Abrir editor de panel">Panel</button>
+            <button type="button" id="btn-open-dec-editor" class="pool-settings-btn hide-in-casillero" title="Abrir editor de panel">Panel</button>
           </div>
           <div class="segmented">
             <button class="dec-group-btn active" data-group="2">2</button>
@@ -380,7 +380,7 @@
 
       <!-- CONTROLES EXCLUSIVOS DE BINARIOS -->
       <div id="section-binaries" class="discipline-section hidden">
-        <section class="control-group">
+        <section class="control-group hide-in-casillero">
           <label class="group-label">Cantidad de dígitos</label>
           <div class="stepper">
             <button id="btn-bin-len-dec" class="step-btn" type="button">−</button>
@@ -392,7 +392,7 @@
         <section class="control-group">
           <div class="label-row">
             <label class="group-label">Agrupación visual</label>
-            <button type="button" id="btn-open-bin-editor" class="pool-settings-btn" title="Abrir editor de panel">Panel</button>
+            <button type="button" id="btn-open-bin-editor" class="pool-settings-btn hide-in-casillero" title="Abrir editor de panel">Panel</button>
           </div>
           <div class="bin-group-split">
             <div class="bin-group-col">
@@ -458,7 +458,7 @@
       </div>
 
       <!-- CONTROLES COMUNES -->
-      <section class="control-group">
+      <section class="control-group hide-in-casillero">
         <label class="group-label">Espera previa</label>
         <div class="time-controls">
           <button type="button" class="delay-preset-btn" data-delay="0">0 s</button>
@@ -539,7 +539,7 @@
 
       <!-- 1. ESPERA -->
       <div id="view-idle" class="stage-view active">
-        <div id="idle-preview-wrap" class="idle-preview-wrap">
+        <div id="idle-preview-wrap" class="idle-preview-wrap hide-in-casillero">
           <div id="idle-preview-box" class="idle-preview-box"></div>
         </div>
 
@@ -549,7 +549,7 @@
           <button
             type="button"
             id="btn-toggle-preview"
-            class="preview-eye-btn active"
+            class="preview-eye-btn active hide-in-casillero"
             title="Ocultar vista previa"
             aria-label="Ocultar vista previa"
           ></button>
@@ -773,7 +773,7 @@
         <div class="cas-drill-shell">
           <div class="cas-drill-topbar">
             <span id="cas-drill-meta" class="cas-drill-meta"></span>
-            <button type="button" id="btn-cas-drill-exit" class="secondary-btn compact-btn">Salir <kbd>Esc</kbd></button>
+            <button type="button" id="btn-cas-drill-exit" class="secondary-btn compact-btn">Salir <kbd id="kbd-cas-drill-exit">Esc</kbd></button>
           </div>
           <div id="cas-drill-card" class="cas-drill-card" role="button" tabindex="0" aria-label="Revelar o avanzar flash">
             <div id="cas-drill-code" class="cas-drill-code"></div>
@@ -786,8 +786,8 @@
             </div>
           </div>
           <div id="cas-drill-actions" class="cas-drill-actions hidden">
-            <button type="button" id="btn-cas-drill-fail" class="secondary-btn cas-drill-fail-btn">Fallo <kbd>X</kbd></button>
-            <button type="button" id="btn-cas-drill-next" class="primary-btn cas-drill-next-btn">Siguiente <kbd>Espacio</kbd></button>
+            <button type="button" id="btn-cas-drill-fail" class="secondary-btn cas-drill-fail-btn">Fallo <kbd id="kbd-cas-drill-fail">X</kbd></button>
+            <button type="button" id="btn-cas-drill-next" class="primary-btn cas-drill-next-btn">Siguiente <kbd id="kbd-cas-drill-next">Espacio</kbd></button>
           </div>
         </div>
       </div>
@@ -1018,6 +1018,7 @@
         <div class="discipline-tabs stats-view-tabs" role="tablist" aria-label="Secciones de estadísticas">
           <button type="button" class="stats-tab-btn active" data-stats-tab="overview" role="tab">Evolución</button>
           <button type="button" class="stats-tab-btn" data-stats-tab="elements" role="tab">Números</button>
+          <button type="button" class="stats-tab-btn" data-stats-tab="casillero" role="tab">Casillero</button>
           <button type="button" class="stats-tab-btn" data-stats-tab="log" role="tab">Registro</button>
         </div>
       </div>
@@ -1165,6 +1166,41 @@
             <button type="button" id="btn-stats-clear" class="cas-clear-all-btn">Borrar estadísticas</button>
           </div>
           <div id="stats-log-list" class="stats-log-list"></div>
+        </section>
+
+        <!-- 4. RECONOCIMIENTO DEL CASILLERO (MODO FLASH) -->
+        <section id="stats-view-casillero" class="stats-view hidden">
+          <div class="stats-cas-toolbar">
+            <div class="stats-select-group">
+              <label class="stats-filter-label" for="stats-cas-format">Formato</label>
+              <select id="stats-cas-format" class="select-input compact-select"></select>
+            </div>
+            <div class="stats-cas-actions">
+              <button type="button" id="btn-stats-cas-drill" class="primary-btn compact-btn hidden">Practicar más lentos</button>
+              <button type="button" id="btn-stats-cas-clear" class="cas-clear-all-btn hidden">Reiniciar tiempos</button>
+            </div>
+          </div>
+
+          <div id="stats-cas-empty" class="stats-empty-state hidden">
+            <strong class="stats-empty-title">Aún no hay flashes del modo Casillero</strong>
+            <p class="subtle">
+              Selecciona el modo <strong>Casillero</strong> en los ajustes de entrenamiento y practica tus agrupaciones para ver aquí los códigos más lentos y tu tiempo medio de reacción.
+            </p>
+          </div>
+
+          <div id="stats-cas-content" class="stats-cas-content">
+            <div id="stats-cas-kpi-grid" class="stats-kpi-grid"></div>
+
+            <div class="stats-card">
+              <div class="stats-card-head">
+                <div>
+                  <h3 class="stats-card-title">Códigos practicados</h3>
+                  <span id="stats-cas-all-count" class="subtle"></span>
+                </div>
+              </div>
+              <div id="stats-cas-all" class="stats-cas-grid"></div>
+            </div>
+          </div>
         </section>
       </div>
     </div>
@@ -1429,9 +1465,9 @@
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
   <script src="js/casillero.js?v=84"></script>
-  <script src="js/stats.js?v=70"></script>
+  <script src="js/stats.js?v=72"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=68"></script>
-  <script src="js/app.js?v=133"></script>
+  <script src="js/app.js?v=136"></script>
 </body>
 </html>

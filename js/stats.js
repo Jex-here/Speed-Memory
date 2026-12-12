@@ -1,16 +1,18 @@
 (() => {
   const MAX_SESSIONS = 10000;
   const MAX_IMPORT_SESSIONS = 10500;
+  const CAS_DRILL_SRS_KEY = 'sm_casillero_srs_v1';
   const DANGEROUS_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
   const VALID_DISCIPLINES = new Set(['decimals', 'binaries', 'figures', 'matrices', 'cards']);
 
   let sessions = [];
   let clearConfirmTimer = null;
+  let clearCasConfirmTimer = null;
 
   const ui = {
     open: false,
     discipline: 'decimals',
-    tab: 'overview', // 'overview' | 'elements' | 'log'
+    tab: 'overview', // 'overview' | 'elements' | 'casillero' | 'log'
     range: 'all', // '7' | '30' | 'all'
     durationFilter: 'all',
     lengthFilter: 'all',
@@ -20,7 +22,11 @@
     minSeen: 1,
     search: '',
     confirmClear: false,
-    lastWorstCodes: []
+    lastWorstCodes: [],
+    casFormat: '',
+    confirmCasClear: false,
+    lastCasSlowestCodes: [],
+    lastCasFormat: ''
   };
 
   const els = {
@@ -28,6 +34,7 @@
     btnClose: document.getElementById('btn-close-stats'),
     discBtns: document.querySelectorAll('.stats-disc-btn'),
     tabBtns: document.querySelectorAll('.stats-tab-btn'),
+    filtersBar: document.querySelector('#stats-modal .stats-filters-bar'),
     rangeBtns: document.querySelectorAll('.stats-range-btn'),
     filterDuration: document.getElementById('stats-filter-duration'),
     filterLength: document.getElementById('stats-filter-length'),
@@ -35,7 +42,17 @@
     emptyState: document.getElementById('stats-empty-state'),
     viewOverview: document.getElementById('stats-view-overview'),
     viewElements: document.getElementById('stats-view-elements'),
+    viewCasillero: document.getElementById('stats-view-casillero'),
     viewLog: document.getElementById('stats-view-log'),
+
+    casFormatSelect: document.getElementById('stats-cas-format'),
+    btnCasDrill: document.getElementById('btn-stats-cas-drill'),
+    btnCasClear: document.getElementById('btn-stats-cas-clear'),
+    casEmpty: document.getElementById('stats-cas-empty'),
+    casContent: document.getElementById('stats-cas-content'),
+    casKpiGrid: document.getElementById('stats-cas-kpi-grid'),
+    casAllCount: document.getElementById('stats-cas-all-count'),
+    casAll: document.getElementById('stats-cas-all'),
 
     kpiGrid: document.getElementById('stats-kpi-grid'),
     metricBtns: document.querySelectorAll('.stats-metric-btn'),
@@ -237,6 +254,11 @@
       clearConfirmTimer = null;
     }
     ui.confirmClear = false;
+    if (clearCasConfirmTimer) {
+      clearTimeout(clearCasConfirmTimer);
+      clearCasConfirmTimer = null;
+    }
+    ui.confirmCasClear = false;
   }
 
   // --- PERSISTENCIA ---
@@ -912,6 +934,186 @@
     els.logList.appendChild(frag);
   }
 
+  function loadCasDrillSrsRaw() {
+    try {
+      const raw = localStorage.getItem(CAS_DRILL_SRS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveCasDrillSrsRaw(map) {
+    try {
+      localStorage.setItem(CAS_DRILL_SRS_KEY, JSON.stringify(map));
+    } catch {}
+  }
+
+  function formatCasCodeHTML(disc, format, code) {
+    if (disc === 'binaries') {
+      const m = /^(\d+)x(\d+)$/.exec(format);
+      if (m && Number(m[2]) > 1) {
+        const cols = Number(m[1]);
+        let html = '<span class="stats-cas-code is-stacked">';
+        for (let i = 0; i < code.length; i += cols) {
+          html += `<span class="cas-bin-line">${escapeHtml(code.slice(i, i + cols))}</span>`;
+        }
+        html += '</span>';
+        return html;
+      }
+    }
+    return `<span class="stats-cas-code">${escapeHtml(code)}</span>`;
+  }
+
+  function getCasSpeedClass(ms) {
+    if (ms < 800) return 'is-fast';
+    if (ms > 1500) return 'is-slow';
+    return 'is-mid';
+  }
+
+  function renderCasilleroStats() {
+    const srsMap = loadCasDrillSrsRaw();
+    const prefix = `${ui.discipline}:`;
+    const byFormat = new Map();
+
+    Object.entries(srsMap).forEach(([fullKey, val]) => {
+      if (!fullKey.startsWith(prefix) || !val || typeof val !== 'object') return;
+      const rest = fullKey.slice(prefix.length);
+      const sepIdx = rest.indexOf(':');
+      if (sepIdx <= 0) return;
+      const format = rest.slice(0, sepIdx);
+      const code = rest.slice(sepIdx + 1);
+      const count = Number(val.count) || 0;
+      const avgMs = Number(val.avgMs) || Number(val.lastMs) || 0;
+      if (count <= 0 || avgMs <= 0) return;
+
+      let cols = 0;
+      let rows = 1;
+      if (ui.discipline === 'binaries') {
+        const m = /^(\d+)x(\d+)$/.exec(format);
+        if (m) {
+          cols = Number(m[1]);
+          rows = Number(m[2]);
+        }
+      }
+      const word =
+        window.CasilleroManager?.getWordForDrill?.(ui.discipline, code, cols || code.length, rows) ||
+        '';
+      if (!byFormat.has(format)) byFormat.set(format, []);
+      byFormat.get(format).push({
+        fullKey,
+        format,
+        code,
+        codeHtml: formatCasCodeHTML(ui.discipline, format, code),
+        word,
+        avgMs,
+        lastMs: Number(val.lastMs) || avgMs,
+        count,
+        weight: Number(val.weight) || 1
+      });
+    });
+
+    const formats = Array.from(byFormat.keys()).sort();
+    if (els.casFormatSelect) {
+      els.casFormatSelect.innerHTML = '';
+      if (formats.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Sin datos';
+        els.casFormatSelect.appendChild(opt);
+        els.casFormatSelect.disabled = true;
+      } else {
+        els.casFormatSelect.disabled = false;
+        if (!formats.includes(ui.casFormat)) {
+          ui.casFormat = formats[0];
+        }
+        formats.forEach((fmt) => {
+          const opt = document.createElement('option');
+          opt.value = fmt;
+          const cnt = byFormat.get(fmt).length;
+          opt.textContent =
+            ui.discipline === 'binaries'
+              ? `${fmt.replace('x', '×')} bits (${cnt})`
+              : `${fmt} díg. (${cnt})`;
+          if (fmt === ui.casFormat) opt.selected = true;
+          els.casFormatSelect.appendChild(opt);
+        });
+      }
+    }
+
+    const items = formats.length > 0 ? byFormat.get(ui.casFormat) || [] : [];
+    const hasData = items.length > 0;
+    if (els.casEmpty) els.casEmpty.classList.toggle('hidden', hasData);
+    if (els.casContent) els.casContent.classList.toggle('hidden', !hasData);
+    if (els.btnCasDrill) els.btnCasDrill.classList.toggle('hidden', !hasData);
+    if (els.btnCasClear) {
+      els.btnCasClear.classList.toggle('hidden', !hasData);
+      els.btnCasClear.textContent = ui.confirmCasClear ? '¿Confirmar reinicio?' : 'Reiniciar tiempos';
+      els.btnCasClear.classList.toggle('confirming', ui.confirmCasClear);
+    }
+
+    if (!hasData) {
+      ui.lastCasSlowestCodes = [];
+      ui.lastCasFormat = '';
+      return;
+    }
+
+    const sortedSlow = [...items].sort((a, b) => b.avgMs - a.avgMs || b.weight - a.weight);
+    ui.lastCasSlowestCodes = sortedSlow.slice(0, 12).map((it) => it.code);
+    ui.lastCasFormat = ui.casFormat;
+
+    const totalFlashes = items.reduce((acc, it) => acc + it.count, 0);
+    const weightedAvgMs =
+      items.reduce((acc, it) => acc + it.avgMs * it.count, 0) / Math.max(1, totalFlashes);
+    const slowest = sortedSlow[0];
+
+    if (els.casKpiGrid) {
+      els.casKpiGrid.innerHTML = `
+        <div class="stats-kpi">
+          <span class="stats-kpi-label">Códigos practicados</span>
+          <strong class="stats-kpi-val">${items.length}</strong>
+        </div>
+        <div class="stats-kpi">
+          <span class="stats-kpi-label">Total flashes</span>
+          <strong class="stats-kpi-val">${totalFlashes}</strong>
+        </div>
+        <div class="stats-kpi">
+          <span class="stats-kpi-label">Tiempo medio</span>
+          <strong class="stats-kpi-val">${(weightedAvgMs / 1000).toFixed(2)} s</strong>
+        </div>
+        <div class="stats-kpi">
+          <span class="stats-kpi-label">Más lento</span>
+          <strong class="stats-kpi-val">${slowest.word ? `${escapeHtml(slowest.word)} · ` : ''}${(slowest.avgMs / 1000).toFixed(2)} s</strong>
+        </div>
+      `;
+    }
+
+    if (els.casAllCount) {
+      els.casAllCount.textContent = `${items.length} códigos · de más lento a más rápido`;
+    }
+
+    if (els.casAll) {
+      els.casAll.innerHTML = '';
+      const frag = document.createDocumentFragment();
+      sortedSlow.forEach((it) => {
+        const chip = document.createElement('div');
+        const speedCls = getCasSpeedClass(it.avgMs);
+        chip.className = `stats-cas-tile ${speedCls}`;
+        chip.innerHTML = `
+          ${it.codeHtml}
+          <span class="stats-cas-word">${it.word ? escapeHtml(it.word) : '—'}</span>
+          <div class="stats-cas-meta">
+            <span class="stats-cas-time-pill ${speedCls}">${(it.avgMs / 1000).toFixed(2)} s</span>
+            <span class="stats-cas-count">${it.count}×</span>
+          </div>
+        `;
+        frag.appendChild(chip);
+      });
+      els.casAll.appendChild(frag);
+    }
+  }
+
   function renderAll() {
     if (!els.modal) return;
 
@@ -925,11 +1127,27 @@
       btn.classList.toggle('active', btn.dataset.range === ui.range);
     });
 
+    const isCasTab = ui.tab === 'casillero';
+    if (els.filtersBar) els.filtersBar.classList.toggle('hidden', isCasTab);
+
     syncFilterSelects();
     const limitBanner = document.getElementById('stats-limit-banner');
     if (limitBanner) {
-      limitBanner.classList.toggle('hidden', sessions.length < MAX_SESSIONS);
+      limitBanner.classList.toggle('hidden', isCasTab || sessions.length < MAX_SESSIONS);
     }
+
+    if (isCasTab) {
+      if (els.emptyState) els.emptyState.classList.add('hidden');
+      if (els.viewOverview) els.viewOverview.classList.add('hidden');
+      if (els.viewElements) els.viewElements.classList.add('hidden');
+      if (els.viewLog) els.viewLog.classList.add('hidden');
+      if (els.viewCasillero) els.viewCasillero.classList.remove('hidden');
+      renderCasilleroStats();
+      return;
+    }
+
+    if (els.viewCasillero) els.viewCasillero.classList.add('hidden');
+
     const discTotal = getDisciplineSessions().length;
     const filtered = getFilteredSessions();
 
@@ -1064,6 +1282,53 @@
         resetClearConfirm();
         sessions = sessions.filter((s) => s.discipline !== ui.discipline);
         await saveToDB();
+        renderAll();
+      });
+    }
+    if (els.casFormatSelect) {
+      els.casFormatSelect.addEventListener('change', () => {
+        ui.casFormat = els.casFormatSelect.value || '';
+        resetClearConfirm();
+        renderAll();
+      });
+    }
+    if (els.btnCasDrill) {
+      els.btnCasDrill.addEventListener('click', () => {
+        if (ui.lastCasSlowestCodes.length === 0) return;
+        if (
+          window.SpeedMemoryApp &&
+          typeof window.SpeedMemoryApp.startCasilleroDrillForCodes === 'function'
+        ) {
+          window.SpeedMemoryApp.startCasilleroDrillForCodes({
+            discipline: ui.discipline,
+            format: ui.lastCasFormat,
+            codes: [...ui.lastCasSlowestCodes]
+          });
+          close();
+        }
+      });
+    }
+    if (els.btnCasClear) {
+      els.btnCasClear.addEventListener('click', () => {
+        if (!ui.casFormat) return;
+        if (!ui.confirmCasClear) {
+          ui.confirmCasClear = true;
+          if (clearCasConfirmTimer) clearTimeout(clearCasConfirmTimer);
+          clearCasConfirmTimer = setTimeout(() => {
+            ui.confirmCasClear = false;
+            clearCasConfirmTimer = null;
+            if (ui.open) renderAll();
+          }, 3500);
+          renderAll();
+          return;
+        }
+        const targetPrefix = `${ui.discipline}:${ui.casFormat}:`;
+        const srsMap = loadCasDrillSrsRaw();
+        Object.keys(srsMap).forEach((k) => {
+          if (k.startsWith(targetPrefix)) delete srsMap[k];
+        });
+        saveCasDrillSrsRaw(srsMap);
+        resetClearConfirm();
         renderAll();
       });
     }
