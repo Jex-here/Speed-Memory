@@ -1704,10 +1704,32 @@ kbd {
 }
 
 .cas-top-right {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+#cas-bin-bits-bar {
+  margin-right: auto;
+}
+
+#cas-subview-tabs {
+  margin-left: auto;
+}
+
+.cas-mode-tabs {
+  flex-shrink: 0;
+}
+
+#cas-bin-bits-bar.hidden + #cas-subview-tabs {
+  margin-left: auto;
+}
+
+#cas-subview-tabs.hidden + .cas-mode-tabs {
+  margin-left: auto;
 }
 
 .cas-mode-btn {
@@ -4191,22 +4213,37 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
 
   .cas-top-right {
     width: 100%;
-    gap: 5px;
-    justify-content: space-between;
+    gap: 4px;
+    justify-content: flex-end;
     flex-wrap: nowrap;
+  }
+
+  #cas-bin-bits-bar {
+    margin-right: auto;
+    flex-shrink: 0;
+  }
+
+  #cas-subview-tabs {
+    margin-left: auto;
+    flex-shrink: 0;
   }
 
   .cas-top-right .compact-seg,
   .cas-top-right .cas-mode-tabs {
     padding: 2px;
-    gap: 2px;
+    gap: 1px;
   }
 
   .cas-top-right .cas-bits-btn,
-  .cas-top-right .cas-mode-btn,
   .cas-top-right .cas-subview-btn {
+    padding: 4px 5px;
+    font-size: 0.68rem;
+    white-space: nowrap;
+  }
+
+  .cas-top-right .cas-mode-btn {
     padding: 4px 6px;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     white-space: nowrap;
   }
 

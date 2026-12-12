@@ -1696,8 +1696,10 @@
 
   els.btnClose.addEventListener('click', () => close());
 
-  els.modal.addEventListener('click', (e) => {
-    if (e.target === els.modal) close();
+  els.modal.addEventListener('pointerdown', (e) => {
+    if (e.target === els.modal && (e.pointerType !== 'mouse' || e.button === 0)) {
+      close();
+    }
   });
 
   els.discBtns.forEach((btn) => {
