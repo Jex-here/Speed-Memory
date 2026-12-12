@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=101" />
+  <link rel="stylesheet" href="css/styles.css?v=102" />
   <script>
     (function () {
       try {
@@ -750,7 +750,9 @@
         </div>
         <div class="action-row">
           <button id="btn-cancel-slow" class="secondary-btn">Cancelar <kbd id="kbd-cancel-slow">Esc</kbd></button>
+          <button type="button" id="btn-mobile-open-keyboard-row" class="secondary-btn mobile-row-extra hidden" aria-label="Abrir teclado del sistema">Teclado</button>
           <button id="btn-submit-slow" class="primary-btn">Comprobar <kbd id="kbd-submit-slow">Enter</kbd></button>
+          <button type="button" id="btn-mobile-backspace-row" class="secondary-btn mobile-row-extra mobile-row-backspace hidden" aria-label="Borrar último dígito">⌫</button>
         </div>
       </div>
 
@@ -795,6 +797,8 @@
             <button type="button" class="cas-mode-btn active" data-cas-mode="simple" role="tab">Simple</button>
             <button type="button" class="cas-mode-btn" data-cas-mode="advanced" role="tab">Avanzado</button>
           </div>
+
+          <div id="cas-subview-tabs" class="segmented compact-seg hidden"></div>
         </div>
       </div>
 
@@ -816,8 +820,6 @@
         <!-- VISTA AVANZADA: CUADRÍCULA COMPACTA DE PALABRAS CON DEDUCCIÓN AUTOMÁTICA -->
         <section id="cas-view-advanced" class="cas-view hidden">
           <div class="cas-adv-toolbar">
-            <div id="cas-subview-tabs" class="segmented compact-seg"></div>
-
             <div class="cas-search-wrap">
               <input
                 type="text"
@@ -835,17 +837,18 @@
               >✕</button>
             </div>
 
-            <div class="cas-io-group">
+            <div class="segmented compact-seg cas-filter-group">
+              <button type="button" class="cas-filter-btn active" data-filter="all">Todos</button>
+              <button type="button" class="cas-filter-btn" data-filter="filled">Rellenos</button>
+              <button type="button" class="cas-filter-btn" data-filter="empty">Vacíos</button>
+            </div>
+
+            <div id="cas-io-group" class="cas-io-group">
               <button type="button" id="btn-cas-import-decimals" class="icon-btn cas-io-btn hidden" title="Importar casillero decimal" aria-label="Importar casillero decimal">→</button>
               <button type="button" id="btn-cas-export" class="icon-btn cas-io-btn" title="Exportar casillero (.json)">↓</button>
               <button type="button" id="btn-cas-import" class="icon-btn cas-io-btn" title="Importar casillero (.json)">↑</button>
               <input type="file" id="input-cas-import" accept=".json" hidden />
-            </div>
-
-            <div class="segmented compact-seg">
-              <button type="button" class="cas-filter-btn active" data-filter="all">Todos</button>
-              <button type="button" class="cas-filter-btn" data-filter="filled">Rellenos</button>
-              <button type="button" class="cas-filter-btn" data-filter="empty">Vacíos</button>
+              <span id="cas-clear-slot" class="cas-clear-slot"></span>
             </div>
           </div>
 
@@ -1400,10 +1403,10 @@
 
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
-  <script src="js/casillero.js?v=81"></script>
+  <script src="js/casillero.js?v=82"></script>
   <script src="js/stats.js?v=70"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=68"></script>
-  <script src="js/app.js?v=127"></script>
+  <script src="js/app.js?v=128"></script>
 </body>
 </html>

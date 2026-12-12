@@ -659,6 +659,9 @@
     mobileNumpadDigitBtns: document.querySelectorAll('#mobile-numpad .numpad-btn[data-digit]'),
     btnMobileOpenKeyboard: document.getElementById('btn-mobile-open-keyboard'),
     btnMobileBackspace: document.getElementById('btn-mobile-backspace'),
+    btnMobileOpenKeyboardRow: document.getElementById('btn-mobile-open-keyboard-row'),
+    btnMobileBackspaceRow: document.getElementById('btn-mobile-backspace-row'),
+    recallActionRow: document.querySelector('#view-recall-slow .action-row'),
     btnMobileShowNumpad: document.getElementById('btn-mobile-show-numpad'),
     btnCancelSlow: document.getElementById('btn-cancel-slow'),
     btnSubmitSlow: document.getElementById('btn-submit-slow'),
@@ -3961,6 +3964,9 @@
     }
     els.btnLastAttempt.classList.toggle('active', viewKey === 'HISTORY');
     updateMobileHistoryFab();
+    if (typeof syncMobileBackGuard === 'function') {
+      setTimeout(syncMobileBackGuard, 0);
+    }
   }
 
   function renderZenGhostBoxes() {
@@ -4751,11 +4757,23 @@
       if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
 
       const isBinDirectOnly = config.discipline === 'binaries' && !binCasActive;
+      const useOneLineActionRow = useHex16Pad || isBinDirectOnly;
       if (els.mobileNumpad) {
         els.mobileNumpad.classList.toggle('is-hex16', useHex16Pad);
+        els.mobileNumpad.classList.toggle('is-bin-bits', isBinDirectOnly);
+        els.mobileNumpad.classList.toggle('has-casillero-toggle', showBinModeBar);
         els.mobileNumpad.querySelectorAll('.numpad-btn-hex').forEach((btn) => {
           btn.classList.toggle('hidden', !useHex16Pad);
         });
+      }
+      if (els.recallActionRow) {
+        els.recallActionRow.classList.toggle('is-one-line', useOneLineActionRow);
+      }
+      if (els.btnMobileOpenKeyboardRow) {
+        els.btnMobileOpenKeyboardRow.classList.toggle('hidden', !useOneLineActionRow);
+      }
+      if (els.btnMobileBackspaceRow) {
+        els.btnMobileBackspaceRow.classList.toggle('hidden', !useOneLineActionRow);
       }
       els.mobileNumpadDigitBtns.forEach((btn) => {
         const d = btn.dataset.digit;
@@ -4778,7 +4796,13 @@
         inp.classList.remove('is-mobile-active');
       });
       els.hotkeyHintBar.textContent = '';
-      if (els.mobileNumpad) els.mobileNumpad.classList.add('hidden');
+      if (els.mobileNumpad) {
+        els.mobileNumpad.classList.add('hidden');
+        els.mobileNumpad.classList.remove('is-hex16', 'is-bin-bits', 'has-casillero-toggle');
+      }
+      if (els.recallActionRow) els.recallActionRow.classList.remove('is-one-line');
+      if (els.btnMobileOpenKeyboardRow) els.btnMobileOpenKeyboardRow.classList.add('hidden');
+      if (els.btnMobileBackspaceRow) els.btnMobileBackspaceRow.classList.add('hidden');
       if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.remove('hidden');
       if (focusSystemKeyboard) {
         if (slotInputs.length > 0) {
@@ -4804,7 +4828,13 @@
         config.discipline,
         getCurrentBinaryGroupSize()
       );
-      if (els.mobileNumpad) els.mobileNumpad.classList.add('hidden');
+      if (els.mobileNumpad) {
+        els.mobileNumpad.classList.add('hidden');
+        els.mobileNumpad.classList.remove('is-hex16', 'is-bin-bits', 'has-casillero-toggle');
+      }
+      if (els.recallActionRow) els.recallActionRow.classList.remove('is-one-line');
+      if (els.btnMobileOpenKeyboardRow) els.btnMobileOpenKeyboardRow.classList.add('hidden');
+      if (els.btnMobileBackspaceRow) els.btnMobileBackspaceRow.classList.add('hidden');
       if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
     }
   }
@@ -11625,14 +11655,162 @@
   if (els.btnMobileBackspace) {
     bindHoldStepperButton(els.btnMobileBackspace, backspaceRecallDigit);
   }
-
-  if (els.btnMobileOpenKeyboard) {
-    els.btnMobileOpenKeyboard.addEventListener('click', () => {
-      if (runtime.phase !== 'RECALL') return;
-      runtime.mobileUseSystemKeyboard = true;
-      applyMobileRecallInputMode({ focusSystemKeyboard: true });
-    });
+  if (els.btnMobileBackspaceRow) {
+    bindHoldStepperButton(els.btnMobileBackspaceRow, backspaceRecallDigit);
   }
+
+  const openMobileSystemKeyboard = () => {
+    if (runtime.phase !== 'RECALL') return;
+    runtime.mobileUseSystemKeyboard = true;
+    applyMobileRecallInputMode({ focusSystemKeyboard: true });
+  };
+  if (els.btnMobileOpenKeyboard) {
+    els.btnMobileOpenKeyboard.addEventListener('click', openMobileSystemKeyboard);
+  }
+  if (els.btnMobileOpenKeyboardRow) {
+    els.btnMobileOpenKeyboardRow.addEventListener('click', openMobileSystemKeyboard);
+  }
+
+  function hasOpenBackClosableState() {
+    if (window.CloudSync?.isModalOpen?.()) return true;
+    if (window.StatsManager?.isOpen?.()) return true;
+    if (window.CasilleroManager?.isOpen?.()) return true;
+    if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) return true;
+    if (!els.editorContextMenu.classList.contains('hidden')) return true;
+    if (!els.hotkeysConfigBody.classList.contains('hidden')) return true;
+    if (!els.decGroupsPopover.classList.contains('hidden')) return true;
+    if (els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) return true;
+    if (!els.presetsPopover.classList.contains('hidden')) return true;
+    if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden')) return true;
+    if (hasOpenMobileDrawer()) return true;
+    if (runtime.phase !== 'IDLE') return true;
+    if (runtime.zenPinned) return true;
+    return false;
+  }
+
+  function handleMobileBackAction() {
+    if (window.CloudSync?.isModalOpen?.()) {
+      window.CloudSync.closeModal();
+      return;
+    }
+    if (window.StatsManager?.isOpen?.()) {
+      window.StatsManager.close();
+      return;
+    }
+    if (window.CasilleroManager?.isOpen?.()) {
+      if (typeof window.CasilleroManager.handleEscape === 'function') {
+        window.CasilleroManager.handleEscape();
+      } else {
+        window.CasilleroManager.close();
+      }
+      return;
+    }
+    if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) {
+      closeDesktopMenu();
+      return;
+    }
+    if (!els.editorContextMenu.classList.contains('hidden')) {
+      hideEditorContextMenu();
+      return;
+    }
+    if (!els.hotkeysConfigBody.classList.contains('hidden')) {
+      closeHotkeysPopover();
+      return;
+    }
+    if (!els.decGroupsPopover.classList.contains('hidden')) {
+      closeDecGroupsPopover();
+      return;
+    }
+    if (els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
+      closeBinGroupsPopover();
+      return;
+    }
+    if (!els.presetsPopover.classList.contains('hidden')) {
+      if (runtime.presetOverwriteMode) exitPresetOverwriteMode();
+      else closePresetsPopover();
+      return;
+    }
+    if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden')) {
+      if (runtime.panelOverwriteMode) exitPanelOverwriteMode();
+      else closePanelsPopover();
+      return;
+    }
+    if (hasOpenMobileDrawer()) {
+      closeMobileDrawers();
+      return;
+    }
+    if (runtime.phase === 'EDITOR') {
+      if (runtime.editorReorderState) {
+        exitEditorReorderMode();
+      } else if (runtime.selectedSlots.size > 0) {
+        runtime.selectedSlots.clear();
+        updateSelectionVisuals();
+      } else {
+        goToIdle();
+      }
+      return;
+    }
+    if (isTrainingPhase()) {
+      abortTrainingToIdle();
+      return;
+    }
+    if (runtime.phase !== 'IDLE') {
+      goToIdle();
+      return;
+    }
+    if (runtime.zenPinned) {
+      runtime.zenPinned = false;
+      updateZenState();
+      renderIdlePreview();
+    }
+  }
+
+  function syncMobileBackGuard() {
+    if (isMobileViewport() && hasOpenBackClosableState()) {
+      if (!runtime.backGuardActive) {
+        try {
+          history.pushState({ smBackGuard: true }, '');
+          runtime.backGuardActive = true;
+        } catch {}
+      }
+    } else if (runtime.backGuardActive && history.state?.smBackGuard) {
+      runtime.suppressBackGuardPop = true;
+      runtime.backGuardActive = false;
+      try {
+        history.back();
+      } catch {
+        runtime.suppressBackGuardPop = false;
+      }
+    }
+  }
+
+  window.addEventListener('popstate', () => {
+    runtime.backGuardActive = false;
+    if (runtime.suppressBackGuardPop) {
+      runtime.suppressBackGuardPop = false;
+      return;
+    }
+    if (hasOpenBackClosableState()) {
+      handleMobileBackAction();
+      if (hasOpenBackClosableState() && isMobileViewport()) {
+        try {
+          history.pushState({ smBackGuard: true }, '');
+          runtime.backGuardActive = true;
+        } catch {}
+      }
+    }
+  });
+
+  document.addEventListener('click', () => {
+    if (isMobileViewport()) {
+      setTimeout(syncMobileBackGuard, 0);
+    }
+  });
+  window.addEventListener('speed-memory-casillero-updated', () => {
+    if (isMobileViewport()) {
+      setTimeout(syncMobileBackGuard, 0);
+    }
+  });
 
   if (els.btnMobileShowNumpad) {
     els.btnMobileShowNumpad.addEventListener('click', () => {

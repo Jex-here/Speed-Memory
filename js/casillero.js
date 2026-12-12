@@ -506,6 +506,7 @@
   let data = createDefaultData();
   let saveTimer = null;
   let clearAllConfirmTimer = null;
+  let derivedUpdateTimer = null;
 
   const ui = {
     open: false,
@@ -546,6 +547,7 @@
     btnCasImport: document.getElementById('btn-cas-import'),
     btnImportDecimals: document.getElementById('btn-cas-import-decimals'),
     inputCasImport: document.getElementById('input-cas-import'),
+    clearSlot: document.getElementById('cas-clear-slot'),
     filterBtns: document.querySelectorAll('.cas-filter-btn'),
     derivedBar: document.getElementById('cas-derived-bar'),
     advWarning: document.getElementById('cas-adv-warning'),
@@ -566,6 +568,14 @@
       saveTimer = null;
     }
     await window.SpeedMemoryDB.set('casillero', data);
+  }
+
+  function scheduleDerivedUpdate() {
+    if (derivedUpdateTimer) clearTimeout(derivedUpdateTimer);
+    derivedUpdateTimer = setTimeout(() => {
+      derivedUpdateTimer = null;
+      updateAdvancedDerivedAndConflicts();
+    }, 120);
   }
 
   function resetClearAllConfirm() {
@@ -856,6 +866,9 @@
 
     els.viewSimple.classList.toggle('hidden', mode !== 'simple');
     els.viewAdvanced.classList.toggle('hidden', mode !== 'advanced');
+    if (els.subviewTabs) {
+      els.subviewTabs.classList.toggle('hidden', mode !== 'advanced');
+    }
   }
 
   function updateSimpleConflictsInPlace() {
@@ -1217,7 +1230,13 @@
         chipsWrap.appendChild(chip);
       }
 
-      els.derivedBar.append(chipsWrap, buildClearAllButton());
+      if (els.clearSlot) {
+        els.clearSlot.innerHTML = '';
+        els.clearSlot.appendChild(buildClearAllButton());
+        els.derivedBar.append(chipsWrap);
+      } else {
+        els.derivedBar.append(chipsWrap, buildClearAllButton());
+      }
 
       // Banner de aviso (error de importación o conflicto de consonantes)
       if (ui.importError) {
@@ -1256,7 +1275,9 @@
     const analysis = analyzeAdvancedBinaries(ui.binaryBits);
     els.derivedBar.innerHTML = '';
     const chipsWrap = document.createElement('div');
-    chipsWrap.className = `cas-derived-chips${ui.binaryBits === 4 ? ' is-bin-4-grid' : ''}`;
+    chipsWrap.className = `cas-derived-chips${
+      ui.binaryBits === 4 ? ' is-bin-4-grid' : ui.binaryBits === 3 ? ' is-bin-3-grid' : ''
+    }`;
 
     generateBinaryCodes(ui.binaryBits).forEach((chunk) => {
       const toks = analysis.chunkToTokens.get(chunk) || [];
@@ -1271,7 +1292,13 @@
       chipsWrap.appendChild(chip);
     });
 
-    els.derivedBar.append(chipsWrap, buildClearAllButton());
+    if (els.clearSlot) {
+      els.clearSlot.innerHTML = '';
+      els.clearSlot.appendChild(buildClearAllButton());
+      els.derivedBar.append(chipsWrap);
+    } else {
+      els.derivedBar.append(chipsWrap, buildClearAllButton());
+    }
 
     if (ui.importError) {
       els.advWarning.textContent = ui.importError;
@@ -1402,7 +1429,7 @@
         }
       }
 
-      input.addEventListener('input', () => {
+      input.addEventListener('input', (e) => {
         ui.importError = '';
         resetClearAllConfirm();
         const val = input.value;
@@ -1412,6 +1439,16 @@
           delete wordsMap[code];
         }
         scheduleSave();
+        if (!e.isComposing) {
+          scheduleDerivedUpdate();
+        }
+      });
+
+      input.addEventListener('blur', () => {
+        if (derivedUpdateTimer) {
+          clearTimeout(derivedUpdateTimer);
+          derivedUpdateTimer = null;
+        }
         updateAdvancedDerivedAndConflicts();
       });
 
