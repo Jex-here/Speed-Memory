@@ -1930,6 +1930,20 @@
     return borrow ? `#${borrow.num}` : '';
   }
 
+  function getWordForDrill(discipline, code, binaryBits = 3, binaryRows = 1) {
+    if (discipline === 'decimals') {
+      const len = String(code || '').length;
+      const word = (data.decimals?.wordsBySize?.[len]?.[code] || '').trim();
+      if (word) return word;
+      if (len === 1) return (data.decimals?.simpleLetters?.[code] || '').trim();
+      return '';
+    }
+    if (Number(binaryRows) === 1) {
+      return getBinaryDisplayWord(code, binaryBits);
+    }
+    return (data.binaries?.wordsByBits?.[binaryBits]?.[code] || '').trim();
+  }
+
   function getHotkeySummaryText(discipline = 'decimals', binaryBits = 3) {
     const lookup = getHotkeyLookup(discipline, binaryBits);
     const byTarget = new Map();
@@ -1961,6 +1975,7 @@
     getBinaryNumberLookup,
     hasBinaryNumberMap,
     getBinaryPrimaryNumber,
-    getBinaryDisplayWord
+    getBinaryDisplayWord,
+    getWordForDrill
   };
 })();

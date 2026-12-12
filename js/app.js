@@ -581,7 +581,8 @@
       PREWAIT: document.getElementById('view-prewait'),
       MEMORIZE: document.getElementById('view-memorize'),
       RECALL: document.getElementById('view-recall-slow'),
-      RESULT: document.getElementById('view-result')
+      RESULT: document.getElementById('view-result'),
+      CAS_DRILL: document.getElementById('view-cas-drill')
     },
 
     idlePreviewWrap: document.getElementById('idle-preview-wrap'),
@@ -672,7 +673,20 @@
     resultDiff: document.getElementById('result-diff'),
     btnReviewResult: document.getElementById('btn-review-result'),
     kbdReviewResult: document.getElementById('kbd-review-result'),
-    btnNextRound: document.getElementById('btn-next-round')
+    btnNextRound: document.getElementById('btn-next-round'),
+
+    // Reconocimiento Flash de Casillero
+    casDrillMeta: document.getElementById('cas-drill-meta'),
+    casDrillCard: document.getElementById('cas-drill-card'),
+    casDrillCode: document.getElementById('cas-drill-code'),
+    casDrillReveal: document.getElementById('cas-drill-reveal'),
+    casDrillWord: document.getElementById('cas-drill-word'),
+    casDrillRevCode: document.getElementById('cas-drill-rev-code'),
+    casDrillTime: document.getElementById('cas-drill-time'),
+    casDrillActions: document.getElementById('cas-drill-actions'),
+    btnCasDrillFail: document.getElementById('btn-cas-drill-fail'),
+    btnCasDrillNext: document.getElementById('btn-cas-drill-next'),
+    btnCasDrillExit: document.getElementById('btn-cas-drill-exit')
   };
 
   // --- UTILIDADES MÓVILES Y CAJONES LATERALES (≤ 960px) ---
@@ -1145,7 +1159,7 @@
     const def = buildCanonicalDefaultProfile(disc, defaultDuration);
     const out = {};
 
-    if ((profile.mode === 'slow' || profile.mode === 'fast') && profile.mode !== def.mode) {
+    if (['slow', 'fast', 'casillero'].includes(profile.mode) && profile.mode !== def.mode) {
       out.mode = profile.mode;
     }
     if (Number.isFinite(Number(profile.duration)) && Number(profile.duration) !== defaultDuration) {
@@ -1265,7 +1279,7 @@
       : def.fontSize;
 
     const expanded = {
-      mode: profile.mode === 'fast' ? 'fast' : 'slow',
+      mode: ['slow', 'fast', 'casillero'].includes(profile.mode) ? profile.mode : 'slow',
       duration: dur,
       countdown,
       fontSize,
@@ -1583,7 +1597,7 @@
   function applyDisciplineProfile(profile, disc = config.discipline) {
     if (!isPlainJsonObj(profile)) return;
 
-    if (profile.mode === 'slow' || profile.mode === 'fast') {
+    if (['slow', 'fast', 'casillero'].includes(profile.mode)) {
       config.mode = profile.mode;
     }
     if (Number.isFinite(Number(profile.duration))) {
@@ -1766,9 +1780,7 @@
       localStorage.setItem(
         BOOT_CACHE_KEY,
         JSON.stringify({
-          config,
-          panels,
-          internalPresets
+          config
         })
       );
     } catch {}
@@ -1777,13 +1789,27 @@
   function hydrateFromBootCacheSync() {
     try {
       const raw = localStorage.getItem(BOOT_CACHE_KEY);
-      if (!raw) return false;
-      const cached = JSON.parse(raw);
-      if (!isPlainJsonObj(cached) || hasUnsafeJsonKeys(cached)) return false;
+      const cached = raw ? JSON.parse(raw) : null;
+      const rawDbConfig = localStorage.getItem('smpro_db_config');
+      const rawDbPanels = localStorage.getItem('smpro_db_panels');
+      const rawDbPresets = localStorage.getItem('smpro_db_configPresets');
 
-      config = mergeConfig(cached.config);
-      panels = mergePanels(cached.panels);
-      internalPresets = mergeInternalPresets(cached.internalPresets);
+      const srcConfig = rawDbConfig ? JSON.parse(rawDbConfig) : cached?.config;
+      const srcPanels = rawDbPanels ? JSON.parse(rawDbPanels) : cached?.panels;
+      const srcPresets = rawDbPresets ? JSON.parse(rawDbPresets) : cached?.internalPresets;
+
+      if (!srcConfig && !isPlainJsonObj(cached)) return false;
+      if (
+        (srcConfig && hasUnsafeJsonKeys(srcConfig)) ||
+        (srcPanels && hasUnsafeJsonKeys(srcPanels)) ||
+        (srcPresets && hasUnsafeJsonKeys(srcPresets))
+      ) {
+        return false;
+      }
+
+      config = mergeConfig(srcConfig);
+      panels = mergePanels(srcPanels);
+      internalPresets = mergeInternalPresets(srcPresets);
       reconcileSlotPresets();
       saveCurrentIntoActiveTimeSlot(config.discipline);
       syncUI();
@@ -1815,7 +1841,7 @@
     if (!isPlainJsonObj(saved)) return merged;
 
     merged.discipline = saved.discipline === 'binaries' ? 'binaries' : 'decimals';
-    merged.mode = saved.mode === 'fast' ? 'fast' : 'slow';
+    merged.mode = ['slow', 'fast', 'casillero'].includes(saved.mode) ? saved.mode : 'slow';
 
     const durVal = Number(saved.duration);
     merged.duration = Number.isFinite(durVal)
@@ -1909,12 +1935,21 @@
       3: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[3], 3),
       4: sanitizeBinaryListForBits(saved.allowedBinariesByBits?.[4], 4)
     };
-    merged.allowedBinaryGroupsByBits = {
-      1: Array.isArray(saved.allowedBinaryGroupsByBits?.[1]) ? sanitizeBinaryListForBits(saved.allowedBinaryGroupsByBits[1], 2) : null,
-      2: Array.isArray(saved.allowedBinaryGroupsByBits?.[2]) ? sanitizeBinaryListForBits(saved.allowedBinaryGroupsByBits[2], 4) : null,
-      3: Array.isArray(saved.allowedBinaryGroupsByBits?.[3]) ? sanitizeBinaryListForBits(saved.allowedBinaryGroupsByBits[3], 6) : null,
-      4: Array.isArray(saved.allowedBinaryGroupsByBits?.[4]) ? sanitizeBinaryListForBits(saved.allowedBinaryGroupsByBits[4], 8) : null
-    };
+    merged.allowedBinaryGroupsByBits = {};
+    if (isPlainJsonObj(saved.allowedBinaryGroupsByBits)) {
+      Object.entries(saved.allowedBinaryGroupsByBits).forEach(([k, val]) => {
+        if (!Array.isArray(val)) return;
+        const m = /^([1-4])x([2-3])$/.exec(k);
+        if (m) {
+          merged.allowedBinaryGroupsByBits[k] = sanitizeBinaryListForBits(
+            val,
+            Number(m[1]) * Number(m[2])
+          );
+        } else if (/^[1-4]$/.test(k)) {
+          merged.allowedBinaryGroupsByBits[k] = sanitizeBinaryListForBits(val, Number(k) * 2);
+        }
+      });
+    }
     merged.activeBinaryPanelId = sanitizeSafeId(saved.activeBinaryPanelId);
 
     const fallbackDecSlot =
@@ -4572,8 +4607,246 @@
     return true;
   }
 
+  // --- MOTOR DE RECONOCIMIENTO FLASH DEL CASILLERO ---
+  const CAS_DRILL_SRS_KEY = 'sm_casillero_srs_v1';
+
+  function loadCasDrillSrs() {
+    try {
+      const raw = localStorage.getItem(CAS_DRILL_SRS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveCasDrillSrs(srsMap) {
+    try {
+      localStorage.setItem(CAS_DRILL_SRS_KEY, JSON.stringify(srsMap));
+    } catch {}
+  }
+
+  function getCasDrillSrsKey(code) {
+    if (config.discipline === 'decimals') {
+      return `decimals:${getCurrentDecimalGroupSize()}:${code}`;
+    }
+    return `binaries:${getCurrentBinaryGroupSize()}x${getCurrentBinaryRows()}:${code}`;
+  }
+
+  function getCasDrillPool() {
+    if (config.discipline === 'decimals') {
+      const size = getCurrentDecimalGroupSize();
+      const custom = getCustomDecimalGroupPool(size);
+      if (custom !== null) return [...custom];
+      const digits = config.allowedDecimals.map(String);
+      if (size === 1) return digits;
+      const list = [];
+      const build = (prefix, depth) => {
+        if (depth === size) {
+          list.push(prefix);
+          return;
+        }
+        for (let i = 0; i < digits.length; i++) {
+          build(prefix + digits[i], depth + 1);
+        }
+      };
+      build('', 0);
+      return list;
+    }
+
+    const bits = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    const custom = getCustomBinaryGroupPool(bits, rows);
+    if (custom !== null) return [...custom];
+    const chains = getActiveBinaryPool(bits);
+    if (rows === 1) return [...chains];
+    const list = [];
+    const build = (prefix, depth) => {
+      if (depth === rows) {
+        list.push(prefix);
+        return;
+      }
+      for (let i = 0; i < chains.length; i++) {
+        build(prefix + chains[i], depth + 1);
+      }
+    };
+    build('', 0);
+    return list;
+  }
+
+  function pickWeightedCasDrillCode(pool, recentCodes, srsMap) {
+    if (pool.length === 0) return null;
+    if (pool.length === 1) return pool[0];
+    const cooldown = Math.min(4, pool.length - 1);
+    const recentSet = new Set(recentCodes.slice(-cooldown));
+    const candidates = pool.filter((c) => !recentSet.has(c));
+    const active = candidates.length > 0 ? candidates : pool;
+
+    let totalW = 0;
+    const weights = active.map((code) => {
+      const entry = srsMap[getCasDrillSrsKey(code)];
+      // Los elementos nuevos parten con peso 1.4 para priorizarse ligeramente sobre los ya dominados
+      const w = entry && typeof entry.weight === 'number' ? entry.weight : 1.4;
+      totalW += w;
+      return w;
+    });
+
+    let r = Math.random() * totalW;
+    for (let i = 0; i < active.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return active[i];
+    }
+    return active[active.length - 1];
+  }
+
+  function recordCasDrillOutcome(code, elapsedMs, isError) {
+    const srsMap = loadCasDrillSrs();
+    const key = getCasDrillSrsKey(code);
+    const prev = srsMap[key] || { weight: 1.4, lastMs: 0, avgMs: 0, count: 0 };
+    let nextWeight = prev.weight;
+
+    if (isError) {
+      nextWeight = Math.min(6.0, Math.max(2.2, prev.weight * 1.8));
+    } else if (elapsedMs < 700) {
+      nextWeight = Math.max(0.25, prev.weight * 0.65);
+    } else if (elapsedMs < 1300) {
+      nextWeight = Math.max(0.45, prev.weight * 0.85);
+    } else if (elapsedMs < 2200) {
+      nextWeight = Math.min(5.0, prev.weight * 1.25);
+    } else {
+      nextWeight = Math.min(6.0, prev.weight * 1.6);
+    }
+
+    const nextCount = (prev.count || 0) + 1;
+    const nextAvg =
+      prev.count > 0 ? Math.round(prev.avgMs * 0.7 + elapsedMs * 0.3) : elapsedMs;
+
+    srsMap[key] = {
+      weight: Math.round(nextWeight * 100) / 100,
+      lastMs: elapsedMs,
+      avgMs: nextAvg,
+      count: nextCount
+    };
+    saveCasDrillSrs(srsMap);
+  }
+
+  function updateCasDrillMetaUI() {
+    if (!els.casDrillMeta || !runtime.casDrill) return;
+    const d = runtime.casDrill;
+    const avgTxt =
+      d.count > 0 ? ` · Media: ${(d.totalMs / d.count / 1000).toFixed(2)} s` : '';
+    els.casDrillMeta.textContent = `${d.count} flashes${avgTxt} · Grupo: ${d.pool.length}`;
+  }
+
+  function showNextCasDrillStimulus() {
+    const d = runtime.casDrill;
+    if (!d) return;
+    const srsMap = loadCasDrillSrs();
+    const code = pickWeightedCasDrillCode(d.pool, d.recent, srsMap);
+    if (!code) return;
+
+    d.currentCode = code;
+    d.stage = 'STIMULUS';
+    d.startTime = performance.now();
+    d.lastElapsedMs = 0;
+    d.recent.push(code);
+    if (d.recent.length > 12) d.recent.shift();
+
+    if (els.casDrillCode) {
+      els.casDrillCode.innerHTML = '';
+      els.casDrillCode.classList.remove('hidden');
+      if (config.discipline === 'binaries' && getCurrentBinaryRows() > 1) {
+        const bits = getCurrentBinaryGroupSize();
+        const mat = formatSlotContentHTML(code, 0, 'binaries', bits, getCurrentBinaryRows());
+        els.casDrillCode.innerHTML = mat.html;
+      } else {
+        els.casDrillCode.textContent = code;
+      }
+    }
+
+    if (els.casDrillReveal) els.casDrillReveal.classList.add('hidden');
+    if (els.casDrillActions) els.casDrillActions.classList.add('hidden');
+    updateCasDrillMetaUI();
+  }
+
+  function revealCasilleroDrill() {
+    const d = runtime.casDrill;
+    if (!d || d.stage !== 'STIMULUS') return;
+    const elapsedMs = Math.max(50, Math.round(performance.now() - d.startTime));
+    d.lastElapsedMs = elapsedMs;
+    d.stage = 'REVEAL';
+
+    const bits = getCurrentBinaryGroupSize();
+    const rows = getCurrentBinaryRows();
+    const word =
+      window.CasilleroManager?.getWordForDrill?.(config.discipline, d.currentCode, bits, rows) || '';
+
+    if (els.casDrillCode) els.casDrillCode.classList.add('hidden');
+    if (els.casDrillWord) {
+      els.casDrillWord.textContent = word || 'Sin palabra en casillero';
+      els.casDrillWord.classList.toggle('is-empty', !word);
+    }
+    if (els.casDrillRevCode) {
+      if (config.discipline === 'binaries' && rows > 1) {
+        const mat = formatSlotContentHTML(d.currentCode, 0, 'binaries', bits, rows);
+        els.casDrillRevCode.innerHTML = mat.html;
+      } else {
+        els.casDrillRevCode.textContent = d.currentCode;
+      }
+    }
+    if (els.casDrillTime) {
+      els.casDrillTime.textContent = `${(elapsedMs / 1000).toFixed(2)} s`;
+      els.casDrillTime.classList.remove('is-fast', 'is-slow');
+      if (elapsedMs < 800) els.casDrillTime.classList.add('is-fast');
+      else if (elapsedMs > 1500) els.casDrillTime.classList.add('is-slow');
+    }
+    if (els.casDrillReveal) els.casDrillReveal.classList.remove('hidden');
+    if (els.casDrillActions) els.casDrillActions.classList.remove('hidden');
+  }
+
+  function advanceCasilleroDrill(isError = false) {
+    const d = runtime.casDrill;
+    if (!d || d.stage !== 'REVEAL') return;
+    recordCasDrillOutcome(d.currentCode, d.lastElapsedMs, isError);
+    d.count += 1;
+    d.totalMs += d.lastElapsedMs;
+    showNextCasDrillStimulus();
+  }
+
+  function startCasilleroDrill() {
+    const pool = getCasDrillPool();
+    if (pool.length === 0) {
+      showWarning('Selecciona al menos una agrupación o cadena permitida.');
+      return;
+    }
+    closeDesktopMenu();
+    closeMobileDrawers();
+    if (document.activeElement) document.activeElement.blur();
+    clearTimers();
+    runtime.startKeyArmed = false;
+
+    runtime.casDrill = {
+      pool,
+      recent: [],
+      currentCode: '',
+      stage: 'STIMULUS',
+      startTime: 0,
+      lastElapsedMs: 0,
+      count: 0,
+      totalMs: 0
+    };
+    runtime.phase = 'CAS_DRILL';
+    setView('CAS_DRILL');
+    updateZenState();
+    showNextCasDrillStimulus();
+  }
+
   function startRound() {
     if (!validateBeforeStart()) return;
+    if (config.mode === 'casillero') {
+      startCasilleroDrill();
+      return;
+    }
     closeDesktopMenu();
     closeMobileDrawers();
     if (document.activeElement) document.activeElement.blur();
@@ -11482,6 +11755,7 @@
       }
     }
     syncUI();
+    writeBootCache();
     if (!els.presetsPopover.classList.contains('hidden')) {
       renderPresetsPopover();
     }
@@ -12107,6 +12381,30 @@
       return;
     }
 
+    // 5b. Durante el modo flash de reconocimiento del casillero
+    if (runtime.phase === 'CAS_DRILL') {
+      if (isTypingInOtherInput) return;
+      if (normKey === hk.start || e.code === 'Space' || e.key === 'Enter') {
+        e.preventDefault();
+        if (runtime.casDrill?.stage === 'STIMULUS') {
+          revealCasilleroDrill();
+        } else {
+          advanceCasilleroDrill(false);
+        }
+        return;
+      }
+      if (e.key.toLowerCase() === 'x' && runtime.casDrill?.stage === 'REVEAL') {
+        e.preventDefault();
+        advanceCasilleroDrill(true);
+        return;
+      }
+      if (normKey === hk.casillero) {
+        e.preventDefault();
+        openCasilleroFromAnyPhase();
+      }
+      return;
+    }
+
     // 6. Pantallas de espera / resultado / historial
     if (runtime.phase === 'IDLE' || runtime.phase === 'RESULT' || runtime.phase === 'HISTORY') {
       if (isTypingInOtherInput) return;
@@ -12160,6 +12458,34 @@
       }
     }
   });
+
+  if (els.casDrillCard) {
+    els.casDrillCard.addEventListener('click', () => {
+      if (runtime.phase !== 'CAS_DRILL') return;
+      if (runtime.casDrill?.stage === 'STIMULUS') {
+        revealCasilleroDrill();
+      } else {
+        advanceCasilleroDrill(false);
+      }
+    });
+  }
+  if (els.btnCasDrillFail) {
+    els.btnCasDrillFail.addEventListener('click', (e) => {
+      e.stopPropagation();
+      advanceCasilleroDrill(true);
+    });
+  }
+  if (els.btnCasDrillNext) {
+    els.btnCasDrillNext.addEventListener('click', (e) => {
+      e.stopPropagation();
+      advanceCasilleroDrill(false);
+    });
+  }
+  if (els.btnCasDrillExit) {
+    els.btnCasDrillExit.addEventListener('click', () => {
+      goToIdle();
+    });
+  }
 
   window.addEventListener('keyup', (e) => {
     if (config.startTrigger !== 'keyup' || !runtime.startKeyArmed) return;

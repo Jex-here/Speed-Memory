@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=105" />
+  <link rel="stylesheet" href="css/styles.css?v=108" />
   <script>
     (function () {
       try {
@@ -40,7 +40,7 @@
           metaTheme.setAttribute('content', isLight ? '#eef2f6' : '#0b0f17');
         }
         document.documentElement.classList.add('app-hydrating');
-        if (!localStorage.getItem('speed_memory_boot_cache_v1')) {
+        if (!localStorage.getItem('smpro_db_config') && !localStorage.getItem('speed_memory_boot_cache_v1')) {
           document.documentElement.classList.add('app-first-load');
         }
       } catch (e) {}
@@ -247,6 +247,7 @@
         <div class="segmented">
           <button class="seg-btn active" data-mode="slow">Lento</button>
           <button class="seg-btn" data-mode="fast">Rápido</button>
+          <button class="seg-btn" data-mode="casillero" title="Práctica flash de reconocimiento del casillero">Casillero</button>
         </div>
       </section>
 
@@ -764,6 +765,30 @@
         <div class="action-row">
           <button id="btn-review-result" class="secondary-btn" type="button" aria-pressed="false">Revisar <kbd id="kbd-review-result">R</kbd></button>
           <button id="btn-next-round" class="primary-btn">Siguiente intento <kbd id="kbd-next-round">Espacio</kbd></button>
+        </div>
+      </div>
+
+      <!-- 8. RECONOCIMIENTO FLASH DE CASILLERO -->
+      <div id="view-cas-drill" class="stage-view">
+        <div class="cas-drill-shell">
+          <div class="cas-drill-topbar">
+            <span id="cas-drill-meta" class="cas-drill-meta"></span>
+            <button type="button" id="btn-cas-drill-exit" class="secondary-btn compact-btn">Salir <kbd>Esc</kbd></button>
+          </div>
+          <div id="cas-drill-card" class="cas-drill-card" role="button" tabindex="0" aria-label="Revelar o avanzar flash">
+            <div id="cas-drill-code" class="cas-drill-code"></div>
+            <div id="cas-drill-reveal" class="cas-drill-reveal hidden">
+              <div id="cas-drill-word" class="cas-drill-word"></div>
+              <div class="cas-drill-sub">
+                <span id="cas-drill-rev-code" class="cas-drill-rev-code"></span>
+                <span id="cas-drill-time" class="cas-drill-time"></span>
+              </div>
+            </div>
+          </div>
+          <div id="cas-drill-actions" class="cas-drill-actions hidden">
+            <button type="button" id="btn-cas-drill-fail" class="secondary-btn cas-drill-fail-btn">Fallo <kbd>X</kbd></button>
+            <button type="button" id="btn-cas-drill-next" class="primary-btn cas-drill-next-btn">Siguiente <kbd>Espacio</kbd></button>
+          </div>
         </div>
       </div>
     </section>
@@ -1403,10 +1428,10 @@
 
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
-  <script src="js/casillero.js?v=83"></script>
+  <script src="js/casillero.js?v=84"></script>
   <script src="js/stats.js?v=70"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=68"></script>
-  <script src="js/app.js?v=128"></script>
+  <script src="js/app.js?v=133"></script>
 </body>
 </html>

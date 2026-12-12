@@ -6383,3 +6383,176 @@ html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb:hover {
   border: 2px solid transparent;
   background-clip: padding-box;
 }
+
+/* =========================================================
+   MODO FLASH DE RECONOCIMIENTO DEL CASILLERO
+   ========================================================= */
+.cas-drill-shell {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.cas-drill-topbar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cas-drill-meta {
+  font-size: 0.84rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cas-drill-card {
+  width: 100%;
+  min-height: 250px;
+  padding: 28px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.14s ease, transform 0.08s ease;
+}
+
+.cas-drill-card:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.cas-drill-card:active {
+  transform: scale(0.992);
+}
+
+.cas-drill-code {
+  font-family: var(--mono);
+  font-size: clamp(2.6rem, 8vw, 4rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cas-drill-code .slot-matrix {
+  align-items: center;
+}
+
+.cas-drill-code .slot-matrix-row {
+  text-align: center;
+}
+
+.cas-drill-reveal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.cas-drill-word {
+  font-size: clamp(2.4rem, 7.5vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--accent);
+  text-align: center;
+}
+
+.cas-drill-word.is-empty {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 1.35rem;
+}
+
+.cas-drill-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.cas-drill-rev-code {
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.cas-drill-time {
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.cas-drill-time.is-fast {
+  background: rgba(34, 197, 94, 0.16);
+  color: var(--success);
+}
+
+.cas-drill-time.is-slow {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--warning);
+}
+
+.cas-drill-hint {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.cas-drill-actions {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.cas-drill-actions.hidden {
+  display: none;
+}
+
+.cas-drill-fail-btn {
+  flex: 0 0 auto;
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
+
+.cas-drill-fail-btn:hover {
+  border-color: var(--danger);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.cas-drill-next-btn {
+  flex: 1 1 auto;
+  max-width: 240px;
+}
+
+html[data-theme="light"] .cas-drill-card {
+  background: #ffffff;
+}
+
+html[data-theme="light"] .cas-drill-fail-btn {
+  color: #dc2626;
+}

@@ -1,14 +1,14 @@
-const CACHE_NAME = 'speed-memory-pro-v143';
+const CACHE_NAME = 'speed-memory-pro-v148';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './css/styles.css?v=105',
+  './css/styles.css?v=108',
   './js/db.js',
-  './js/casillero.js?v=83',
+  './js/casillero.js?v=84',
   './js/stats.js?v=70',
   './js/supabase-config.js?v=64',
   './js/cloud.js?v=68',
-  './js/app.js?v=128',
+  './js/app.js?v=133',
   './img/ruri.png',
   './manifest.json'
 ];
