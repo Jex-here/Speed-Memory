@@ -4214,18 +4214,25 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   .cas-top-right {
     width: 100%;
     gap: 4px;
-    justify-content: flex-end;
+    justify-content: space-between;
     flex-wrap: nowrap;
+    overflow: hidden;
   }
 
   #cas-bin-bits-bar {
-    margin-right: auto;
-    flex-shrink: 0;
+    margin-right: 0;
+    flex-shrink: 1;
+    min-width: 0;
   }
 
   #cas-subview-tabs {
+    margin-left: 0;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  #cas-subview-tabs.hidden + .cas-mode-tabs {
     margin-left: auto;
-    flex-shrink: 0;
   }
 
   .cas-top-right .compact-seg,
@@ -4236,14 +4243,15 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
 
   .cas-top-right .cas-bits-btn,
   .cas-top-right .cas-subview-btn {
-    padding: 4px 5px;
-    font-size: 0.68rem;
+    padding: 4px 4px;
+    font-size: 0.64rem;
+    letter-spacing: -0.02em;
     white-space: nowrap;
   }
 
   .cas-top-right .cas-mode-btn {
-    padding: 4px 6px;
-    font-size: 0.7rem;
+    padding: 4px 5px;
+    font-size: 0.66rem;
     white-space: nowrap;
   }
 
@@ -4255,6 +4263,10 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
 
   .cas-body {
     padding: 8px 12px 10px;
+  }
+
+  .cas-view {
+    gap: 6px;
   }
 
   .cas-simple-grid {
@@ -5802,14 +5814,31 @@ html[data-theme="light"] .bin-recall-mode-bar {
 
   .cas-derived-chips.is-bin-3-grid .cas-derived-chip,
   .cas-derived-chips.is-bin-4-grid .cas-derived-chip {
-    padding: 3px 4px;
+    padding: 3px 6px;
     font-size: 0.71rem;
   }
 }
 
 .cas-derived-chips.is-bin-3-grid .cas-derived-chip,
 .cas-derived-chips.is-bin-4-grid .cas-derived-chip {
-  justify-content: center;
+  justify-content: flex-start;
+  padding: 4px 7px;
+  min-width: 0;
+}
+
+.cas-derived-chips.is-bin-3-grid .cas-derived-chip strong,
+.cas-derived-chips.is-bin-4-grid .cas-derived-chip strong {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.cas-derived-chips.is-bin-3-grid .cas-derived-chip span,
+.cas-derived-chips.is-bin-4-grid .cas-derived-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .cas-load-more-btn {
