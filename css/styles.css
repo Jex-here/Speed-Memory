@@ -5661,6 +5661,18 @@ html[data-theme="light"] .stats-search-input {
   .stats-all-grid {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   }
+
+  .stats-view-tabs {
+    width: 100%;
+    display: flex;
+  }
+
+  .stats-view-tabs .stats-tab-btn {
+    flex: 1 1 0;
+    padding: 6px 4px;
+    font-size: 0.78rem;
+    text-align: center;
+  }
 }
 
 
@@ -6738,7 +6750,7 @@ html[data-theme="light"] .stats-cas-detail-inline {
 .stats-cas-chart {
   width: 100%;
   height: auto;
-  max-height: 190px;
+  max-height: 220px;
   overflow: visible;
 }
 
@@ -6751,7 +6763,7 @@ html[data-theme="light"] .stats-cas-detail-inline {
 .stats-cas-axis-label {
   fill: var(--muted);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11.5px;
 }
 
 .stats-cas-line-raw {
@@ -6884,11 +6896,13 @@ html[data-theme="light"] .stats-cas-tile {
   }
 
   .stats-cas-tile {
-    padding: 7px 8px;
-    gap: 7px;
+    padding: 8px 10px;
+    justify-content: space-between;
+    gap: 8px;
   }
 
-  .stats-cas-word {
-    font-size: 0.82rem;
+  .stats-cas-word,
+  .stats-cas-count {
+    display: none;
   }
 }

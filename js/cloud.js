@@ -2,7 +2,7 @@
   const SYNC_SCHEMA_VERSION = 2;
   const UPLOAD_DEBOUNCE_MS = 1500;
   const META_STORAGE_KEY = 'smpro_cloud_sync_meta_v1';
-  const SYNCED_DB_KEYS = new Set(['config', 'panels', 'configPresets', 'casillero', 'stats']);
+  const SYNCED_DB_KEYS = new Set(['config', 'panels', 'configPresets', 'casillero', 'stats', 'casilleroSrs']);
 
   let supabaseClient = null;
   let uploadTimer = null;
@@ -73,7 +73,8 @@
       panels: Array.isArray(raw.panels) ? raw.panels : [],
       configPresets: raw.configPresets ?? { decimals: [], binaries: [] },
       casillero: raw.casillero ?? null,
-      stats: Array.isArray(raw.stats) ? raw.stats : []
+      stats: Array.isArray(raw.stats) ? raw.stats : [],
+      casilleroSrs: raw.casilleroSrs && typeof raw.casilleroSrs === 'object' ? raw.casilleroSrs : {}
     };
   }
 
@@ -413,7 +414,11 @@
         panels: fullPayload.panels,
         configPresets: fullPayload.configPresets,
         casillero: fullPayload.casillero,
-        stats: Array.isArray(fullPayload.stats) ? fullPayload.stats : []
+        stats: Array.isArray(fullPayload.stats) ? fullPayload.stats : [],
+        casilleroSrs:
+          fullPayload.casilleroSrs && typeof fullPayload.casilleroSrs === 'object'
+            ? fullPayload.casilleroSrs
+            : {}
       };
 
       const { data, error } = await supabaseClient
@@ -473,7 +478,11 @@
       panels: remoteRow.payload.panels,
       configPresets: remoteRow.payload.configPresets,
       casillero: remoteRow.payload.casillero,
-      stats: Array.isArray(remoteRow.payload.stats) ? remoteRow.payload.stats : []
+      stats: Array.isArray(remoteRow.payload.stats) ? remoteRow.payload.stats : [],
+      casilleroSrs:
+        remoteRow.payload.casilleroSrs && typeof remoteRow.payload.casilleroSrs === 'object'
+          ? remoteRow.payload.casilleroSrs
+          : {}
     };
 
     state.isApplyingRemote = true;

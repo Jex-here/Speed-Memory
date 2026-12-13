@@ -51,7 +51,6 @@
     btnCasClear: document.getElementById('btn-stats-cas-clear'),
     casEmpty: document.getElementById('stats-cas-empty'),
     casContent: document.getElementById('stats-cas-content'),
-    casKpiGrid: document.getElementById('stats-cas-kpi-grid'),
     casAllCount: document.getElementById('stats-cas-all-count'),
     casAll: document.getElementById('stats-cas-all'),
 
@@ -1069,32 +1068,6 @@
     ui.lastCasSlowestCodes = sortedSlow.slice(0, 12).map((it) => it.code);
     ui.lastCasFormat = ui.casFormat;
 
-    const totalFlashes = items.reduce((acc, it) => acc + it.count, 0);
-    const weightedAvgMs =
-      items.reduce((acc, it) => acc + it.avgMs * it.count, 0) / Math.max(1, totalFlashes);
-    const slowest = sortedSlow[0];
-
-    if (els.casKpiGrid) {
-      els.casKpiGrid.innerHTML = `
-        <div class="stats-kpi">
-          <span class="stats-kpi-label">Códigos practicados</span>
-          <strong class="stats-kpi-val">${items.length}</strong>
-        </div>
-        <div class="stats-kpi">
-          <span class="stats-kpi-label">Total flashes</span>
-          <strong class="stats-kpi-val">${totalFlashes}</strong>
-        </div>
-        <div class="stats-kpi">
-          <span class="stats-kpi-label">Tiempo medio</span>
-          <strong class="stats-kpi-val">${(weightedAvgMs / 1000).toFixed(2)} s</strong>
-        </div>
-        <div class="stats-kpi">
-          <span class="stats-kpi-label">Más lento</span>
-          <strong class="stats-kpi-val">${slowest.word ? `${escapeHtml(slowest.word)} · ` : ''}${(slowest.avgMs / 1000).toFixed(2)} s</strong>
-        </div>
-      `;
-    }
-
     if (els.casAllCount) {
       els.casAllCount.textContent = `${items.length} códigos · pulsa uno para ver su evolución`;
     }
@@ -1104,29 +1077,14 @@
       card.className = 'stats-cas-detail-inline';
 
       const hist = sel.history || [];
-      const nonErrMs = hist.filter((h) => !h.err).map((h) => Number(h.ms));
-      const bestMs = nonErrMs.length > 0 ? Math.min(...nonErrMs) : sel.lastMs;
-
-      let trendHtml = '<span class="stats-cas-detail-val">—</span>';
-      if (hist.length >= 4) {
-        const half = Math.floor(hist.length / 2);
-        const firstAvg =
-          hist.slice(0, half).reduce((s, h) => s + Number(h.ms), 0) / Math.max(1, half);
-        const secondAvg =
-          hist.slice(half).reduce((s, h) => s + Number(h.ms), 0) / Math.max(1, hist.length - half);
-        const diffSec = (secondAvg - firstAvg) / 1000;
-        const sign = diffSec <= 0 ? '−' : '+';
-        const cls = diffSec <= -0.05 ? 'is-fast' : diffSec >= 0.05 ? 'is-slow' : '';
-        trendHtml = `<span class="stats-cas-detail-val ${cls}">${sign}${Math.abs(diffSec).toFixed(2)} s</span>`;
-      }
 
       let chartHtml = '';
       if (hist.length < 2) {
         chartHtml = `<p class="subtle stats-cas-detail-empty">Haz al menos 2 flashes nuevos de esta agrupación para ver su gráfica de evolución.</p>`;
       } else {
-        const W = 560;
-        const H = 165;
-        const padL = 42;
+        const W = 460;
+        const H = 195;
+        const padL = 44;
         const padR = 16;
         const padT = 16;
         const padB = 26;
@@ -1140,7 +1098,7 @@
         const yFor = (sec) => padT + plotH - (Math.min(maxVal, Math.max(0, sec)) / maxVal) * plotH;
 
         const maPts = vals.map((_, i) => {
-          const slice = vals.slice(Math.max(0, i - 2), i + 1);
+          const slice = vals.slice(Math.max(0, i - 4), i + 1);
           const avg = slice.reduce((a, b) => a + b, 0) / slice.length;
           return `${xFor(i).toFixed(1)},${yFor(avg).toFixed(1)}`;
         });
@@ -1152,7 +1110,7 @@
             const y = yFor(t).toFixed(1);
             return `
               <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" class="stats-cas-grid-line" />
-              <text x="${padL - 7}" y="${Number(y) + 3.5}" text-anchor="end" class="stats-cas-axis-label">${t.toFixed(1)}s</text>
+              <text x="${padL - 7}" y="${Number(y) + 4}" text-anchor="end" class="stats-cas-axis-label">${t.toFixed(1)}s</text>
             `;
           })
           .join('');
@@ -1171,7 +1129,7 @@
                   : 'is-mid';
             const dateTxt = h.ts ? ` · ${formatDateShort(h.ts)}` : '';
             const errTxt = h.err ? ' (Fallo)' : '';
-            return `<circle cx="${cx}" cy="${cy}" r="3.6" class="stats-cas-dot ${dotCls}"><title>#${i + 1}: ${sec.toFixed(2)} s${errTxt}${dateTxt}</title></circle>`;
+            return `<circle cx="${cx}" cy="${cy}" r="4.2" class="stats-cas-dot ${dotCls}"><title>#${i + 1}: ${sec.toFixed(2)} s${errTxt}${dateTxt}</title></circle>`;
           })
           .join('');
 
@@ -1186,7 +1144,7 @@
               <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="stats-cas-axis-label">#${hist.length}</text>
             </svg>
             <div class="stats-cas-legend">
-              <span><i class="legend-dot is-ma"></i>Media móvil (últimos 3)</span>
+              <span><i class="legend-dot is-ma"></i>Media móvil (últimos 5)</span>
               <span><i class="legend-dot is-fast"></i>&lt; 0.8 s</span>
               <span><i class="legend-dot is-slow"></i>&gt; 1.5 s</span>
               <span><i class="legend-dot is-err"></i>Fallo</span>
@@ -1202,13 +1160,6 @@
             <strong>${sel.word ? escapeHtml(sel.word) : 'Sin palabra'}</strong>
           </div>
           <button type="button" class="stats-cas-detail-close" aria-label="Cerrar detalle (Esc)" title="Cerrar detalle (Esc)">✕</button>
-        </div>
-        <div class="stats-cas-detail-kpis">
-          <div><span class="subtle">Intentos</span><span class="stats-cas-detail-val">${sel.count}</span></div>
-          <div><span class="subtle">Media</span><span class="stats-cas-detail-val">${(sel.avgMs / 1000).toFixed(2)} s</span></div>
-          <div><span class="subtle">Mejor</span><span class="stats-cas-detail-val is-fast">${(bestMs / 1000).toFixed(2)} s</span></div>
-          <div><span class="subtle">Fallos</span><span class="stats-cas-detail-val ${sel.errors > 0 ? 'is-err' : ''}">${sel.errors}</span></div>
-          <div><span class="subtle">Tendencia</span>${trendHtml}</div>
         </div>
         ${chartHtml}
       `;

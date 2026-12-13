@@ -4641,6 +4641,9 @@
     try {
       localStorage.setItem(CAS_DRILL_SRS_KEY, JSON.stringify(srsMap));
     } catch {}
+    if (window.SpeedMemoryDB && typeof window.SpeedMemoryDB.set === 'function') {
+      window.SpeedMemoryDB.set('casilleroSrs', srsMap);
+    }
   }
 
   function getCasDrillSrsKey(code) {
@@ -11677,6 +11680,11 @@
       payload.stats = statsData;
     }
 
+    const casSrs = loadCasDrillSrs();
+    if (casSrs && Object.keys(casSrs).length > 0) {
+      payload.casilleroSrs = casSrs;
+    }
+
     return payload;
   }
 
@@ -11768,6 +11776,13 @@
     }
     if (mergedStats) {
       await window.SpeedMemoryDB.set('stats', mergedStats, dbOpts);
+    }
+
+    if (parsed.casilleroSrs !== undefined && isPlainJsonObj(parsed.casilleroSrs) && !hasUnsafeJsonKeys(parsed.casilleroSrs)) {
+      try {
+        localStorage.setItem(CAS_DRILL_SRS_KEY, JSON.stringify(parsed.casilleroSrs));
+      } catch {}
+      await window.SpeedMemoryDB.set('casilleroSrs', parsed.casilleroSrs, dbOpts);
     }
 
     await window.CasilleroManager.reload();
@@ -12605,6 +12620,9 @@
       ? window.CasilleroManager.getData()
       : null;
     if (cas && cas.customDigits && Object.keys(cas.customDigits).length > 0) {
+      return true;
+    }
+    if (Object.keys(loadCasDrillSrs()).length > 0) {
       return true;
     }
     return false;
