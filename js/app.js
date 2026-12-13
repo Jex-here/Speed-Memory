@@ -4176,6 +4176,11 @@
   }
 
   function abortTrainingToIdle() {
+    if (runtime.phase === 'CAS_DRILL') {
+      runtime.casDrill = null;
+      goToIdle();
+      return;
+    }
     if (!isTrainingPhase()) return;
     if (runtime.currentItems.length > 0) {
       saveLastAttemptSnapshot();

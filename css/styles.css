@@ -3355,7 +3355,6 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   .config-panel,
   body.zen-active .config-panel {
     display: flex;
-    scrollbar-gutter: stable;
     position: fixed;
     top: 0;
     left: 0;
@@ -6438,15 +6437,11 @@ html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb:hover {
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition: border-color 0.14s ease, transform 0.08s ease;
+  transition: border-color 0.14s ease;
 }
 
 .cas-drill-card:hover {
   border-color: rgba(56, 189, 248, 0.45);
-}
-
-.cas-drill-card:active {
-  transform: scale(0.992);
 }
 
 body.casillero-mode .hide-in-casillero {
