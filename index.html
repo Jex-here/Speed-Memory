@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=111" />
+  <link rel="stylesheet" href="css/styles.css?v=113" />
   <script>
     (function () {
       try {
@@ -1214,10 +1214,15 @@
   <script>
     (function () {
       try {
+        var rawDb = localStorage.getItem('smpro_db_config');
         var raw = localStorage.getItem('speed_memory_boot_cache_v1');
-        if (!raw) return;
-        var cached = JSON.parse(raw);
-        var cfg = cached && cached.config;
+        var cfg = null;
+        if (rawDb) {
+          cfg = JSON.parse(rawDb);
+        } else if (raw) {
+          var cached = JSON.parse(raw);
+          cfg = cached && cached.config;
+        }
         if (!cfg || typeof cfg !== 'object') return;
 
         var isLight = cfg.theme === 'light';
@@ -1237,6 +1242,7 @@
         document.querySelectorAll('.seg-btn[data-mode]').forEach(function (b) {
           b.classList.toggle('active', b.dataset.mode === cfg.mode);
         });
+        document.body.classList.toggle('casillero-mode', cfg.mode === 'casillero');
         var btnMobHist = document.getElementById('btn-mobile-history');
         if (btnMobHist) btnMobHist.classList.toggle('hidden', cfg.mode !== 'fast');
 
@@ -1270,11 +1276,29 @@
         if (btnDecEditor) btnDecEditor.classList.toggle('has-custom-filter', decFreeMode);
 
         var decPoolEl = document.getElementById('dec-pool-container');
+        var activeDecSize = decFreeMode ? decBlock : (Number(cfg.decimalGrouping) || 2);
+        var decCustomGroups =
+          cfg.allowedDecimalGroupsBySize && Array.isArray(cfg.allowedDecimalGroupsBySize[activeDecSize])
+            ? cfg.allowedDecimalGroupsBySize[activeDecSize]
+            : null;
+        var btnDecGroups = document.getElementById('btn-dec-groups-settings');
+        if (btnDecGroups) btnDecGroups.classList.toggle('has-custom-filter', decCustomGroups !== null);
         if (decPoolEl) {
           var allowedDec = Array.isArray(cfg.allowedDecimals) ? cfg.allowedDecimals : [0,1,2,3,4,5,6,7,8,9];
+          var totalDecWith = Math.pow(10, activeDecSize) - Math.pow(9, activeDecSize);
           var decHtml = '';
           for (var d = 0; d <= 9; d++) {
-            decHtml += '<button type="button" class="digit-toggle' + (allowedDec.indexOf(d) !== -1 ? ' active' : '') + '">' + d + '</button>';
+            var isDecAct = allowedDec.indexOf(d) !== -1;
+            var isDecPart = false;
+            if (isDecAct && decCustomGroups !== null) {
+              var ds = String(d);
+              var cntD = 0;
+              for (var di = 0; di < decCustomGroups.length; di++) {
+                if (decCustomGroups[di].indexOf(ds) !== -1) cntD++;
+              }
+              isDecPart = cntD > 0 && cntD < totalDecWith;
+            }
+            decHtml += '<button type="button" class="digit-toggle' + (isDecAct ? ' active' : '') + (isDecPart ? ' partial' : '') + '">' + d + '</button>';
           }
           decPoolEl.innerHTML = decHtml;
         }
@@ -1298,16 +1322,40 @@
 
         if (!isDec) {
           var bits = binFreeMode ? binBlock : binCols;
+          var activeBinRows = binFreeMode ? (Number(cfg.binaryFreeRows) || binRows) : binRows;
+          var binGroupKey = bits + 'x' + activeBinRows;
+          var binCustomGroups =
+            cfg.allowedBinaryGroupsByBits && Array.isArray(cfg.allowedBinaryGroupsByBits[binGroupKey])
+              ? cfg.allowedBinaryGroupsByBits[binGroupKey]
+              : null;
+          var btnBinGroups = document.getElementById('btn-bin-groups-settings');
+          if (btnBinGroups) btnBinGroups.classList.toggle('has-custom-filter', binCustomGroups !== null);
           var binPoolEl = document.getElementById('bin-pool-container');
           var totalBin = 1 << bits;
           var activeBinList = (cfg.allowedBinariesByBits && cfg.allowedBinariesByBits[bits]) || [];
           var activeBinSet = Object.create(null);
           for (var bi = 0; bi < activeBinList.length; bi++) activeBinSet[activeBinList[bi]] = true;
+          var totalBinWith = Math.pow(totalBin, activeBinRows) - Math.pow(totalBin - 1, activeBinRows);
           if (binPoolEl) {
             var binHtml = '';
             for (var n = 0; n < totalBin; n++) {
               var binStr = n.toString(2).padStart(bits, '0');
-              binHtml += '<button type="button" class="binary-chip' + (activeBinSet[binStr] ? ' active' : '') + '"><span class="bin-str">' + binStr + '</span></button>';
+              var isBinAct = Boolean(activeBinSet[binStr]);
+              var isBinPart = false;
+              if (isBinAct && binCustomGroups !== null) {
+                var cntB = 0;
+                for (var gi = 0; gi < binCustomGroups.length; gi++) {
+                  var grp = binCustomGroups[gi];
+                  for (var pos = 0; pos < grp.length; pos += bits) {
+                    if (grp.slice(pos, pos + bits) === binStr) {
+                      cntB++;
+                      break;
+                    }
+                  }
+                }
+                isBinPart = cntB > 0 && cntB < totalBinWith;
+              }
+              binHtml += '<button type="button" class="binary-chip' + (isBinAct ? ' active' : '') + (isBinPart ? ' partial' : '') + '"><span class="bin-str">' + binStr + '</span></button>';
             }
             binPoolEl.innerHTML = binHtml;
           }
@@ -1469,6 +1517,6 @@
   <script src="js/stats.js?v=72"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=68"></script>
-  <script src="js/app.js?v=137"></script>
+  <script src="js/app.js?v=138"></script>
 </body>
 </html>

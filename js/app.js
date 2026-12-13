@@ -12441,6 +12441,9 @@
       if (normKey === hk.casillero) {
         e.preventDefault();
         openCasilleroFromAnyPhase();
+      } else if (normKey === (hk.stats || 'e')) {
+        e.preventDefault();
+        openStatsFromAnyPhase();
       }
       return;
     }

@@ -6440,6 +6440,10 @@ body.casillero-mode .hide-in-casillero {
   display: none !important;
 }
 
+body.casillero-mode #view-idle {
+  padding-bottom: 0;
+}
+
 .cas-drill-code {
   font-family: var(--mono);
   font-size: clamp(2.6rem, 8vw, 4rem);
@@ -6534,7 +6538,9 @@ body.casillero-mode .hide-in-casillero {
 }
 
 .cas-drill-actions.hidden {
-  display: none;
+  display: flex !important;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .cas-drill-fail-btn {
