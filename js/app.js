@@ -20,6 +20,7 @@
     panel: 'p',
     zen: 'z',
     casillero: 'c',
+    stats: 'e',
     history: 'h',
     time1: '1',
     time4: '4',
@@ -34,6 +35,7 @@
     { id: 'panel', label: 'Panel' },
     { id: 'zen', label: 'Modo Zen' },
     { id: 'casillero', label: 'Casillero' },
+    { id: 'stats', label: 'Estadísticas' },
     { id: 'history', label: 'Historial' },
     { id: 'time1', label: 'Tiempo 1 s' },
     { id: 'time4', label: 'Tiempo 4 s' },
@@ -483,6 +485,7 @@
 
     kbdZen: document.getElementById('kbd-zen'),
     kbdCasillero: document.getElementById('kbd-casillero'),
+    kbdStats: document.getElementById('kbd-stats'),
     kbdHistory: document.getElementById('kbd-history'),
     kbdStart: document.getElementById('kbd-start'),
     kbdEditorClose: document.getElementById('kbd-editor-close'),
@@ -2889,11 +2892,13 @@
     const casFailLbl = formatHotkeyLabel(hk.casFail || 'x');
     const zenLbl = formatHotkeyLabel(hk.zen);
     const casLbl = formatHotkeyLabel(hk.casillero);
+    const statsLbl = formatHotkeyLabel(hk.stats || 'e');
     const histLbl = formatHotkeyLabel(hk.history);
     const cancelLbl = formatHotkeyLabel(hk.cancel);
 
     els.kbdZen.textContent = zenLbl;
     els.kbdCasillero.textContent = casLbl;
+    if (els.kbdStats) els.kbdStats.textContent = statsLbl;
     els.kbdHistory.textContent = histLbl;
     els.kbdStart.textContent = startLbl;
     els.kbdEditorClose.textContent = cancelLbl;
@@ -12161,6 +12166,19 @@
       if (normKey === hk.cancel || e.key === 'Escape') {
         e.preventDefault();
         window.StatsManager.close();
+      } else if (!e.repeat && normKey === (hk.stats || 'e')) {
+        const ae = document.activeElement;
+        const tag = ae?.tagName;
+        const typing =
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          ae?.isContentEditable ||
+          (tag === 'INPUT' &&
+            !['range', 'checkbox', 'radio', 'button', 'submit', 'file'].includes(ae.type));
+        if (!typing) {
+          e.preventDefault();
+          window.StatsManager.close();
+        }
       }
       return;
     }
@@ -12466,6 +12484,9 @@
       } else if (normKey === hk.casillero) {
         e.preventDefault();
         openCasilleroFromAnyPhase();
+      } else if (normKey === (hk.stats || 'e')) {
+        e.preventDefault();
+        openStatsFromAnyPhase();
       } else if (normKey === hk.history) {
         if (config.mode === 'fast') {
           e.preventDefault();
