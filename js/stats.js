@@ -54,7 +54,6 @@
     casKpiGrid: document.getElementById('stats-cas-kpi-grid'),
     casAllCount: document.getElementById('stats-cas-all-count'),
     casAll: document.getElementById('stats-cas-all'),
-    casDetail: document.getElementById('stats-cas-detail'),
 
     kpiGrid: document.getElementById('stats-kpi-grid'),
     metricBtns: document.querySelectorAll('.stats-metric-btn'),
@@ -1063,7 +1062,6 @@
       ui.lastCasSlowestCodes = [];
       ui.lastCasFormat = '';
       ui.selectedCasCode = '';
-      if (els.casDetail) els.casDetail.classList.add('hidden');
       return;
     }
 
@@ -1101,14 +1099,9 @@
       els.casAllCount.textContent = `${items.length} códigos · pulsa uno para ver su evolución`;
     }
 
-    const renderCasDetail = (scrollIntoView = false) => {
-      if (!els.casDetail) return;
-      const sel = sortedSlow.find((it) => it.code === ui.selectedCasCode);
-      if (!sel) {
-        els.casDetail.classList.add('hidden');
-        els.casDetail.innerHTML = '';
-        return;
-      }
+    const buildInlineDetailCard = (sel) => {
+      const card = document.createElement('div');
+      card.className = 'stats-cas-detail-inline';
 
       const hist = sel.history || [];
       const nonErrMs = hist.filter((h) => !h.err).map((h) => Number(h.ms));
@@ -1146,7 +1139,6 @@
           hist.length === 1 ? padL + plotW / 2 : padL + (idx / (hist.length - 1)) * plotW;
         const yFor = (sec) => padT + plotH - (Math.min(maxVal, Math.max(0, sec)) / maxVal) * plotH;
 
-        // Media móvil de últimos 3 intentos
         const maPts = vals.map((_, i) => {
           const slice = vals.slice(Math.max(0, i - 2), i + 1);
           const avg = slice.reduce((a, b) => a + b, 0) / slice.length;
@@ -1203,13 +1195,13 @@
         `;
       }
 
-      els.casDetail.innerHTML = `
+      card.innerHTML = `
         <div class="stats-cas-detail-head">
           <div class="stats-cas-detail-title">
             ${sel.codeHtml}
             <strong>${sel.word ? escapeHtml(sel.word) : 'Sin palabra'}</strong>
           </div>
-          <button type="button" id="btn-stats-cas-detail-close" class="icon-btn compact-btn" aria-label="Cerrar detalle">✕</button>
+          <button type="button" class="stats-cas-detail-close" aria-label="Cerrar detalle (Esc)" title="Cerrar detalle (Esc)">✕</button>
         </div>
         <div class="stats-cas-detail-kpis">
           <div><span class="subtle">Intentos</span><span class="stats-cas-detail-val">${sel.count}</span></div>
@@ -1220,34 +1212,32 @@
         </div>
         ${chartHtml}
       `;
-      els.casDetail.classList.remove('hidden');
 
-      const closeBtn = document.getElementById('btn-stats-cas-detail-close');
+      const closeBtn = card.querySelector('.stats-cas-detail-close');
       if (closeBtn) {
-        closeBtn.addEventListener('click', () => {
+        closeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
           ui.selectedCasCode = '';
-          if (els.casAll) {
-            els.casAll.querySelectorAll('.stats-cas-tile.selected').forEach((el) => el.classList.remove('selected'));
-          }
-          renderCasDetail(false);
+          renderCasilleroStats();
         });
       }
-
-      if (scrollIntoView) {
-        requestAnimationFrame(() => {
-          els.casDetail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        });
-      }
+      return card;
     };
 
     if (els.casAll) {
       els.casAll.innerHTML = '';
       const frag = document.createDocumentFragment();
+      let expandedEl = null;
       sortedSlow.forEach((it) => {
+        if (it.code === ui.selectedCasCode) {
+          expandedEl = buildInlineDetailCard(it);
+          frag.appendChild(expandedEl);
+          return;
+        }
         const chip = document.createElement('button');
         chip.type = 'button';
         const speedCls = getCasSpeedClass(it.avgMs);
-        chip.className = `stats-cas-tile ${speedCls}${it.code === ui.selectedCasCode ? ' selected' : ''}`;
+        chip.className = `stats-cas-tile ${speedCls}`;
         chip.innerHTML = `
           ${it.codeHtml}
           <span class="stats-cas-word">${it.word ? escapeHtml(it.word) : '—'}</span>
@@ -1257,21 +1247,19 @@
           </div>
         `;
         chip.addEventListener('click', () => {
-          ui.selectedCasCode = ui.selectedCasCode === it.code ? '' : it.code;
-          els.casAll.querySelectorAll('.stats-cas-tile').forEach((el) => el.classList.remove('selected'));
-          if (ui.selectedCasCode === it.code) {
-            chip.classList.add('selected');
-            renderCasDetail(true);
-          } else {
-            renderCasDetail(false);
+          ui.selectedCasCode = it.code;
+          renderCasilleroStats();
+          const activeCard = els.casAll?.querySelector('.stats-cas-detail-inline');
+          if (activeCard) {
+            requestAnimationFrame(() => {
+              activeCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            });
           }
         });
         frag.appendChild(chip);
       });
       els.casAll.appendChild(frag);
     }
-
-    renderCasDetail(false);
   }
 
   function renderAll() {
@@ -1520,6 +1508,7 @@
     ui.discipline = VALID_DISCIPLINES.has(discipline) ? discipline : 'decimals';
     ui.granularityAutoPicked = false;
     ui.search = '';
+    ui.selectedCasCode = '';
     if (els.elementsSearch) els.elementsSearch.value = '';
     resetClearConfirm();
     ui.open = true;
@@ -1530,8 +1519,19 @@
   function close() {
     if (!ui.open || !els.modal) return;
     ui.open = false;
+    ui.selectedCasCode = '';
     resetClearConfirm();
     els.modal.classList.add('hidden');
+  }
+
+  function handleEscape() {
+    if (!ui.open) return;
+    if (ui.tab === 'casillero' && ui.selectedCasCode) {
+      ui.selectedCasCode = '';
+      renderAll();
+      return;
+    }
+    close();
   }
 
   function isOpen() {
@@ -1546,6 +1546,7 @@
     recordAttempt,
     open,
     close,
+    handleEscape,
     isOpen
   };
 })();

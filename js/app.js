@@ -11995,7 +11995,11 @@
       return;
     }
     if (window.StatsManager?.isOpen?.()) {
-      window.StatsManager.close();
+      if (typeof window.StatsManager.handleEscape === 'function') {
+        window.StatsManager.handleEscape();
+      } else {
+        window.StatsManager.close();
+      }
       return;
     }
     if (window.CasilleroManager?.isOpen?.()) {
@@ -12171,7 +12175,11 @@
     if (window.StatsManager && typeof window.StatsManager.isOpen === 'function' && window.StatsManager.isOpen()) {
       if (normKey === hk.cancel || e.key === 'Escape') {
         e.preventDefault();
-        window.StatsManager.close();
+        if (typeof window.StatsManager.handleEscape === 'function') {
+          window.StatsManager.handleEscape();
+        } else {
+          window.StatsManager.close();
+        }
       } else if (!e.repeat && normKey === (hk.stats || 'e')) {
         const ae = document.activeElement;
         const tag = ae?.tagName;
@@ -12650,7 +12658,7 @@
 
     persistConfig();
     syncUI();
-    startCasilleroDrill();
+    goToIdle();
   }
 
   // Puente público consumido por js/cloud.js y js/stats.js
