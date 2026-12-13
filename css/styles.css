@@ -6625,6 +6625,176 @@ html[data-theme="light"] .cas-drill-fail-btn {
   border: 1px solid var(--border);
   border-radius: 10px;
   min-width: 0;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.stats-cas-tile:hover {
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.stats-cas-tile.selected {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.stats-cas-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stats-cas-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stats-cas-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1.15rem;
+}
+
+.stats-cas-detail-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stats-cas-detail-kpis > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.stats-cas-detail-val {
+  font-family: var(--mono);
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-cas-detail-val.is-fast {
+  color: var(--success);
+}
+
+.stats-cas-detail-val.is-slow {
+  color: var(--warning);
+}
+
+.stats-cas-detail-val.is-err {
+  color: var(--danger);
+}
+
+.stats-cas-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stats-cas-chart {
+  width: 100%;
+  height: auto;
+  max-height: 190px;
+  overflow: visible;
+}
+
+.stats-cas-grid-line {
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.stats-cas-axis-label {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.stats-cas-line-raw {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.4);
+  stroke-width: 1.5;
+}
+
+.stats-cas-line-ma {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.2;
+}
+
+.stats-cas-dot.is-fast {
+  fill: var(--success);
+}
+
+.stats-cas-dot.is-mid {
+  fill: var(--accent);
+}
+
+.stats-cas-dot.is-slow {
+  fill: var(--warning);
+}
+
+.stats-cas-dot.is-err {
+  fill: var(--danger);
+}
+
+.stats-cas-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.stats-cas-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.legend-dot.is-ma {
+  background: var(--accent);
+}
+
+.legend-dot.is-fast {
+  background: var(--success);
+}
+
+.legend-dot.is-slow {
+  background: var(--warning);
+}
+
+.legend-dot.is-err {
+  background: var(--danger);
+}
+
+.stats-cas-detail-empty {
+  margin: 4px 0;
+  font-size: 0.84rem;
+}
+
+@media (max-width: 720px) {
+  .stats-cas-detail-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .stats-cas-code {

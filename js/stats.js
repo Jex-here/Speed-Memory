@@ -26,7 +26,8 @@
     casFormat: '',
     confirmCasClear: false,
     lastCasSlowestCodes: [],
-    lastCasFormat: ''
+    lastCasFormat: '',
+    selectedCasCode: ''
   };
 
   const els = {
@@ -53,6 +54,7 @@
     casKpiGrid: document.getElementById('stats-cas-kpi-grid'),
     casAllCount: document.getElementById('stats-cas-all-count'),
     casAll: document.getElementById('stats-cas-all'),
+    casDetail: document.getElementById('stats-cas-detail'),
 
     kpiGrid: document.getElementById('stats-kpi-grid'),
     metricBtns: document.querySelectorAll('.stats-metric-btn'),
@@ -1010,7 +1012,11 @@
         avgMs,
         lastMs: Number(val.lastMs) || avgMs,
         count,
-        weight: Number(val.weight) || 1
+        errors: Number(val.errors) || 0,
+        weight: Number(val.weight) || 1,
+        history: Array.isArray(val.history)
+          ? val.history.filter((h) => h && Number.isFinite(Number(h.ms)) && Number(h.ms) > 0)
+          : []
       });
     });
 
@@ -1056,6 +1062,8 @@
     if (!hasData) {
       ui.lastCasSlowestCodes = [];
       ui.lastCasFormat = '';
+      ui.selectedCasCode = '';
+      if (els.casDetail) els.casDetail.classList.add('hidden');
       return;
     }
 
@@ -1090,16 +1098,156 @@
     }
 
     if (els.casAllCount) {
-      els.casAllCount.textContent = `${items.length} códigos · de más lento a más rápido`;
+      els.casAllCount.textContent = `${items.length} códigos · pulsa uno para ver su evolución`;
     }
+
+    const renderCasDetail = (scrollIntoView = false) => {
+      if (!els.casDetail) return;
+      const sel = sortedSlow.find((it) => it.code === ui.selectedCasCode);
+      if (!sel) {
+        els.casDetail.classList.add('hidden');
+        els.casDetail.innerHTML = '';
+        return;
+      }
+
+      const hist = sel.history || [];
+      const nonErrMs = hist.filter((h) => !h.err).map((h) => Number(h.ms));
+      const bestMs = nonErrMs.length > 0 ? Math.min(...nonErrMs) : sel.lastMs;
+
+      let trendHtml = '<span class="stats-cas-detail-val">—</span>';
+      if (hist.length >= 4) {
+        const half = Math.floor(hist.length / 2);
+        const firstAvg =
+          hist.slice(0, half).reduce((s, h) => s + Number(h.ms), 0) / Math.max(1, half);
+        const secondAvg =
+          hist.slice(half).reduce((s, h) => s + Number(h.ms), 0) / Math.max(1, hist.length - half);
+        const diffSec = (secondAvg - firstAvg) / 1000;
+        const sign = diffSec <= 0 ? '−' : '+';
+        const cls = diffSec <= -0.05 ? 'is-fast' : diffSec >= 0.05 ? 'is-slow' : '';
+        trendHtml = `<span class="stats-cas-detail-val ${cls}">${sign}${Math.abs(diffSec).toFixed(2)} s</span>`;
+      }
+
+      let chartHtml = '';
+      if (hist.length < 2) {
+        chartHtml = `<p class="subtle stats-cas-detail-empty">Haz al menos 2 flashes nuevos de esta agrupación para ver su gráfica de evolución.</p>`;
+      } else {
+        const W = 560;
+        const H = 165;
+        const padL = 42;
+        const padR = 16;
+        const padT = 16;
+        const padB = 26;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const vals = hist.map((h) => Number(h.ms) / 1000);
+        const maxVal = Math.max(1.5, Math.ceil(Math.max(...vals) * 1.15 * 2) / 2);
+
+        const xFor = (idx) =>
+          hist.length === 1 ? padL + plotW / 2 : padL + (idx / (hist.length - 1)) * plotW;
+        const yFor = (sec) => padT + plotH - (Math.min(maxVal, Math.max(0, sec)) / maxVal) * plotH;
+
+        // Media móvil de últimos 3 intentos
+        const maPts = vals.map((_, i) => {
+          const slice = vals.slice(Math.max(0, i - 2), i + 1);
+          const avg = slice.reduce((a, b) => a + b, 0) / slice.length;
+          return `${xFor(i).toFixed(1)},${yFor(avg).toFixed(1)}`;
+        });
+        const rawPts = vals.map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`);
+
+        const yTicks = [0, maxVal / 2, maxVal];
+        const gridSvg = yTicks
+          .map((t) => {
+            const y = yFor(t).toFixed(1);
+            return `
+              <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" class="stats-cas-grid-line" />
+              <text x="${padL - 7}" y="${Number(y) + 3.5}" text-anchor="end" class="stats-cas-axis-label">${t.toFixed(1)}s</text>
+            `;
+          })
+          .join('');
+
+        const dotsSvg = hist
+          .map((h, i) => {
+            const sec = Number(h.ms) / 1000;
+            const cx = xFor(i).toFixed(1);
+            const cy = yFor(sec).toFixed(1);
+            const dotCls = h.err
+              ? 'is-err'
+              : h.ms < 800
+                ? 'is-fast'
+                : h.ms > 1500
+                  ? 'is-slow'
+                  : 'is-mid';
+            const dateTxt = h.ts ? ` · ${formatDateShort(h.ts)}` : '';
+            const errTxt = h.err ? ' (Fallo)' : '';
+            return `<circle cx="${cx}" cy="${cy}" r="3.6" class="stats-cas-dot ${dotCls}"><title>#${i + 1}: ${sec.toFixed(2)} s${errTxt}${dateTxt}</title></circle>`;
+          })
+          .join('');
+
+        chartHtml = `
+          <div class="stats-cas-chart-wrap">
+            <svg viewBox="0 0 ${W} ${H}" class="stats-cas-chart" role="img" aria-label="Evolución del tiempo de reacción">
+              ${gridSvg}
+              <polyline points="${rawPts.join(' ')}" class="stats-cas-line-raw" />
+              <polyline points="${maPts.join(' ')}" class="stats-cas-line-ma" />
+              ${dotsSvg}
+              <text x="${padL}" y="${H - 6}" text-anchor="start" class="stats-cas-axis-label">#1</text>
+              <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="stats-cas-axis-label">#${hist.length}</text>
+            </svg>
+            <div class="stats-cas-legend">
+              <span><i class="legend-dot is-ma"></i>Media móvil (últimos 3)</span>
+              <span><i class="legend-dot is-fast"></i>&lt; 0.8 s</span>
+              <span><i class="legend-dot is-slow"></i>&gt; 1.5 s</span>
+              <span><i class="legend-dot is-err"></i>Fallo</span>
+            </div>
+          </div>
+        `;
+      }
+
+      els.casDetail.innerHTML = `
+        <div class="stats-cas-detail-head">
+          <div class="stats-cas-detail-title">
+            ${sel.codeHtml}
+            <strong>${sel.word ? escapeHtml(sel.word) : 'Sin palabra'}</strong>
+          </div>
+          <button type="button" id="btn-stats-cas-detail-close" class="icon-btn compact-btn" aria-label="Cerrar detalle">✕</button>
+        </div>
+        <div class="stats-cas-detail-kpis">
+          <div><span class="subtle">Intentos</span><span class="stats-cas-detail-val">${sel.count}</span></div>
+          <div><span class="subtle">Media</span><span class="stats-cas-detail-val">${(sel.avgMs / 1000).toFixed(2)} s</span></div>
+          <div><span class="subtle">Mejor</span><span class="stats-cas-detail-val is-fast">${(bestMs / 1000).toFixed(2)} s</span></div>
+          <div><span class="subtle">Fallos</span><span class="stats-cas-detail-val ${sel.errors > 0 ? 'is-err' : ''}">${sel.errors}</span></div>
+          <div><span class="subtle">Tendencia</span>${trendHtml}</div>
+        </div>
+        ${chartHtml}
+      `;
+      els.casDetail.classList.remove('hidden');
+
+      const closeBtn = document.getElementById('btn-stats-cas-detail-close');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+          ui.selectedCasCode = '';
+          if (els.casAll) {
+            els.casAll.querySelectorAll('.stats-cas-tile.selected').forEach((el) => el.classList.remove('selected'));
+          }
+          renderCasDetail(false);
+        });
+      }
+
+      if (scrollIntoView) {
+        requestAnimationFrame(() => {
+          els.casDetail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      }
+    };
 
     if (els.casAll) {
       els.casAll.innerHTML = '';
       const frag = document.createDocumentFragment();
       sortedSlow.forEach((it) => {
-        const chip = document.createElement('div');
+        const chip = document.createElement('button');
+        chip.type = 'button';
         const speedCls = getCasSpeedClass(it.avgMs);
-        chip.className = `stats-cas-tile ${speedCls}`;
+        chip.className = `stats-cas-tile ${speedCls}${it.code === ui.selectedCasCode ? ' selected' : ''}`;
         chip.innerHTML = `
           ${it.codeHtml}
           <span class="stats-cas-word">${it.word ? escapeHtml(it.word) : '—'}</span>
@@ -1108,10 +1256,22 @@
             <span class="stats-cas-count">${it.count}×</span>
           </div>
         `;
+        chip.addEventListener('click', () => {
+          ui.selectedCasCode = ui.selectedCasCode === it.code ? '' : it.code;
+          els.casAll.querySelectorAll('.stats-cas-tile').forEach((el) => el.classList.remove('selected'));
+          if (ui.selectedCasCode === it.code) {
+            chip.classList.add('selected');
+            renderCasDetail(true);
+          } else {
+            renderCasDetail(false);
+          }
+        });
         frag.appendChild(chip);
       });
       els.casAll.appendChild(frag);
     }
+
+    renderCasDetail(false);
   }
 
   function renderAll() {
@@ -1288,6 +1448,7 @@
     if (els.casFormatSelect) {
       els.casFormatSelect.addEventListener('change', () => {
         ui.casFormat = els.casFormatSelect.value || '';
+        ui.selectedCasCode = '';
         resetClearConfirm();
         renderAll();
       });

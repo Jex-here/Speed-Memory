@@ -31,7 +31,7 @@
     { id: 'start', label: 'Iniciar intento' },
     { id: 'submit', label: 'Comprobar' },
     { id: 'review', label: 'Revisar resultado' },
-    { id: 'casFail', label: 'Fallo (Casillero)' },
+    { id: 'casFail', label: 'Fallo (Estudio)' },
     { id: 'panel', label: 'Panel' },
     { id: 'zen', label: 'Modo Zen' },
     { id: 'casillero', label: 'Casillero' },
@@ -4738,13 +4738,19 @@
     const nextCount = (prev.count || 0) + 1;
     const nextAvg =
       prev.count > 0 ? Math.round(prev.avgMs * 0.7 + effectiveMs * 0.3) : effectiveMs;
+    const prevHist = Array.isArray(prev.history) ? prev.history : [];
+    const nextHist = [
+      ...prevHist,
+      { ts: Date.now(), ms: effectiveMs, err: Boolean(isError) }
+    ].slice(-50);
 
     srsMap[key] = {
       weight: Math.round(nextWeight * 100) / 100,
       lastMs: effectiveMs,
       avgMs: nextAvg,
       count: nextCount,
-      errors: (prev.errors || 0) + (isError ? 1 : 0)
+      errors: (prev.errors || 0) + (isError ? 1 : 0),
+      history: nextHist
     };
     saveCasDrillSrs(srsMap);
   }
