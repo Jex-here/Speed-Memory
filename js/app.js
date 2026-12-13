@@ -1408,6 +1408,18 @@
       out.allowedBinariesByBits = compBinaries;
     }
 
+    if (isPlainJsonObj(cfg.allowedBinaryGroupsByBits)) {
+      const compBinGroups = {};
+      Object.entries(cfg.allowedBinaryGroupsByBits).forEach(([k, v]) => {
+        if (Array.isArray(v)) {
+          compBinGroups[k] = [...v];
+        }
+      });
+      if (Object.keys(compBinGroups).length > 0) {
+        out.allowedBinaryGroupsByBits = compBinGroups;
+      }
+    }
+
     const fallbackDecSlot =
       cfg.duration === 1 ? '1' : cfg.duration === 4 ? '4' : 'custom';
     const slotsDiff = {};

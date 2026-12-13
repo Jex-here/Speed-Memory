@@ -1144,7 +1144,7 @@
               <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="stats-cas-axis-label">#${hist.length}</text>
             </svg>
             <div class="stats-cas-legend">
-              <span><i class="legend-dot is-ma"></i>Media móvil (últimos 5)</span>
+              <span><i class="legend-dot is-ma"></i>Media</span>
               <span><i class="legend-dot is-fast"></i>&lt; 0.8 s</span>
               <span><i class="legend-dot is-slow"></i>&gt; 1.5 s</span>
               <span><i class="legend-dot is-err"></i>Fallo</span>

@@ -3355,6 +3355,7 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   .config-panel,
   body.zen-active .config-panel {
     display: flex;
+    scrollbar-gutter: stable;
     position: fixed;
     top: 0;
     left: 0;
