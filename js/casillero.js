@@ -1853,6 +1853,17 @@
     ui.open = true;
     els.modal.classList.remove('hidden');
     renderAll();
+    if (
+      els.searchInput &&
+      getCurrentMode(ui.discipline) === 'advanced' &&
+      !window.matchMedia('(max-width: 960px)').matches
+    ) {
+      requestAnimationFrame(() => {
+        if (ui.open && getCurrentMode(ui.discipline) === 'advanced') {
+          els.searchInput.focus();
+        }
+      });
+    }
   }
 
   function close() {

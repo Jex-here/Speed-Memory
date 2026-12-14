@@ -1448,13 +1448,18 @@
           e.preventDefault();
         }
       });
+      let wheelAccum = 0;
       els.casDrillCountInput.addEventListener(
         'wheel',
         (e) => {
           e.preventDefault();
           if (e.deltaY === 0) return;
+          wheelAccum += e.deltaY;
+          if (Math.abs(wheelAccum) < 50) return;
+          const dir = wheelAccum < 0 ? 1 : -1;
+          wheelAccum = 0;
           const mult = e.shiftKey ? 5 : 1;
-          stepDrillCount((e.deltaY < 0 ? 1 : -1) * mult);
+          stepDrillCount(dir * mult);
         },
         { passive: false }
       );
