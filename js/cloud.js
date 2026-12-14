@@ -879,8 +879,10 @@
       els.btnClose.addEventListener('click', closeModal);
     }
     if (els.modal) {
-      els.modal.addEventListener('click', (e) => {
-        if (e.target === els.modal) closeModal();
+      els.modal.addEventListener('pointerdown', (e) => {
+        if (e.target === els.modal && (e.pointerType !== 'mouse' || e.button === 0)) {
+          closeModal();
+        }
       });
     }
     if (els.btnGoogleLogin) {
