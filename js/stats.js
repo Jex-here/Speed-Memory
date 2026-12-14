@@ -1178,17 +1178,13 @@
     if (els.casAll) {
       els.casAll.innerHTML = '';
       const frag = document.createDocumentFragment();
-      let expandedEl = null;
+      const selIdx = sortedSlow.findIndex((it) => it.code === ui.selectedCasCode);
       sortedSlow.forEach((it) => {
-        if (it.code === ui.selectedCasCode) {
-          expandedEl = buildInlineDetailCard(it);
-          frag.appendChild(expandedEl);
-          return;
-        }
         const chip = document.createElement('button');
         chip.type = 'button';
         const speedCls = getCasSpeedClass(it.avgMs);
-        chip.className = `stats-cas-tile ${speedCls}`;
+        const isSel = it.code === ui.selectedCasCode;
+        chip.className = `stats-cas-tile ${speedCls}${isSel ? ' selected' : ''}`;
         chip.innerHTML = `
           ${it.codeHtml}
           <span class="stats-cas-word">${it.word ? escapeHtml(it.word) : '—'}</span>
@@ -1198,7 +1194,7 @@
           </div>
         `;
         chip.addEventListener('click', () => {
-          ui.selectedCasCode = it.code;
+          ui.selectedCasCode = ui.selectedCasCode === it.code ? '' : it.code;
           renderCasilleroStats();
           const activeCard = els.casAll?.querySelector('.stats-cas-detail-inline');
           if (activeCard) {
@@ -1210,6 +1206,22 @@
         frag.appendChild(chip);
       });
       els.casAll.appendChild(frag);
+
+      if (selIdx !== -1) {
+        const colsRaw = getComputedStyle(els.casAll).gridTemplateColumns || '';
+        const colCount = Math.max(1, colsRaw.split(' ').filter(Boolean).length);
+        const rowEndIdx = Math.min(
+          sortedSlow.length - 1,
+          Math.floor(selIdx / colCount) * colCount + colCount - 1
+        );
+        const detailCard = buildInlineDetailCard(sortedSlow[selIdx]);
+        const anchorTile = els.casAll.children[rowEndIdx];
+        if (anchorTile && anchorTile.nextSibling) {
+          els.casAll.insertBefore(detailCard, anchorTile.nextSibling);
+        } else {
+          els.casAll.appendChild(detailCard);
+        }
+      }
     }
   }
 

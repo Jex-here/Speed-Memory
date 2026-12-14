@@ -10123,9 +10123,7 @@
       flashEditorExitHint();
       return;
     }
-    if (isTrainingPhase()) {
-      abortTrainingToIdle();
-    }
+    abortTrainingToIdle();
     window.CasilleroManager.open(config.discipline, getCurrentBinaryGroupSize());
   }
 
@@ -10134,9 +10132,7 @@
   function openAccountFromAnyPhase() {
     closeDesktopMenu();
     closeMobileDrawers();
-    if (isTrainingPhase()) {
-      abortTrainingToIdle();
-    }
+    abortTrainingToIdle();
     if (window.CloudSync && typeof window.CloudSync.openModal === 'function') {
       window.CloudSync.openModal();
     }
@@ -10149,9 +10145,7 @@
   function openStatsFromAnyPhase() {
     closeDesktopMenu();
     closeMobileDrawers();
-    if (isTrainingPhase()) {
-      abortTrainingToIdle();
-    }
+    abortTrainingToIdle();
     if (window.StatsManager && typeof window.StatsManager.open === 'function') {
       window.StatsManager.open(config.discipline);
     }

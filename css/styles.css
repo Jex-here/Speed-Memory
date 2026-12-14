@@ -6306,9 +6306,15 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .dec-groups-grid,
 .presets-list,
 .cas-body,
-.cas-adv-grid {
+.cas-adv-grid,
+.stats-body,
+.stats-log-list {
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.stats-body {
+  scrollbar-gutter: stable;
 }
 
 .layout-viewport::-webkit-scrollbar,
@@ -6316,7 +6322,9 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .dec-groups-grid::-webkit-scrollbar,
 .presets-list::-webkit-scrollbar,
 .cas-body::-webkit-scrollbar,
-.cas-adv-grid::-webkit-scrollbar {
+.cas-adv-grid::-webkit-scrollbar,
+.stats-body::-webkit-scrollbar,
+.stats-log-list::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
@@ -6326,7 +6334,9 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .dec-groups-grid::-webkit-scrollbar-button,
 .presets-list::-webkit-scrollbar-button,
 .cas-body::-webkit-scrollbar-button,
-.cas-adv-grid::-webkit-scrollbar-button {
+.cas-adv-grid::-webkit-scrollbar-button,
+.stats-body::-webkit-scrollbar-button,
+.stats-log-list::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;
@@ -6338,7 +6348,9 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .dec-groups-grid::-webkit-scrollbar-track,
 .presets-list::-webkit-scrollbar-track,
 .cas-body::-webkit-scrollbar-track,
-.cas-adv-grid::-webkit-scrollbar-track {
+.cas-adv-grid::-webkit-scrollbar-track,
+.stats-body::-webkit-scrollbar-track,
+.stats-log-list::-webkit-scrollbar-track {
   background: transparent;
 }
 
@@ -6347,7 +6359,9 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .dec-groups-grid::-webkit-scrollbar-thumb,
 .presets-list::-webkit-scrollbar-thumb,
 .cas-body::-webkit-scrollbar-thumb,
-.cas-adv-grid::-webkit-scrollbar-thumb {
+.cas-adv-grid::-webkit-scrollbar-thumb,
+.stats-body::-webkit-scrollbar-thumb,
+.stats-log-list::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.24);
   border-radius: 999px;
   border: 2px solid transparent;
@@ -6359,7 +6373,9 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .dec-groups-grid::-webkit-scrollbar-thumb:hover,
 .presets-list::-webkit-scrollbar-thumb:hover,
 .cas-body::-webkit-scrollbar-thumb:hover,
-.cas-adv-grid::-webkit-scrollbar-thumb:hover {
+.cas-adv-grid::-webkit-scrollbar-thumb:hover,
+.stats-body::-webkit-scrollbar-thumb:hover,
+.stats-log-list::-webkit-scrollbar-thumb:hover {
   background: rgba(56, 189, 248, 0.55);
   border: 2px solid transparent;
   background-clip: padding-box;
@@ -6370,7 +6386,9 @@ html[data-theme="light"] .config-panel,
 html[data-theme="light"] .dec-groups-grid,
 html[data-theme="light"] .presets-list,
 html[data-theme="light"] .cas-body,
-html[data-theme="light"] .cas-adv-grid {
+html[data-theme="light"] .cas-adv-grid,
+html[data-theme="light"] .stats-body,
+html[data-theme="light"] .stats-log-list {
   scrollbar-color: rgba(100, 116, 139, 0.34) transparent;
 }
 
@@ -6379,7 +6397,9 @@ html[data-theme="light"] .config-panel::-webkit-scrollbar-thumb,
 html[data-theme="light"] .dec-groups-grid::-webkit-scrollbar-thumb,
 html[data-theme="light"] .presets-list::-webkit-scrollbar-thumb,
 html[data-theme="light"] .cas-body::-webkit-scrollbar-thumb,
-html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb {
+html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb,
+html[data-theme="light"] .stats-body::-webkit-scrollbar-thumb,
+html[data-theme="light"] .stats-log-list::-webkit-scrollbar-thumb {
   background: rgba(100, 116, 139, 0.32);
   border: 2px solid transparent;
   background-clip: padding-box;
@@ -6390,7 +6410,9 @@ html[data-theme="light"] .config-panel::-webkit-scrollbar-thumb:hover,
 html[data-theme="light"] .dec-groups-grid::-webkit-scrollbar-thumb:hover,
 html[data-theme="light"] .presets-list::-webkit-scrollbar-thumb:hover,
 html[data-theme="light"] .cas-body::-webkit-scrollbar-thumb:hover,
-html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb:hover {
+html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb:hover,
+html[data-theme="light"] .stats-body::-webkit-scrollbar-thumb:hover,
+html[data-theme="light"] .stats-log-list::-webkit-scrollbar-thumb:hover {
   background: rgba(2, 132, 199, 0.55);
   border: 2px solid transparent;
   background-clip: padding-box;
