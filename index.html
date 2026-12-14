@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=119" />
+  <link rel="stylesheet" href="css/styles.css?v=120" />
   <script>
     (function () {
       try {
@@ -246,9 +246,9 @@
       <section class="control-group">
         <label class="group-label">Modo de entrenamiento</label>
         <div class="segmented">
+          <button class="seg-btn" data-mode="casillero" title="Modo Estudio: práctica flash de reconocimiento del casillero">Estudio</button>
           <button class="seg-btn active" data-mode="slow">Lento</button>
           <button class="seg-btn" data-mode="fast">Rápido</button>
-          <button class="seg-btn" data-mode="casillero" title="Modo Estudio: práctica flash de reconocimiento del casillero">Estudio</button>
         </div>
       </section>
 
@@ -1017,9 +1017,9 @@
         </div>
 
         <div class="discipline-tabs stats-view-tabs" role="tablist" aria-label="Secciones de estadísticas">
-          <button type="button" class="stats-tab-btn active" data-stats-tab="overview" role="tab">Evolución</button>
+          <button type="button" class="stats-tab-btn active" data-stats-tab="casillero" role="tab">Estudio</button>
+          <button type="button" class="stats-tab-btn" data-stats-tab="overview" role="tab">Evolución</button>
           <button type="button" class="stats-tab-btn" data-stats-tab="elements" role="tab">Números</button>
-          <button type="button" class="stats-tab-btn" data-stats-tab="casillero" role="tab">Estudio</button>
           <button type="button" class="stats-tab-btn" data-stats-tab="log" role="tab">Registro</button>
         </div>
       </div>
@@ -1177,7 +1177,21 @@
               <select id="stats-cas-format" class="select-input compact-select"></select>
             </div>
             <div class="stats-cas-actions">
-              <button type="button" id="btn-stats-cas-drill" class="primary-btn compact-btn hidden">Estudiar más lentos</button>
+              <div id="stats-cas-drill-group" class="stats-cas-drill-group hidden">
+                <input
+                  type="number"
+                  id="stats-cas-drill-count"
+                  class="text-input stats-cas-drill-input"
+                  min="1"
+                  max="504"
+                  step="1"
+                  value="12"
+                  inputmode="numeric"
+                  title="Cantidad de códigos más lentos a estudiar"
+                  aria-label="Cantidad de códigos más lentos"
+                />
+                <button type="button" id="btn-stats-cas-drill" class="primary-btn compact-btn">Estudiar más lentos</button>
+              </div>
               <button type="button" id="btn-stats-cas-clear" class="cas-clear-all-btn hidden">Reiniciar tiempos</button>
             </div>
           </div>
@@ -1512,7 +1526,7 @@
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
   <script src="js/casillero.js?v=84"></script>
-  <script src="js/stats.js?v=77"></script>
+  <script src="js/stats.js?v=79"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=69"></script>
   <script src="js/app.js?v=145"></script>

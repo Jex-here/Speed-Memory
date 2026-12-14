@@ -6613,6 +6613,23 @@ html[data-theme="light"] .cas-drill-fail-btn {
   flex-wrap: wrap;
 }
 
+.stats-cas-drill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stats-cas-drill-input {
+  width: 56px;
+  height: 32px;
+  padding: 4px 6px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .stats-cas-content {
   display: flex;
   flex-direction: column;

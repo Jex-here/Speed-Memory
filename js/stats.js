@@ -12,7 +12,7 @@
   const ui = {
     open: false,
     discipline: 'decimals',
-    tab: 'overview', // 'overview' | 'elements' | 'casillero' | 'log'
+    tab: 'casillero', // 'casillero' | 'overview' | 'elements' | 'log'
     range: 'all', // '7' | '30' | 'all'
     durationFilter: 'all',
     lengthFilter: 'all',
@@ -27,7 +27,15 @@
     confirmCasClear: false,
     lastCasSlowestCodes: [],
     lastCasFormat: '',
-    selectedCasCode: ''
+    selectedCasCode: '',
+    casDrillCount: (() => {
+      try {
+        const n = parseInt(localStorage.getItem('sm_stats_cas_drill_count') || '12', 10);
+        return Number.isFinite(n) && n >= 1 ? Math.min(504, n) : 12;
+      } catch {
+        return 12;
+      }
+    })()
   };
 
   const els = {
@@ -47,6 +55,8 @@
     viewLog: document.getElementById('stats-view-log'),
 
     casFormatSelect: document.getElementById('stats-cas-format'),
+    casDrillGroup: document.getElementById('stats-cas-drill-group'),
+    casDrillCountInput: document.getElementById('stats-cas-drill-count'),
     btnCasDrill: document.getElementById('btn-stats-cas-drill'),
     btnCasClear: document.getElementById('btn-stats-cas-clear'),
     casEmpty: document.getElementById('stats-cas-empty'),
@@ -1050,7 +1060,10 @@
     const hasData = items.length > 0;
     if (els.casEmpty) els.casEmpty.classList.toggle('hidden', hasData);
     if (els.casContent) els.casContent.classList.toggle('hidden', !hasData);
-    if (els.btnCasDrill) els.btnCasDrill.classList.toggle('hidden', !hasData);
+    if (els.casDrillGroup) els.casDrillGroup.classList.toggle('hidden', !hasData);
+    if (els.casDrillCountInput) {
+      els.casDrillCountInput.value = String(ui.casDrillCount);
+    }
     if (els.btnCasClear) {
       els.btnCasClear.classList.toggle('hidden', !hasData);
       els.btnCasClear.textContent = ui.confirmCasClear ? '¿Confirmar reinicio?' : 'Reiniciar tiempos';
@@ -1065,7 +1078,7 @@
     }
 
     const sortedSlow = [...items].sort((a, b) => b.avgMs - a.avgMs || b.weight - a.weight);
-    ui.lastCasSlowestCodes = sortedSlow.slice(0, 12).map((it) => it.code);
+    ui.lastCasSlowestCodes = sortedSlow.map((it) => it.code);
     ui.lastCasFormat = ui.casFormat;
 
     if (els.casAllCount) {
@@ -1404,9 +1417,32 @@
         renderAll();
       });
     }
+    if (els.casDrillCountInput) {
+      const syncDrillCount = () => {
+        const parsed = parseInt(els.casDrillCountInput.value, 10);
+        if (!Number.isFinite(parsed)) return;
+        const clamped = Math.max(1, Math.min(504, parsed));
+        ui.casDrillCount = clamped;
+        try {
+          localStorage.setItem('sm_stats_cas_drill_count', String(clamped));
+        } catch {}
+      };
+      els.casDrillCountInput.addEventListener('input', syncDrillCount);
+      els.casDrillCountInput.addEventListener('change', () => {
+        syncDrillCount();
+        els.casDrillCountInput.value = String(ui.casDrillCount);
+      });
+    }
     if (els.btnCasDrill) {
       els.btnCasDrill.addEventListener('click', () => {
         if (ui.lastCasSlowestCodes.length === 0) return;
+        const rawN = parseInt(els.casDrillCountInput?.value || String(ui.casDrillCount), 10);
+        const count = Number.isFinite(rawN) && rawN >= 1 ? Math.min(504, rawN) : ui.casDrillCount;
+        ui.casDrillCount = count;
+        try {
+          localStorage.setItem('sm_stats_cas_drill_count', String(count));
+        } catch {}
+        const chosen = ui.lastCasSlowestCodes.slice(0, count);
         if (
           window.SpeedMemoryApp &&
           typeof window.SpeedMemoryApp.startCasilleroDrillForCodes === 'function'
@@ -1414,7 +1450,7 @@
           window.SpeedMemoryApp.startCasilleroDrillForCodes({
             discipline: ui.discipline,
             format: ui.lastCasFormat,
-            codes: [...ui.lastCasSlowestCodes]
+            codes: chosen
           });
           close();
         }
