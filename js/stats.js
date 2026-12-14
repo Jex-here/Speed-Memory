@@ -31,7 +31,7 @@
     casDrillCount: (() => {
       try {
         const n = parseInt(localStorage.getItem('sm_stats_cas_drill_count') || '12', 10);
-        return Number.isFinite(n) && n >= 1 ? Math.min(504, n) : 12;
+        return Number.isFinite(n) && n >= 6 ? Math.min(504, n) : 12;
       } catch {
         return 12;
       }
@@ -1418,15 +1418,44 @@
       });
     }
     if (els.casDrillCountInput) {
+      const stepDrillCount = (delta) => {
+        const next = Math.max(6, Math.min(504, (Number(ui.casDrillCount) || 12) + delta));
+        ui.casDrillCount = next;
+        els.casDrillCountInput.value = String(next);
+        try {
+          localStorage.setItem('sm_stats_cas_drill_count', String(next));
+        } catch {}
+      };
       const syncDrillCount = () => {
         const parsed = parseInt(els.casDrillCountInput.value, 10);
         if (!Number.isFinite(parsed)) return;
-        const clamped = Math.max(1, Math.min(504, parsed));
+        const clamped = Math.max(6, Math.min(504, parsed));
         ui.casDrillCount = clamped;
         try {
           localStorage.setItem('sm_stats_cas_drill_count', String(clamped));
         } catch {}
       };
+      els.casDrillCountInput.addEventListener('keydown', (e) => {
+        if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
+          e.preventDefault();
+        }
+      });
+      els.casDrillCountInput.addEventListener('paste', (e) => {
+        const pasted = (e.clipboardData || window.clipboardData).getData('text');
+        if (!/^\d+$/.test(pasted.trim())) {
+          e.preventDefault();
+        }
+      });
+      els.casDrillCountInput.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          if (e.deltaY === 0) return;
+          const mult = e.shiftKey ? 5 : 1;
+          stepDrillCount((e.deltaY < 0 ? 1 : -1) * mult);
+        },
+        { passive: false }
+      );
       els.casDrillCountInput.addEventListener('input', syncDrillCount);
       els.casDrillCountInput.addEventListener('change', () => {
         syncDrillCount();
@@ -1437,7 +1466,7 @@
       els.btnCasDrill.addEventListener('click', () => {
         if (ui.lastCasSlowestCodes.length === 0) return;
         const rawN = parseInt(els.casDrillCountInput?.value || String(ui.casDrillCount), 10);
-        const count = Number.isFinite(rawN) && rawN >= 1 ? Math.min(504, rawN) : ui.casDrillCount;
+        const count = Number.isFinite(rawN) ? Math.max(6, Math.min(504, rawN)) : ui.casDrillCount;
         ui.casDrillCount = count;
         try {
           localStorage.setItem('sm_stats_cas_drill_count', String(count));

@@ -4714,7 +4714,7 @@
   function pickWeightedCasDrillCode(pool, recentCodes, srsMap) {
     if (pool.length === 0) return null;
     if (pool.length === 1) return pool[0];
-    const cooldown = Math.min(4, pool.length - 1);
+    const cooldown = Math.min(3, pool.length - 1);
     const recentSet = new Set(recentCodes.slice(-cooldown));
     const candidates = pool.filter((c) => !recentSet.has(c));
     const active = candidates.length > 0 ? candidates : pool;

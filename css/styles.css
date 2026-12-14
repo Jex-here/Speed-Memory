@@ -6628,6 +6628,14 @@ html[data-theme="light"] .cas-drill-fail-btn {
   font-size: 0.85rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.stats-cas-drill-input::-webkit-inner-spin-button,
+.stats-cas-drill-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .stats-cas-content {
