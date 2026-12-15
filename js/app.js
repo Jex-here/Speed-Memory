@@ -471,6 +471,7 @@
     gridSnapStep: 1,
     zenAnchor: { x: 50, y: 50 },
     savedGroupRanges: {},
+    groupsShowNumbers: true,
     groupsShowWords: true
   };
 
@@ -706,7 +707,8 @@
     // Panel derecho unificado de ajustes de agrupaciones
     groupsViewTitle: document.getElementById('groups-view-title'),
     groupsViewBadge: document.getElementById('groups-view-badge'),
-    groupsViewColsPill: document.getElementById('groups-view-cols-pill'),
+    groupsNumbersToggleWrap: document.getElementById('groups-numbers-toggle-wrap'),
+    chkGroupsShowNumbers: document.getElementById('chk-groups-show-numbers'),
     chkGroupsShowWords: document.getElementById('chk-groups-show-words'),
     btnCloseGroupsView: document.getElementById('btn-close-groups-view'),
     inputGroupsSearch: document.getElementById('input-groups-search'),
@@ -1813,6 +1815,9 @@
         out.savedGroupRanges = compRanges;
       }
     }
+    if (cfg.groupsShowNumbers === false) {
+      out.groupsShowNumbers = false;
+    }
     if (cfg.groupsShowWords === false) {
       out.groupsShowWords = false;
     }
@@ -2559,6 +2564,7 @@
         if (clean.length > 0) merged.savedGroupRanges[k] = clean.slice(0, 6);
       });
     }
+    merged.groupsShowNumbers = saved.groupsShowNumbers !== false;
     merged.groupsShowWords = saved.groupsShowWords !== false;
 
     const fallbackDecSlot =
@@ -3891,6 +3897,12 @@
     if (els.groupsViewTitle) {
       els.groupsViewTitle.textContent = `Agrupaciones · ${sysLabel} ${ctx.cols}×${ctx.rows}`;
     }
+    if (els.groupsNumbersToggleWrap) {
+      els.groupsNumbersToggleWrap.classList.toggle('hidden', ctx.disc !== 'binaries');
+    }
+    if (els.chkGroupsShowNumbers) {
+      els.chkGroupsShowNumbers.checked = config.groupsShowNumbers !== false;
+    }
     if (els.chkGroupsShowWords) {
       els.chkGroupsShowWords.checked = config.groupsShowWords !== false;
     }
@@ -3906,7 +3918,6 @@
     if (!ctx.supported) {
       const totalComb = Math.pow(ctx.disc === 'hex' ? 16 : 10, ctx.totalLen).toLocaleString('es-ES');
       if (els.groupsViewBadge) els.groupsViewBadge.textContent = `>${ctx.disc === 'hex' ? '4.096' : '1.000'}`;
-      if (els.groupsViewColsPill) els.groupsViewColsPill.textContent = '';
       if (els.groupsViewShown) els.groupsViewShown.textContent = '';
       if (els.inputGroupsSearch) els.inputGroupsSearch.disabled = true;
       if (els.btnGroupsAll) els.btnGroupsAll.disabled = true;
@@ -3928,9 +3939,6 @@
     const gridCols = computeDivisibleGroupsGridCols(ctx.disc, ctx.cols);
     if (els.groupsViewBadge) {
       els.groupsViewBadge.textContent = `${activeSet.size} / ${ctx.allGroups.length} activas`;
-    }
-    if (els.groupsViewColsPill) {
-      els.groupsViewColsPill.textContent = `${gridCols} cols`;
     }
     els.groupsViewGrid.style.gridTemplateColumns = `repeat(${gridCols}, minmax(0, 1fr))`;
 
@@ -3968,6 +3976,7 @@
       return;
     }
 
+    const showNumbers = config.groupsShowNumbers !== false;
     const showWords = config.groupsShowWords !== false;
     const frag = document.createDocumentFragment();
     visible.forEach((code, idx) => {
@@ -3978,7 +3987,7 @@
       btn.dataset.group = code;
       btn.dataset.idx = String(idx);
 
-      if (ctx.disc === 'binaries') {
+      if (ctx.disc === 'binaries' && showNumbers) {
         const assoc = getAssociatedCodesForGroup(ctx.disc, ctx.cols, code);
         const tag = document.createElement('span');
         tag.className = 'groups-chip-assoc';
@@ -11460,6 +11469,14 @@
     els.btnCloseGroupsView.addEventListener('click', () => closeGroupsView());
   }
 
+  if (els.chkGroupsShowNumbers) {
+    els.chkGroupsShowNumbers.addEventListener('change', () => {
+      config.groupsShowNumbers = Boolean(els.chkGroupsShowNumbers.checked);
+      persistConfig();
+      renderGroupsView();
+    });
+  }
+
   if (els.chkGroupsShowWords) {
     els.chkGroupsShowWords.addEventListener('change', () => {
       config.groupsShowWords = Boolean(els.chkGroupsShowWords.checked);
@@ -11599,18 +11616,15 @@
         if (els.groupsViewGrid) {
           els.groupsViewGrid.style.gridTemplateColumns = `repeat(${nextCols}, minmax(0, 1fr))`;
         }
-        if (els.groupsViewColsPill) {
-          els.groupsViewColsPill.textContent = `${nextCols} cols`;
-        }
       }
     });
     ro.observe(els.groupsViewGridWrap);
   }
 
-  // Selección por arrastre en el panel derecho (ratón directo + pulsación prolongada en táctil)
-  (function initGroupsViewDragSelect() {
+  // Selección por rango en móvil: mantener pulsado (y opcionalmente deslizar) marca todo el rango continuo
+  (function initGroupsViewTouchRange() {
     if (!els.groupsViewGrid) return;
-    let dragState = null;
+    let rangeDrag = null;
     let touchHoldTimer = null;
     let pendingTouch = null;
 
@@ -11622,70 +11636,67 @@
       pendingTouch = null;
     };
 
-    const startDrag = (chipEl) => {
+    const getVisibleChips = () =>
+      Array.from(els.groupsViewGrid.querySelectorAll('.groups-stage-chip'));
+
+    const applyRangePreview = (targetIdx) => {
+      if (!rangeDrag) return;
+      const { ctx, chips, baseSet, anchorIdx, targetActive } = rangeDrag;
+      const lo = Math.min(anchorIdx, targetIdx);
+      const hi = Math.max(anchorIdx, targetIdx);
+      const nextSet = new Set(baseSet);
+      for (let i = lo; i <= hi; i++) {
+        const code = chips[i]?.dataset?.group;
+        if (!code) continue;
+        if (targetActive) nextSet.add(code);
+        else nextSet.delete(code);
+      }
+      rangeDrag.currentSet = nextSet;
+      chips.forEach((c) => {
+        c.classList.toggle('active', nextSet.has(c.dataset.group));
+      });
+      if (els.groupsViewBadge) {
+        els.groupsViewBadge.textContent = `${nextSet.size} / ${ctx.allGroups.length} activas`;
+      }
+    };
+
+    const startTouchRange = (chipEl) => {
       const code = chipEl?.dataset?.group;
       if (!code) return;
       const ctx = getGroupsViewContext();
       if (!ctx.supported) return;
-      const curSet = getActiveGroupSetForContext(ctx);
-      const targetActive = !curSet.has(code);
-      dragState = {
-        ctx,
-        targetActive,
-        activeSet: curSet,
-        visited: new Set([code])
-      };
-      if (targetActive) curSet.add(code);
-      else curSet.delete(code);
-      chipEl.classList.toggle('active', targetActive);
+      const chips = getVisibleChips();
+      const touchIdx = chips.indexOf(chipEl);
+      if (touchIdx === -1) return;
+
+      const baseSet = getActiveGroupSetForContext(ctx);
+      let anchorIdx = touchIdx;
+      let targetActive = !baseSet.has(code);
+
+      if (runtime.groupsViewAnchor && runtime.groupsViewAnchor.key === ctx.key) {
+        const prevIdx = chips.findIndex((c) => c.dataset.group === runtime.groupsViewAnchor.code);
+        if (prevIdx !== -1 && prevIdx !== touchIdx) {
+          anchorIdx = prevIdx;
+          targetActive = runtime.groupsViewAnchor.active;
+        }
+      }
+
+      rangeDrag = { ctx, chips, baseSet, anchorIdx, targetActive, currentSet: baseSet };
       els.groupsViewGrid.classList.add('is-drag-selecting');
-      if (els.groupsViewBadge) {
-        els.groupsViewBadge.textContent = `${curSet.size} / ${ctx.allGroups.length} activas`;
-      }
-      groupsViewDragSuppressClickUntil = performance.now() + 450;
+      groupsViewDragSuppressClickUntil = performance.now() + 500;
+      applyRangePreview(touchIdx);
     };
 
-    const paintChip = (chipEl) => {
-      if (!dragState || !chipEl) return;
-      const code = chipEl.dataset.group;
-      if (!code || dragState.visited.has(code)) return;
-      dragState.visited.add(code);
-      if (dragState.targetActive) dragState.activeSet.add(code);
-      else dragState.activeSet.delete(code);
-      chipEl.classList.toggle('active', dragState.targetActive);
-      if (els.groupsViewBadge) {
-        els.groupsViewBadge.textContent = `${dragState.activeSet.size} / ${dragState.ctx.allGroups.length} activas`;
-      }
-    };
-
-    const finishDrag = () => {
+    const finishTouchRange = () => {
       clearTouchHold();
-      if (!dragState) return;
-      const finished = dragState;
-      dragState = null;
+      if (!rangeDrag) return;
+      const finished = rangeDrag;
+      rangeDrag = null;
       els.groupsViewGrid.classList.remove('is-drag-selecting');
       groupsViewDragSuppressClickUntil = performance.now() + 350;
-      applyActiveGroupSetForContext(finished.ctx, finished.activeSet);
+      applyActiveGroupSetForContext(finished.ctx, finished.currentSet);
       renderGroupsView();
     };
-
-    els.groupsViewGrid.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0 || e.shiftKey) return;
-      const chip = e.target.closest('.groups-stage-chip');
-      if (!chip) return;
-      e.preventDefault();
-      startDrag(chip);
-    });
-
-    els.groupsViewGrid.addEventListener('pointermove', (e) => {
-      if (!dragState || e.pointerType !== 'mouse') return;
-      const el = document.elementFromPoint(e.clientX, e.clientY);
-      const chip = el?.closest?.('.groups-stage-chip');
-      if (chip && els.groupsViewGrid.contains(chip)) paintChip(chip);
-    });
-
-    window.addEventListener('pointerup', finishDrag);
-    window.addEventListener('pointercancel', finishDrag);
 
     els.groupsViewGrid.addEventListener(
       'touchstart',
@@ -11700,10 +11711,10 @@
         pendingTouch = { x: t.clientX, y: t.clientY, chip };
         touchHoldTimer = setTimeout(() => {
           if (!pendingTouch) return;
-          startDrag(pendingTouch.chip);
+          startTouchRange(pendingTouch.chip);
           pendingTouch = null;
           touchHoldTimer = null;
-        }, 220);
+        }, 260);
       },
       { passive: true }
     );
@@ -11719,17 +11730,20 @@
           }
           return;
         }
-        if (!dragState) return;
+        if (!rangeDrag) return;
         e.preventDefault();
         const el = document.elementFromPoint(t.clientX, t.clientY);
         const chip = el?.closest?.('.groups-stage-chip');
-        if (chip && els.groupsViewGrid.contains(chip)) paintChip(chip);
+        if (chip && els.groupsViewGrid.contains(chip)) {
+          const idx = rangeDrag.chips.indexOf(chip);
+          if (idx !== -1) applyRangePreview(idx);
+        }
       },
       { passive: false }
     );
 
-    els.groupsViewGrid.addEventListener('touchend', finishDrag, { passive: true });
-    els.groupsViewGrid.addEventListener('touchcancel', finishDrag, { passive: true });
+    els.groupsViewGrid.addEventListener('touchend', finishTouchRange, { passive: true });
+    els.groupsViewGrid.addEventListener('touchcancel', finishTouchRange, { passive: true });
   })();
 
   function openPresetsPopoverPanel({ focusInput = !isMobileViewport() } = {}) {

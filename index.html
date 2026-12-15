@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=132" />
+  <link rel="stylesheet" href="css/styles.css?v=135" />
   <script>
     (function () {
       try {
@@ -665,17 +665,10 @@
             <div class="groups-view-title-group">
               <h2 id="groups-view-title" class="stage-title">Agrupaciones permitidas</h2>
               <span id="groups-view-badge" class="groups-count-badge"></span>
-              <span id="groups-view-cols-pill" class="groups-cols-pill"></span>
             </div>
-            <div class="groups-view-head-actions">
-              <label class="groups-words-toggle" title="Mostrar palabras del casillero debajo de cada agrupación">
-                <input type="checkbox" id="chk-groups-show-words" checked />
-                <span>Palabras</span>
-              </label>
-              <button id="btn-close-groups-view" class="primary-btn compact-btn" type="button">
-                Listo <kbd>Esc</kbd>
-              </button>
-            </div>
+            <button id="btn-close-groups-view" class="primary-btn compact-btn" type="button">
+              Listo <kbd>Esc</kbd>
+            </button>
           </div>
 
           <div class="groups-view-toolbar">
@@ -686,7 +679,7 @@
                     type="text"
                     id="input-groups-search"
                     class="text-input"
-                    placeholder="Ej: 20-2F, 00-03, 0010, roca..."
+                    placeholder="Ej: 20-2F, roca..."
                     autocomplete="off"
                   />
                   <button type="button" id="btn-clear-groups-search" class="groups-search-clear hidden" aria-label="Limpiar búsqueda">✕</button>
@@ -696,6 +689,17 @@
                   <button type="button" class="groups-filter-btn active" data-groups-filter="all">Todas</button>
                   <button type="button" class="groups-filter-btn" data-groups-filter="active">Activas</button>
                   <button type="button" class="groups-filter-btn" data-groups-filter="inactive">Inactivas</button>
+                </div>
+
+                <div id="groups-toolbar-toggles" class="groups-toolbar-toggles">
+                  <label id="groups-numbers-toggle-wrap" class="groups-words-toggle" title="Mostrar número/código asociado en cada tarjeta">
+                    <input type="checkbox" id="chk-groups-show-numbers" checked />
+                    <span>Números</span>
+                  </label>
+                  <label class="groups-words-toggle" title="Mostrar palabras del casillero debajo de cada agrupación">
+                    <input type="checkbox" id="chk-groups-show-words" checked />
+                    <span>Palabras</span>
+                  </label>
                 </div>
               </div>
 
@@ -720,7 +724,7 @@
           </div>
 
           <div class="groups-view-footer">
-            <span>Clic o arrastra para marcar varios · Shift+clic para rango · Rangos con <code>-</code> y comas</span>
+            <span>Clic para marcar · Shift+clic (o mantén pulsado en móvil) para rango · Rangos con <code>-</code> y comas</span>
             <span id="groups-view-shown" class="groups-shown-info"></span>
           </div>
         </div>
@@ -1782,6 +1786,6 @@
   <script src="js/stats.js?v=87"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=71"></script>
-  <script src="js/app.js?v=152"></script>
+  <script src="js/app.js?v=153"></script>
 </body>
 </html>

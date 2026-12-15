@@ -7244,7 +7244,7 @@ html[data-theme="light"] .stats-cas-tile {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding: 12px 18px;
   border-bottom: 1px solid var(--border);
   background: rgba(11, 15, 23, 0.45);
@@ -7255,6 +7255,7 @@ html[data-theme="light"] .stats-cas-tile {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .groups-view-title-group .stage-title {
@@ -7274,34 +7275,35 @@ html[data-theme="light"] .stats-cas-tile {
   font-variant-numeric: tabular-nums;
 }
 
-.groups-cols-pill {
-  font-family: var(--mono);
-  font-size: 0.72rem;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 2px 8px;
+#btn-close-groups-view {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
-.groups-view-head-actions {
-  display: flex;
+.groups-toolbar-toggles {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .groups-words-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
+  gap: 5px;
+  font-size: 0.76rem;
   font-weight: 600;
   color: var(--muted);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 5px 10px;
+  padding: 4px 8px;
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
+}
+
+.groups-words-toggle.hidden {
+  display: none;
 }
 
 .groups-words-toggle input {
@@ -7328,15 +7330,17 @@ html[data-theme="light"] .stats-cas-tile {
 .groups-toolbar-left {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex: 1 1 280px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .groups-search-box {
   position: relative;
-  flex: 1 1 180px;
-  max-width: 280px;
+  flex: 1 1 115px;
+  max-width: 145px;
+  min-width: 100px;
 }
 
 .groups-search-box .text-input {
@@ -7648,11 +7652,55 @@ html[data-theme="light"] .groups-view-grid-wrap {
   }
 
   .groups-view-header {
-    padding: 10px 12px;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .groups-view-title-group .stage-title {
+    font-size: 0.92rem;
+  }
+
+  .groups-count-badge {
+    font-size: 0.7rem;
+    padding: 2px 7px;
   }
 
   .groups-view-toolbar {
     padding: 8px 12px;
+    gap: 6px;
+  }
+
+  .groups-toolbar-toggles {
+    display: none;
+  }
+
+  .groups-toolbar-left {
+    flex: 1 1 100%;
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .groups-search-box {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .groups-toolbar-left .segmented {
+    width: 100%;
+  }
+
+  .groups-toolbar-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .groups-toolbar-actions .auto-btn {
+    width: 100%;
+    text-align: center;
+    padding: 6px 4px;
   }
 
   .groups-view-grid-wrap {
