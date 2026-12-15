@@ -469,7 +469,9 @@
 
     snapToGrid: false,
     gridSnapStep: 1,
-    zenAnchor: { x: 50, y: 50 }
+    zenAnchor: { x: 50, y: 50 },
+    savedGroupRanges: {},
+    groupsShowWords: true
   };
 
   let config = structuredClone(DEFAULT_CONFIG);
@@ -477,7 +479,7 @@
   let internalPresets = { decimals: [], binaries: [], hex: [] };
 
   const runtime = {
-    phase: 'IDLE', // IDLE | EDITOR | HISTORY | PREWAIT | MEMORIZE | RECALL | RESULT
+    phase: 'IDLE', // IDLE | GROUPS | EDITOR | HISTORY | PREWAIT | MEMORIZE | RECALL | RESULT | CAS_DRILL
     zenPinned: false,
     zenMarkHidden: false,
     currentItems: [],
@@ -501,6 +503,10 @@
     lastBinGroupAnchor: null,
     hexGroupsRenderLimit: GROUPS_RENDER_BATCH,
     lastHexGroupAnchor: null,
+    groupsViewFilter: 'all', // 'all' | 'active' | 'inactive'
+    groupsViewSearch: '',
+    groupsViewRenderLimit: 256,
+    groupsViewAnchor: null,
     savedCustomGroupsByDigit: {},
     savedCustomBinaryGroupsByChain: {},
     savedCustomHexGroupsByDigit: {},
@@ -687,6 +693,7 @@
     // Vistas
     views: {
       IDLE: document.getElementById('view-idle'),
+      GROUPS: document.getElementById('view-groups'),
       EDITOR: document.getElementById('view-editor'),
       HISTORY: document.getElementById('view-history'),
       PREWAIT: document.getElementById('view-prewait'),
@@ -695,6 +702,25 @@
       RESULT: document.getElementById('view-result'),
       CAS_DRILL: document.getElementById('view-cas-drill')
     },
+
+    // Panel derecho unificado de ajustes de agrupaciones
+    groupsViewTitle: document.getElementById('groups-view-title'),
+    groupsViewBadge: document.getElementById('groups-view-badge'),
+    groupsViewColsPill: document.getElementById('groups-view-cols-pill'),
+    chkGroupsShowWords: document.getElementById('chk-groups-show-words'),
+    btnCloseGroupsView: document.getElementById('btn-close-groups-view'),
+    inputGroupsSearch: document.getElementById('input-groups-search'),
+    btnClearGroupsSearch: document.getElementById('btn-clear-groups-search'),
+    groupsFilterBtns: document.querySelectorAll('.groups-filter-btn'),
+    btnGroupsAll: document.getElementById('btn-groups-all'),
+    btnGroupsNone: document.getElementById('btn-groups-none'),
+    btnGroupsInvert: document.getElementById('btn-groups-invert'),
+    btnSaveGroupRange: document.getElementById('btn-save-group-range'),
+    groupsSavedRangesList: document.getElementById('groups-saved-ranges-list'),
+    groupsViewGridWrap: document.getElementById('groups-view-grid-wrap'),
+    groupsViewGrid: document.getElementById('groups-view-grid'),
+    btnGroupsViewMore: document.getElementById('btn-groups-view-more'),
+    groupsViewShown: document.getElementById('groups-view-shown'),
 
     idlePreviewWrap: document.getElementById('idle-preview-wrap'),
     idlePreviewBox: document.getElementById('idle-preview-box'),
@@ -1776,6 +1802,21 @@
       }
     }
 
+    if (isPlainJsonObj(cfg.savedGroupRanges)) {
+      const compRanges = {};
+      Object.entries(cfg.savedGroupRanges).forEach(([k, arr]) => {
+        if (Array.isArray(arr) && arr.length > 0) {
+          compRanges[k] = arr.filter((s) => typeof s === 'string' && s.trim()).slice(0, 6);
+        }
+      });
+      if (Object.keys(compRanges).length > 0) {
+        out.savedGroupRanges = compRanges;
+      }
+    }
+    if (cfg.groupsShowWords === false) {
+      out.groupsShowWords = false;
+    }
+
     const fallbackDecSlot =
       cfg.duration === 1 ? '1' : cfg.duration === 4 ? '4' : 'custom';
     const slotsDiff = {};
@@ -2502,6 +2543,24 @@
     }
     merged.activeBinaryPanelId = sanitizeSafeId(saved.activeBinaryPanelId);
 
+    merged.savedGroupRanges = {};
+    if (isPlainJsonObj(saved.savedGroupRanges)) {
+      Object.entries(saved.savedGroupRanges).forEach(([k, val]) => {
+        if (!/^(decimals|binaries|hex):[1-4]x[1-3]$/.test(k) || !Array.isArray(val)) return;
+        const clean = [];
+        const seen = new Set();
+        val.forEach((item) => {
+          if (typeof item !== 'string') return;
+          const s = item.trim().slice(0, 48);
+          if (!s || seen.has(s.toUpperCase())) return;
+          seen.add(s.toUpperCase());
+          clean.push(s);
+        });
+        if (clean.length > 0) merged.savedGroupRanges[k] = clean.slice(0, 6);
+      });
+    }
+    merged.groupsShowWords = saved.groupsShowWords !== false;
+
     const fallbackDecSlot =
       merged.duration === 1 ? '1' : merged.duration === 4 ? '4' : 'custom';
     merged.activeTimeSlotByDiscipline = {
@@ -3096,9 +3155,10 @@
   }
 
   function updateDecimalGroupsButtonState() {
-    const isOpen = !els.decGroupsPopover.classList.contains('hidden');
+    if (!els.btnDecGroupsSettings) return;
+    const isOpen = runtime.phase === 'GROUPS' && config.discipline === 'decimals';
     const hasCustomFilter = getCustomDecimalGroupPool() !== null;
-    els.btnDecGroupsSettings.textContent = 'Ajustes';
+    els.btnDecGroupsSettings.textContent = isOpen ? 'Cerrar ajustes' : 'Ajustes';
     els.btnDecGroupsSettings.classList.toggle('active', isOpen);
     els.btnDecGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
     els.btnDecGroupsSettings.title = hasCustomFilter
@@ -3321,10 +3381,10 @@
   }
 
   function updateHexGroupsButtonState() {
-    if (!els.btnHexGroupsSettings || !els.hexGroupsPopover) return;
-    const isOpen = !els.hexGroupsPopover.classList.contains('hidden');
+    if (!els.btnHexGroupsSettings) return;
+    const isOpen = runtime.phase === 'GROUPS' && config.discipline === 'hex';
     const hasCustomFilter = getCustomHexGroupPool() !== null;
-    els.btnHexGroupsSettings.textContent = 'Ajustes';
+    els.btnHexGroupsSettings.textContent = isOpen ? 'Cerrar ajustes' : 'Ajustes';
     els.btnHexGroupsSettings.classList.toggle('active', isOpen);
     els.btnHexGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
     els.btnHexGroupsSettings.title = hasCustomFilter
@@ -3528,15 +3588,508 @@
   }
 
   function updateBinaryGroupsButtonState() {
-    if (!els.btnBinGroupsSettings || !els.binGroupsPopover) return;
-    const isOpen = !els.binGroupsPopover.classList.contains('hidden');
+    if (!els.btnBinGroupsSettings) return;
+    const isOpen = runtime.phase === 'GROUPS' && config.discipline === 'binaries';
     const hasCustomFilter = getCustomBinaryGroupPool() !== null;
-    els.btnBinGroupsSettings.textContent = 'Ajustes';
+    els.btnBinGroupsSettings.textContent = isOpen ? 'Cerrar ajustes' : 'Ajustes';
     els.btnBinGroupsSettings.classList.toggle('active', isOpen);
     els.btnBinGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
     els.btnBinGroupsSettings.title = hasCustomFilter
       ? 'Filtro personalizado de agrupaciones activo'
       : 'Elegir agrupaciones específicas permitidas';
+  }
+
+  function updateAllGroupsSettingsButtons() {
+    updateDecimalGroupsButtonState();
+    updateBinaryGroupsButtonState();
+    updateHexGroupsButtonState();
+  }
+
+  // --- PANEL DERECHO UNIFICADO DE AGRUPACIONES PERMITIDAS ---
+  function getGroupsViewContext() {
+    const disc = config.discipline;
+    const cols = getCurrentDisciplineCols(disc);
+    const rows = getCurrentDisciplineRows(disc);
+    const totalLen = cols * rows;
+    const key = `${disc}:${cols}x${rows}`;
+    if (disc === 'binaries') {
+      return {
+        disc,
+        cols,
+        rows,
+        totalLen,
+        key,
+        supported: true,
+        allGroups: generateAllBinaryStrings(totalLen)
+      };
+    }
+    if (disc === 'decimals') {
+      return {
+        disc,
+        cols,
+        rows,
+        totalLen,
+        key,
+        supported: totalLen <= 3,
+        allGroups: totalLen <= 3 ? generateAllDecimalGroups(totalLen) : []
+      };
+    }
+    return {
+      disc,
+      cols,
+      rows,
+      totalLen,
+      key,
+      supported: totalLen <= 3,
+      allGroups: totalLen <= 3 ? generateAllHexGroups(totalLen) : []
+    };
+  }
+
+  function getAssociatedCodesForGroup(disc, cols, code) {
+    if (disc !== 'binaries') {
+      return { display: code, hexCode: code, numCode: '' };
+    }
+    const chunks = splitCodeIntoRows(code, cols);
+    const hexCode = chunks
+      .map((c) => parseInt(c, 2).toString(cols === 4 ? 16 : 10).toUpperCase())
+      .join('');
+    const mappedParts = chunks.map(
+      (c) => window.CasilleroManager?.getBinaryPrimaryNumber?.(c, cols) || ''
+    );
+    const hasAllMapped = mappedParts.every((p) => p.length > 0);
+    const numCode = hasAllMapped
+      ? mappedParts.every((p) => p.length === 1)
+        ? mappedParts.join('')
+        : mappedParts.join('/')
+      : '';
+    return {
+      display: numCode || hexCode,
+      hexCode,
+      numCode
+    };
+  }
+
+  function parseRangeEndpointValue(disc, cols, str) {
+    const clean = String(str || '').trim().toUpperCase();
+    if (!clean) return null;
+    if (disc === 'hex' || (disc === 'binaries' && cols === 4)) {
+      if (!/^[0-9A-F]+$/.test(clean)) return null;
+      return parseInt(clean, 16);
+    }
+    if (disc === 'decimals') {
+      if (!/^\d+$/.test(clean)) return null;
+      return parseInt(clean, 10);
+    }
+    if (!/^\d+$/.test(clean)) return null;
+    const radix = 1 << cols;
+    let acc = 0;
+    for (let i = 0; i < clean.length; i++) {
+      const d = Number(clean[i]);
+      if (d >= radix) return null;
+      acc = acc * radix + d;
+    }
+    return acc;
+  }
+
+  function matchesGroupViewSearch(ctx, code, rawQuery) {
+    const query = String(rawQuery || '').trim();
+    if (!query) return true;
+
+    const assoc = getAssociatedCodesForGroup(ctx.disc, ctx.cols, code);
+    const word = (
+      window.CasilleroManager?.getWordForDrill?.(ctx.disc, code, ctx.cols, ctx.rows) || ''
+    ).toLowerCase();
+    const hexVal = parseRangeEndpointValue(ctx.disc, ctx.cols, assoc.hexCode);
+    const numVal =
+      assoc.numCode && /^\d+$/.test(assoc.numCode) ? parseInt(assoc.numCode, 10) : null;
+
+    const parts = query
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return true;
+
+    return parts.some((part) => {
+      const rangeMatch = /^([0-9a-fA-F]+)\s*(?:-|\.\.)\s*([0-9a-fA-F]+)$/.exec(part);
+      if (rangeMatch) {
+        const aHex = parseRangeEndpointValue(ctx.disc, ctx.cols, rangeMatch[1]);
+        const bHex = parseRangeEndpointValue(ctx.disc, ctx.cols, rangeMatch[2]);
+        if (aHex !== null && bHex !== null && hexVal !== null) {
+          const lo = Math.min(aHex, bHex);
+          const hi = Math.max(aHex, bHex);
+          if (hexVal >= lo && hexVal <= hi) return true;
+        }
+        if (
+          numVal !== null &&
+          /^\d+$/.test(rangeMatch[1]) &&
+          /^\d+$/.test(rangeMatch[2])
+        ) {
+          const aNum = parseInt(rangeMatch[1], 10);
+          const bNum = parseInt(rangeMatch[2], 10);
+          const lo = Math.min(aNum, bNum);
+          const hi = Math.max(aNum, bNum);
+          if (numVal >= lo && numVal <= hi) return true;
+        }
+        return false;
+      }
+
+      const qUp = part.toUpperCase();
+      const qLo = part.toLowerCase();
+      return (
+        code.includes(qUp) ||
+        assoc.hexCode.includes(qUp) ||
+        (assoc.numCode && assoc.numCode.toUpperCase().includes(qUp)) ||
+        (word && word.includes(qLo))
+      );
+    });
+  }
+
+  function computeDivisibleGroupsGridCols(disc, cols) {
+    const availW = Math.max(240, (els.groupsViewGridWrap?.clientWidth || 720) - 36);
+    const mobile = isMobileViewport() || availW < 420;
+    if (disc === 'decimals') {
+      return !mobile && availW >= 620 ? 10 : 5;
+    }
+    const minCardW = cols === 4 ? 76 : 68;
+    if (!mobile && availW >= minCardW * 8 + 7 * 7) return 8;
+    return 4;
+  }
+
+  function getActiveGroupSetForContext(ctx) {
+    if (!ctx.supported) return new Set();
+    if (ctx.disc === 'binaries') {
+      const custom = getCustomBinaryGroupPool(ctx.cols, ctx.rows);
+      if (custom !== null) return new Set(custom);
+      const baseSet = new Set(config.allowedBinariesByBits?.[ctx.cols] || []);
+      if (baseSet.size === 1 << ctx.cols) return new Set(ctx.allGroups);
+      return new Set(
+        ctx.allGroups.filter((g) => splitCodeIntoRows(g, ctx.cols).every((c) => baseSet.has(c)))
+      );
+    }
+    if (ctx.disc === 'decimals') {
+      const custom = getCustomDecimalGroupPool(ctx.cols, ctx.rows);
+      if (custom !== null) return new Set(custom);
+      const digitSet = new Set(config.allowedDecimals);
+      if (digitSet.size === 10) return new Set(ctx.allGroups);
+      return new Set(
+        ctx.allGroups.filter((g) => g.split('').every((ch) => digitSet.has(Number(ch))))
+      );
+    }
+    const custom = getCustomHexGroupPool(ctx.cols, ctx.rows);
+    if (custom !== null) return new Set(custom);
+    const hexSet = new Set(config.allowedHex || HEX_DIGITS);
+    if (hexSet.size === 16) return new Set(ctx.allGroups);
+    return new Set(ctx.allGroups.filter((g) => g.split('').every((ch) => hexSet.has(ch))));
+  }
+
+  function applyActiveGroupSetForContext(ctx, nextSet) {
+    if (!ctx.supported) return;
+    const isAll = nextSet.size === ctx.allGroups.length;
+    const ordered = isAll ? null : ctx.allGroups.filter((g) => nextSet.has(g));
+
+    if (ctx.disc === 'binaries') {
+      const key = getBinaryGroupPoolKey(ctx.cols, ctx.rows);
+      if (!config.allowedBinaryGroupsByBits) config.allowedBinaryGroupsByBits = {};
+      config.allowedBinaryGroupsByBits[key] = ordered;
+      syncAllowedBinaryChainsFromGroups(ctx.cols, ctx.rows);
+      renderBinaryPool();
+    } else if (ctx.disc === 'decimals') {
+      setCustomDecimalGroupPool(ctx.cols, ctx.rows, ordered);
+      syncAllowedDigitsFromCurrentGroups();
+      renderDecimalPool();
+    } else {
+      const key = getHexGroupPoolKey(ctx.cols, ctx.rows);
+      if (!config.allowedHexGroupsByKey) config.allowedHexGroupsByKey = {};
+      if (ordered === null) delete config.allowedHexGroupsByKey[key];
+      else config.allowedHexGroupsByKey[key] = ordered;
+      syncAllowedHexFromGroups(ctx.cols, ctx.rows);
+      renderHexPool();
+    }
+
+    if (nextSet.size > 0) showWarning('');
+    persistConfig();
+    updateAllGroupsSettingsButtons();
+    renderIdlePreview();
+  }
+
+  function renderGroupsSavedRanges(ctx) {
+    if (!els.groupsSavedRangesList || !els.btnSaveGroupRange) return;
+    const MAX_SAVED_CONFIGS = 6;
+    const list = Array.isArray(config.savedGroupRanges?.[ctx.key])
+      ? config.savedGroupRanges[ctx.key]
+      : [];
+    const curQ = runtime.groupsViewSearch.trim();
+    const curUpper = curQ.toUpperCase();
+    const alreadySaved = list.some((s) => s.toUpperCase() === curUpper);
+    const limitReached = list.length >= MAX_SAVED_CONFIGS;
+
+    els.btnSaveGroupRange.disabled = !ctx.supported || !curQ || alreadySaved || limitReached;
+    els.btnSaveGroupRange.title = limitReached
+      ? `Máximo ${MAX_SAVED_CONFIGS} configuraciones guardadas (elimina una con ×)`
+      : alreadySaved
+        ? 'Esta configuración ya está guardada'
+        : `Guardar la configuración actual (máx. ${MAX_SAVED_CONFIGS})`;
+
+    els.groupsSavedRangesList.innerHTML = '';
+    if (list.length === 0) {
+      const hint = document.createElement('span');
+      hint.className = 'groups-saved-empty';
+      hint.textContent = 'Escribe un rango (ej. 20-2F) y pulsa «+ Guardar configuración»';
+      els.groupsSavedRangesList.appendChild(hint);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    list.forEach((rangeStr) => {
+      const chip = document.createElement('span');
+      chip.className = `groups-range-chip${rangeStr.toUpperCase() === curUpper ? ' active' : ''}`;
+
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'groups-range-chip-apply';
+      applyBtn.textContent = rangeStr;
+      applyBtn.title = `Aplicar configuración ${rangeStr}`;
+      applyBtn.addEventListener('click', () => {
+        const nextVal = rangeStr.toUpperCase() === curUpper ? '' : rangeStr;
+        runtime.groupsViewSearch = nextVal;
+        runtime.groupsViewRenderLimit = 256;
+        if (els.inputGroupsSearch) els.inputGroupsSearch.value = nextVal;
+        renderGroupsView();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'groups-range-chip-del';
+      delBtn.textContent = '×';
+      delBtn.title = `Eliminar configuración ${rangeStr}`;
+      delBtn.setAttribute('aria-label', `Eliminar configuración ${rangeStr}`);
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!config.savedGroupRanges) config.savedGroupRanges = {};
+        const nextList = (config.savedGroupRanges[ctx.key] || []).filter(
+          (s) => s.toUpperCase() !== rangeStr.toUpperCase()
+        );
+        if (nextList.length > 0) config.savedGroupRanges[ctx.key] = nextList;
+        else delete config.savedGroupRanges[ctx.key];
+        persistConfig();
+        renderGroupsSavedRanges(ctx);
+      });
+
+      chip.append(applyBtn, delBtn);
+      frag.appendChild(chip);
+    });
+    els.groupsSavedRangesList.appendChild(frag);
+  }
+
+  let groupsViewDragSuppressClickUntil = 0;
+
+  function renderGroupsView() {
+    if (!els.groupsViewGrid || !els.views.GROUPS) return;
+    const ctx = getGroupsViewContext();
+    const sysLabel = DISCPLINE_LABEL_SHORT(ctx.disc);
+
+    if (els.groupsViewTitle) {
+      els.groupsViewTitle.textContent = `Agrupaciones · ${sysLabel} ${ctx.cols}×${ctx.rows}`;
+    }
+    if (els.chkGroupsShowWords) {
+      els.chkGroupsShowWords.checked = config.groupsShowWords !== false;
+    }
+    if (els.btnClearGroupsSearch) {
+      els.btnClearGroupsSearch.classList.toggle('hidden', !runtime.groupsViewSearch);
+    }
+    els.groupsFilterBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.groupsFilter === runtime.groupsViewFilter);
+    });
+
+    renderGroupsSavedRanges(ctx);
+
+    if (!ctx.supported) {
+      const totalComb = Math.pow(ctx.disc === 'hex' ? 16 : 10, ctx.totalLen).toLocaleString('es-ES');
+      if (els.groupsViewBadge) els.groupsViewBadge.textContent = `>${ctx.disc === 'hex' ? '4.096' : '1.000'}`;
+      if (els.groupsViewColsPill) els.groupsViewColsPill.textContent = '';
+      if (els.groupsViewShown) els.groupsViewShown.textContent = '';
+      if (els.inputGroupsSearch) els.inputGroupsSearch.disabled = true;
+      if (els.btnGroupsAll) els.btnGroupsAll.disabled = true;
+      if (els.btnGroupsNone) els.btnGroupsNone.disabled = true;
+      if (els.btnGroupsInvert) els.btnGroupsInvert.disabled = true;
+      if (els.btnGroupsViewMore) els.btnGroupsViewMore.classList.add('hidden');
+      els.groupsViewGrid.style.gridTemplateColumns = '1fr';
+      els.groupsViewGrid.innerHTML = `<div class="groups-limit-note">Con ${ctx.cols}×${ctx.rows} (${ctx.totalLen} dígitos) hay ${totalComb} combinaciones. Usa los dígitos de la barra izquierda o reduce a ≤ 3 dígitos totales por bloque para elegir agrupaciones concretas.</div>`;
+      updateAllGroupsSettingsButtons();
+      return;
+    }
+
+    if (els.inputGroupsSearch) els.inputGroupsSearch.disabled = false;
+    if (els.btnGroupsAll) els.btnGroupsAll.disabled = false;
+    if (els.btnGroupsNone) els.btnGroupsNone.disabled = false;
+    if (els.btnGroupsInvert) els.btnGroupsInvert.disabled = false;
+
+    const activeSet = getActiveGroupSetForContext(ctx);
+    const gridCols = computeDivisibleGroupsGridCols(ctx.disc, ctx.cols);
+    if (els.groupsViewBadge) {
+      els.groupsViewBadge.textContent = `${activeSet.size} / ${ctx.allGroups.length} activas`;
+    }
+    if (els.groupsViewColsPill) {
+      els.groupsViewColsPill.textContent = `${gridCols} cols`;
+    }
+    els.groupsViewGrid.style.gridTemplateColumns = `repeat(${gridCols}, minmax(0, 1fr))`;
+
+    const query = runtime.groupsViewSearch.trim();
+    const filtered = ctx.allGroups.filter((code) => {
+      const isOn = activeSet.has(code);
+      if (runtime.groupsViewFilter === 'active' && !isOn) return false;
+      if (runtime.groupsViewFilter === 'inactive' && isOn) return false;
+      return matchesGroupViewSearch(ctx, code, query);
+    });
+
+    const hasQuery = query.length > 0;
+    if (els.btnGroupsAll) {
+      els.btnGroupsAll.textContent = hasQuery ? `Activar (${filtered.length})` : 'Todos';
+    }
+    if (els.btnGroupsNone) {
+      els.btnGroupsNone.textContent = hasQuery ? `Quitar (${filtered.length})` : 'Ninguno';
+    }
+
+    const visible = filtered.slice(0, runtime.groupsViewRenderLimit);
+    if (els.groupsViewShown) {
+      els.groupsViewShown.textContent =
+        filtered.length > visible.length
+          ? `Mostrando ${visible.length} de ${filtered.length}`
+          : `${filtered.length} ${filtered.length === 1 ? 'resultado' : 'resultados'}`;
+    }
+
+    els.groupsViewGrid.innerHTML = '';
+    if (visible.length === 0) {
+      els.groupsViewGrid.style.gridTemplateColumns = '1fr';
+      els.groupsViewGrid.innerHTML =
+        '<div class="groups-limit-note">No hay agrupaciones que coincidan con el filtro actual.</div>';
+      if (els.btnGroupsViewMore) els.btnGroupsViewMore.classList.add('hidden');
+      updateAllGroupsSettingsButtons();
+      return;
+    }
+
+    const showWords = config.groupsShowWords !== false;
+    const frag = document.createDocumentFragment();
+    visible.forEach((code, idx) => {
+      const isOn = activeSet.has(code);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `groups-stage-chip${isOn ? ' active' : ''}`;
+      btn.dataset.group = code;
+      btn.dataset.idx = String(idx);
+
+      if (ctx.disc === 'binaries') {
+        const assoc = getAssociatedCodesForGroup(ctx.disc, ctx.cols, code);
+        const tag = document.createElement('span');
+        tag.className = 'groups-chip-assoc';
+        tag.textContent = assoc.display;
+        btn.appendChild(tag);
+      }
+
+      if (ctx.rows > 1) {
+        splitCodeIntoRows(code, ctx.cols).forEach((line) => {
+          const lineEl = document.createElement('span');
+          lineEl.className = 'bin-chip-line';
+          lineEl.textContent = line;
+          btn.appendChild(lineEl);
+        });
+      } else {
+        const span = document.createElement('span');
+        span.textContent = code;
+        btn.appendChild(span);
+      }
+
+      if (showWords) {
+        const word = (
+          window.CasilleroManager?.getWordForDrill?.(ctx.disc, code, ctx.cols, ctx.rows) || ''
+        ).trim();
+        if (word) {
+          const wEl = document.createElement('span');
+          wEl.className = 'groups-chip-word';
+          wEl.textContent = word;
+          wEl.title = word;
+          btn.appendChild(wEl);
+        }
+      }
+
+      btn.addEventListener('click', (e) => {
+        if (performance.now() < groupsViewDragSuppressClickUntil) return;
+        abortTrainingToIdle();
+        const curSet = getActiveGroupSetForContext(ctx);
+        const nextActive = !curSet.has(code);
+        if (
+          e.shiftKey &&
+          runtime.groupsViewAnchor &&
+          runtime.groupsViewAnchor.key === ctx.key
+        ) {
+          const idxA = filtered.indexOf(runtime.groupsViewAnchor.code);
+          const idxB = filtered.indexOf(code);
+          if (idxA !== -1 && idxB !== -1) {
+            const lo = Math.min(idxA, idxB);
+            const hi = Math.max(idxA, idxB);
+            for (let i = lo; i <= hi; i++) {
+              if (runtime.groupsViewAnchor.active) curSet.add(filtered[i]);
+              else curSet.delete(filtered[i]);
+            }
+          }
+        } else {
+          if (nextActive) curSet.add(code);
+          else curSet.delete(code);
+          runtime.groupsViewAnchor = { key: ctx.key, code, active: nextActive };
+        }
+        applyActiveGroupSetForContext(ctx, curSet);
+        renderGroupsView();
+      });
+
+      frag.appendChild(btn);
+    });
+
+    els.groupsViewGrid.appendChild(frag);
+    if (els.btnGroupsViewMore) {
+      els.btnGroupsViewMore.classList.toggle('hidden', filtered.length <= visible.length);
+    }
+    updateAllGroupsSettingsButtons();
+  }
+
+  function DISCPLINE_LABEL_SHORT(disc) {
+    if (disc === 'binaries') return 'Binario';
+    if (disc === 'hex') return 'Hex';
+    return 'Decimal';
+  }
+
+  function openGroupsView() {
+    closeMobileDrawers();
+    closeHotkeysPopover();
+    closePresetsPopover();
+    if (isTrainingPhase()) abortTrainingToIdle();
+    clearTimers();
+    runtime.phase = 'GROUPS';
+    runtime.zenPinned = false;
+    runtime.groupsViewRenderLimit = 256;
+    runtime.groupsViewAnchor = null;
+    if (els.inputGroupsSearch) els.inputGroupsSearch.value = runtime.groupsViewSearch;
+    setView('GROUPS');
+    updateEditorToggleButtons();
+    updateAllGroupsSettingsButtons();
+    updateZenState();
+    renderGroupsView();
+    if (els.inputGroupsSearch && !isMobileViewport() && !els.inputGroupsSearch.disabled) {
+      requestAnimationFrame(() => els.inputGroupsSearch.focus());
+    }
+  }
+
+  function closeGroupsView() {
+    if (runtime.phase === 'GROUPS') {
+      goToIdle();
+    }
+  }
+
+  function toggleGroupsView() {
+    if (runtime.phase === 'GROUPS') {
+      closeGroupsView();
+    } else {
+      openGroupsView();
+    }
   }
 
   function closeBinGroupsPopover() {
@@ -5347,8 +5900,8 @@
     }
     renderDecimalPool();
     updateDecimalGroupsButtonState();
-    if (!els.decGroupsPopover.classList.contains('hidden')) {
-      renderDecGroupsPopover();
+    if (runtime.phase === 'GROUPS') {
+      renderGroupsView();
     }
     if (!els.presetsPopover.classList.contains('hidden') && !runtime.renamingPresetId) {
       renderPresetsPopover();
@@ -9539,6 +10092,7 @@
     clearEditorHistory();
     setView('EDITOR');
     updateEditorToggleButtons();
+    updateAllGroupsSettingsButtons();
     updateZenState();
     renderEditor();
     updateEditorReorderVisuals();
@@ -10894,21 +11448,289 @@
     }
   });
 
-  els.btnDecGroupsSettings.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeHotkeysPopover();
-    closePresetsPopover();
-    const willOpen = els.decGroupsPopover.classList.contains('hidden');
-    if (willOpen) {
-      runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
-      els.inputDecGroupsSearch.value = '';
-      els.decGroupsPopover.classList.remove('hidden');
-      renderDecGroupsPopover();
-      positionDecGroupsPopoverMobile();
-    } else {
-      closeDecGroupsPopover();
-    }
+  if (els.btnDecGroupsSettings) {
+    els.btnDecGroupsSettings.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleGroupsView();
+    });
+  }
+
+  // --- EVENTOS DEL PANEL DERECHO DE AGRUPACIONES PERMITIDAS ---
+  if (els.btnCloseGroupsView) {
+    els.btnCloseGroupsView.addEventListener('click', () => closeGroupsView());
+  }
+
+  if (els.chkGroupsShowWords) {
+    els.chkGroupsShowWords.addEventListener('change', () => {
+      config.groupsShowWords = Boolean(els.chkGroupsShowWords.checked);
+      persistConfig();
+      renderGroupsView();
+    });
+  }
+
+  if (els.inputGroupsSearch) {
+    els.inputGroupsSearch.addEventListener('input', () => {
+      runtime.groupsViewSearch = els.inputGroupsSearch.value;
+      runtime.groupsViewRenderLimit = 256;
+      renderGroupsView();
+    });
+    els.inputGroupsSearch.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && runtime.groupsViewSearch.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        runtime.groupsViewSearch = '';
+        els.inputGroupsSearch.value = '';
+        runtime.groupsViewRenderLimit = 256;
+        renderGroupsView();
+      }
+    });
+  }
+
+  if (els.btnClearGroupsSearch) {
+    els.btnClearGroupsSearch.addEventListener('click', () => {
+      runtime.groupsViewSearch = '';
+      runtime.groupsViewRenderLimit = 256;
+      if (els.inputGroupsSearch) {
+        els.inputGroupsSearch.value = '';
+        els.inputGroupsSearch.focus();
+      }
+      renderGroupsView();
+    });
+  }
+
+  els.groupsFilterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.groupsFilter || 'all';
+      if (next === runtime.groupsViewFilter) return;
+      runtime.groupsViewFilter = next;
+      runtime.groupsViewRenderLimit = 256;
+      renderGroupsView();
+    });
   });
+
+  if (els.btnGroupsAll) {
+    els.btnGroupsAll.addEventListener('click', () => {
+      const ctx = getGroupsViewContext();
+      if (!ctx.supported) return;
+      const q = runtime.groupsViewSearch.trim();
+      const activeSet = getActiveGroupSetForContext(ctx);
+      if (q) {
+        ctx.allGroups.forEach((code) => {
+          if (matchesGroupViewSearch(ctx, code, q)) activeSet.add(code);
+        });
+      } else {
+        ctx.allGroups.forEach((code) => activeSet.add(code));
+      }
+      applyActiveGroupSetForContext(ctx, activeSet);
+      renderGroupsView();
+    });
+  }
+
+  if (els.btnGroupsNone) {
+    els.btnGroupsNone.addEventListener('click', () => {
+      const ctx = getGroupsViewContext();
+      if (!ctx.supported) return;
+      const q = runtime.groupsViewSearch.trim();
+      const activeSet = getActiveGroupSetForContext(ctx);
+      if (q) {
+        ctx.allGroups.forEach((code) => {
+          if (matchesGroupViewSearch(ctx, code, q)) activeSet.delete(code);
+        });
+      } else {
+        activeSet.clear();
+      }
+      applyActiveGroupSetForContext(ctx, activeSet);
+      renderGroupsView();
+    });
+  }
+
+  if (els.btnGroupsInvert) {
+    els.btnGroupsInvert.addEventListener('click', () => {
+      const ctx = getGroupsViewContext();
+      if (!ctx.supported) return;
+      const q = runtime.groupsViewSearch.trim();
+      const activeSet = getActiveGroupSetForContext(ctx);
+      const targets = q
+        ? ctx.allGroups.filter((code) => matchesGroupViewSearch(ctx, code, q))
+        : ctx.allGroups;
+      targets.forEach((code) => {
+        if (activeSet.has(code)) activeSet.delete(code);
+        else activeSet.add(code);
+      });
+      applyActiveGroupSetForContext(ctx, activeSet);
+      renderGroupsView();
+    });
+  }
+
+  if (els.btnSaveGroupRange) {
+    els.btnSaveGroupRange.addEventListener('click', () => {
+      const ctx = getGroupsViewContext();
+      if (!ctx.supported) return;
+      const q = runtime.groupsViewSearch.trim().slice(0, 48);
+      if (!q) return;
+      if (!config.savedGroupRanges) config.savedGroupRanges = {};
+      const list = Array.isArray(config.savedGroupRanges[ctx.key])
+        ? [...config.savedGroupRanges[ctx.key]]
+        : [];
+      if (list.length >= 6 || list.some((s) => s.toUpperCase() === q.toUpperCase())) return;
+      list.push(q);
+      config.savedGroupRanges[ctx.key] = list.slice(0, 6);
+      persistConfig();
+      renderGroupsSavedRanges(ctx);
+    });
+  }
+
+  if (els.btnGroupsViewMore) {
+    els.btnGroupsViewMore.addEventListener('click', () => {
+      runtime.groupsViewRenderLimit += 256;
+      renderGroupsView();
+    });
+  }
+
+  if (els.groupsViewGridWrap && typeof ResizeObserver !== 'undefined') {
+    let lastGroupsColsRendered = null;
+    const ro = new ResizeObserver(() => {
+      if (runtime.phase !== 'GROUPS') return;
+      const ctx = getGroupsViewContext();
+      if (!ctx.supported) return;
+      const nextCols = computeDivisibleGroupsGridCols(ctx.disc, ctx.cols);
+      if (nextCols !== lastGroupsColsRendered) {
+        lastGroupsColsRendered = nextCols;
+        if (els.groupsViewGrid) {
+          els.groupsViewGrid.style.gridTemplateColumns = `repeat(${nextCols}, minmax(0, 1fr))`;
+        }
+        if (els.groupsViewColsPill) {
+          els.groupsViewColsPill.textContent = `${nextCols} cols`;
+        }
+      }
+    });
+    ro.observe(els.groupsViewGridWrap);
+  }
+
+  // Selección por arrastre en el panel derecho (ratón directo + pulsación prolongada en táctil)
+  (function initGroupsViewDragSelect() {
+    if (!els.groupsViewGrid) return;
+    let dragState = null;
+    let touchHoldTimer = null;
+    let pendingTouch = null;
+
+    const clearTouchHold = () => {
+      if (touchHoldTimer) {
+        clearTimeout(touchHoldTimer);
+        touchHoldTimer = null;
+      }
+      pendingTouch = null;
+    };
+
+    const startDrag = (chipEl) => {
+      const code = chipEl?.dataset?.group;
+      if (!code) return;
+      const ctx = getGroupsViewContext();
+      if (!ctx.supported) return;
+      const curSet = getActiveGroupSetForContext(ctx);
+      const targetActive = !curSet.has(code);
+      dragState = {
+        ctx,
+        targetActive,
+        activeSet: curSet,
+        visited: new Set([code])
+      };
+      if (targetActive) curSet.add(code);
+      else curSet.delete(code);
+      chipEl.classList.toggle('active', targetActive);
+      els.groupsViewGrid.classList.add('is-drag-selecting');
+      if (els.groupsViewBadge) {
+        els.groupsViewBadge.textContent = `${curSet.size} / ${ctx.allGroups.length} activas`;
+      }
+      groupsViewDragSuppressClickUntil = performance.now() + 450;
+    };
+
+    const paintChip = (chipEl) => {
+      if (!dragState || !chipEl) return;
+      const code = chipEl.dataset.group;
+      if (!code || dragState.visited.has(code)) return;
+      dragState.visited.add(code);
+      if (dragState.targetActive) dragState.activeSet.add(code);
+      else dragState.activeSet.delete(code);
+      chipEl.classList.toggle('active', dragState.targetActive);
+      if (els.groupsViewBadge) {
+        els.groupsViewBadge.textContent = `${dragState.activeSet.size} / ${dragState.ctx.allGroups.length} activas`;
+      }
+    };
+
+    const finishDrag = () => {
+      clearTouchHold();
+      if (!dragState) return;
+      const finished = dragState;
+      dragState = null;
+      els.groupsViewGrid.classList.remove('is-drag-selecting');
+      groupsViewDragSuppressClickUntil = performance.now() + 350;
+      applyActiveGroupSetForContext(finished.ctx, finished.activeSet);
+      renderGroupsView();
+    };
+
+    els.groupsViewGrid.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.shiftKey) return;
+      const chip = e.target.closest('.groups-stage-chip');
+      if (!chip) return;
+      e.preventDefault();
+      startDrag(chip);
+    });
+
+    els.groupsViewGrid.addEventListener('pointermove', (e) => {
+      if (!dragState || e.pointerType !== 'mouse') return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const chip = el?.closest?.('.groups-stage-chip');
+      if (chip && els.groupsViewGrid.contains(chip)) paintChip(chip);
+    });
+
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+
+    els.groupsViewGrid.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 1) {
+          clearTouchHold();
+          return;
+        }
+        const t = e.touches[0];
+        const chip = e.target.closest('.groups-stage-chip');
+        if (!chip) return;
+        pendingTouch = { x: t.clientX, y: t.clientY, chip };
+        touchHoldTimer = setTimeout(() => {
+          if (!pendingTouch) return;
+          startDrag(pendingTouch.chip);
+          pendingTouch = null;
+          touchHoldTimer = null;
+        }, 220);
+      },
+      { passive: true }
+    );
+
+    els.groupsViewGrid.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        if (pendingTouch) {
+          if (Math.hypot(t.clientX - pendingTouch.x, t.clientY - pendingTouch.y) > 10) {
+            clearTouchHold();
+          }
+          return;
+        }
+        if (!dragState) return;
+        e.preventDefault();
+        const el = document.elementFromPoint(t.clientX, t.clientY);
+        const chip = el?.closest?.('.groups-stage-chip');
+        if (chip && els.groupsViewGrid.contains(chip)) paintChip(chip);
+      },
+      { passive: false }
+    );
+
+    els.groupsViewGrid.addEventListener('touchend', finishDrag, { passive: true });
+    els.groupsViewGrid.addEventListener('touchcancel', finishDrag, { passive: true });
+  })();
 
   function openPresetsPopoverPanel({ focusInput = !isMobileViewport() } = {}) {
     closeHotkeysPopover();
@@ -11750,7 +12572,13 @@
 
     persistConfig();
 
-    if (runtime.phase !== 'IDLE') {
+    if (runtime.phase === 'GROUPS') {
+      runtime.groupsViewSearch = '';
+      runtime.groupsViewRenderLimit = 256;
+      runtime.groupsViewAnchor = null;
+      if (els.inputGroupsSearch) els.inputGroupsSearch.value = '';
+      syncUI();
+    } else if (runtime.phase !== 'IDLE') {
       goToIdle();
     } else {
       syncUI();
@@ -11941,7 +12769,7 @@
       if (
         target &&
         target.closest(
-          'input:not(.recall-slot-input[readonly]), textarea, select, [contenteditable="true"], #dec-groups-grid, #bin-groups-grid, #hex-groups-grid'
+          'input:not(.recall-slot-input[readonly]), textarea, select, [contenteditable="true"], #dec-groups-grid, #bin-groups-grid, #hex-groups-grid, #groups-view-grid'
         )
       ) {
         return false;
@@ -12679,25 +13507,10 @@
     syncUI();
   });
 
-  if (els.btnBinGroupsSettings && els.binGroupsPopover) {
+  if (els.btnBinGroupsSettings) {
     els.btnBinGroupsSettings.addEventListener('click', (e) => {
       e.stopPropagation();
-      closeHotkeysPopover();
-      closePresetsPopover();
-      closeDecGroupsPopover();
-      closeHexGroupsPopover();
-      const willOpen = els.binGroupsPopover.classList.contains('hidden');
-      if (willOpen) {
-        runtime.binGroupsRenderLimit = GROUPS_RENDER_BATCH;
-        if (els.inputBinGroupsSearch) els.inputBinGroupsSearch.value = '';
-        els.binGroupsPopover.classList.remove('hidden');
-        renderBinGroupsPopover();
-        if (els.inputBinGroupsSearch && !isMobileViewport()) {
-          els.inputBinGroupsSearch.focus();
-        }
-      } else {
-        closeBinGroupsPopover();
-      }
+      toggleGroupsView();
     });
   }
 
@@ -12886,25 +13699,10 @@
     });
   }
 
-  if (els.btnHexGroupsSettings && els.hexGroupsPopover) {
+  if (els.btnHexGroupsSettings) {
     els.btnHexGroupsSettings.addEventListener('click', (e) => {
       e.stopPropagation();
-      closeHotkeysPopover();
-      closePresetsPopover();
-      closeDecGroupsPopover();
-      closeBinGroupsPopover();
-      const willOpen = els.hexGroupsPopover.classList.contains('hidden');
-      if (willOpen) {
-        runtime.hexGroupsRenderLimit = GROUPS_RENDER_BATCH;
-        if (els.inputHexGroupsSearch) els.inputHexGroupsSearch.value = '';
-        els.hexGroupsPopover.classList.remove('hidden');
-        renderHexGroupsPopover();
-        if (els.inputHexGroupsSearch && !isMobileViewport()) {
-          els.inputHexGroupsSearch.focus();
-        }
-      } else {
-        closeHexGroupsPopover();
-      }
+      toggleGroupsView();
     });
   }
 
@@ -13982,6 +14780,9 @@
     } else if (config.discipline === 'hex') {
       renderHexPool();
     }
+    if (runtime.phase === 'GROUPS') {
+      renderGroupsView();
+    }
     if (runtime.phase === 'RECALL') {
       applyMobileRecallInputMode();
     }
@@ -14113,6 +14914,17 @@
     }
     if (hasOpenMobileDrawer()) {
       closeMobileDrawers();
+      return;
+    }
+    if (runtime.phase === 'GROUPS') {
+      if (runtime.groupsViewSearch.length > 0) {
+        runtime.groupsViewSearch = '';
+        runtime.groupsViewRenderLimit = 256;
+        if (els.inputGroupsSearch) els.inputGroupsSearch.value = '';
+        renderGroupsView();
+      } else {
+        goToIdle();
+      }
       return;
     }
     if (runtime.phase === 'EDITOR') {
@@ -14372,6 +15184,18 @@
         e.preventDefault();
         runtime.selectedSlots.clear();
         updateSelectionVisuals();
+        return;
+      }
+      if (runtime.phase === 'GROUPS') {
+        e.preventDefault();
+        if (runtime.groupsViewSearch.length > 0) {
+          runtime.groupsViewSearch = '';
+          runtime.groupsViewRenderLimit = 256;
+          if (els.inputGroupsSearch) els.inputGroupsSearch.value = '';
+          renderGroupsView();
+        } else {
+          goToIdle();
+        }
         return;
       }
       if (isTrainingPhase()) {

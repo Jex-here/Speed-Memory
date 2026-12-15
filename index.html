@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=126" />
+  <link rel="stylesheet" href="css/styles.css?v=132" />
   <script>
     (function () {
       try {
@@ -658,6 +658,74 @@
         </div>
       </div>
 
+      <!-- 1B. AJUSTES DE AGRUPACIONES / CADENAS PERMITIDAS -->
+      <div id="view-groups" class="stage-view groups-view">
+        <div class="groups-view-card">
+          <div class="groups-view-header">
+            <div class="groups-view-title-group">
+              <h2 id="groups-view-title" class="stage-title">Agrupaciones permitidas</h2>
+              <span id="groups-view-badge" class="groups-count-badge"></span>
+              <span id="groups-view-cols-pill" class="groups-cols-pill"></span>
+            </div>
+            <div class="groups-view-head-actions">
+              <label class="groups-words-toggle" title="Mostrar palabras del casillero debajo de cada agrupación">
+                <input type="checkbox" id="chk-groups-show-words" checked />
+                <span>Palabras</span>
+              </label>
+              <button id="btn-close-groups-view" class="primary-btn compact-btn" type="button">
+                Listo <kbd>Esc</kbd>
+              </button>
+            </div>
+          </div>
+
+          <div class="groups-view-toolbar">
+            <div class="groups-toolbar-row">
+              <div class="groups-toolbar-left">
+                <div class="groups-search-box">
+                  <input
+                    type="text"
+                    id="input-groups-search"
+                    class="text-input"
+                    placeholder="Ej: 20-2F, 00-03, 0010, roca..."
+                    autocomplete="off"
+                  />
+                  <button type="button" id="btn-clear-groups-search" class="groups-search-clear hidden" aria-label="Limpiar búsqueda">✕</button>
+                </div>
+
+                <div class="segmented compact-seg" role="group" aria-label="Filtrar por estado">
+                  <button type="button" class="groups-filter-btn active" data-groups-filter="all">Todas</button>
+                  <button type="button" class="groups-filter-btn" data-groups-filter="active">Activas</button>
+                  <button type="button" class="groups-filter-btn" data-groups-filter="inactive">Inactivas</button>
+                </div>
+              </div>
+
+              <div class="groups-toolbar-actions">
+                <button type="button" id="btn-groups-all" class="auto-btn">Todos</button>
+                <button type="button" id="btn-groups-none" class="auto-btn">Ninguno</button>
+                <button type="button" id="btn-groups-invert" class="auto-btn">Invertir</button>
+              </div>
+            </div>
+
+            <div class="groups-saved-ranges-row">
+              <button type="button" id="btn-save-group-range" class="auto-btn groups-save-range-btn" disabled title="Guardar la configuración actual (máx. 6)">
+                + Guardar configuración
+              </button>
+              <div id="groups-saved-ranges-list" class="groups-saved-ranges-list"></div>
+            </div>
+          </div>
+
+          <div id="groups-view-grid-wrap" class="groups-view-grid-wrap">
+            <div id="groups-view-grid" class="groups-view-grid"></div>
+            <button type="button" id="btn-groups-view-more" class="auto-btn groups-load-more-btn hidden">Mostrar más...</button>
+          </div>
+
+          <div class="groups-view-footer">
+            <span>Clic o arrastra para marcar varios · Shift+clic para rango · Rangos con <code>-</code> y comas</span>
+            <span id="groups-view-shown" class="groups-shown-info"></span>
+          </div>
+        </div>
+      </div>
+
       <!-- 2. EDITOR DE PANEL LIBRE -->
       <div id="view-editor" class="stage-view editor-view">
         <div class="editor-header">
@@ -1282,27 +1350,25 @@
         <!-- 4. RECONOCIMIENTO DEL CASILLERO (MODO FLASH) -->
         <section id="stats-view-casillero" class="stats-view hidden">
           <div class="stats-cas-toolbar">
-            <div class="stats-select-group">
-              <label class="stats-filter-label" for="stats-cas-format">Formato</label>
-              <select id="stats-cas-format" class="select-input compact-select"></select>
-            </div>
-            <div class="stats-cas-actions">
-              <div id="stats-cas-drill-group" class="stats-cas-drill-group hidden">
-                <input
-                  type="number"
-                  id="stats-cas-drill-count"
-                  class="text-input stats-cas-drill-input"
-                  min="6"
-                  max="504"
-                  step="1"
-                  value="12"
-                  inputmode="numeric"
-                  title="Cantidad de códigos más lentos a estudiar"
-                  aria-label="Cantidad de códigos más lentos"
-                />
-                <button type="button" id="btn-stats-cas-drill" class="primary-btn compact-btn">Estudiar más lentos</button>
-              </div>
+            <div class="stats-cas-top-row">
+              <select id="stats-cas-format" class="select-input compact-select stats-cas-format-select" aria-label="Formato de agrupación"></select>
               <button type="button" id="btn-stats-cas-clear" class="cas-clear-all-btn hidden">Reiniciar tiempos</button>
+            </div>
+            <div id="stats-cas-drill-group" class="stats-cas-drill-pill hidden" role="group" title="Rueda del ratón para ajustar la cantidad (Shift: ±5)">
+              <button type="button" id="btn-stats-cas-drill" class="stats-cas-drill-btn">Estudiar</button>
+              <input
+                type="number"
+                id="stats-cas-drill-count"
+                class="stats-cas-drill-inline-input"
+                min="6"
+                max="504"
+                step="1"
+                value="12"
+                inputmode="numeric"
+                title="Pulsa o usa la rueda del ratón para cambiar la cantidad (mín. 6)"
+                aria-label="Cantidad de códigos más lentos"
+              />
+              <button type="button" id="btn-stats-cas-drill-tail" class="stats-cas-drill-btn">más lentos</button>
             </div>
           </div>
 
@@ -1713,9 +1779,9 @@
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
   <script src="js/casillero.js?v=86"></script>
-  <script src="js/stats.js?v=84"></script>
+  <script src="js/stats.js?v=87"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=71"></script>
-  <script src="js/app.js?v=149"></script>
+  <script src="js/app.js?v=152"></script>
 </body>
 </html>

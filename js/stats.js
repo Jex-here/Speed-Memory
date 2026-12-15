@@ -60,6 +60,7 @@
     casDrillGroup: document.getElementById('stats-cas-drill-group'),
     casDrillCountInput: document.getElementById('stats-cas-drill-count'),
     btnCasDrill: document.getElementById('btn-stats-cas-drill'),
+    btnCasDrillTail: document.getElementById('btn-stats-cas-drill-tail'),
     btnCasClear: document.getElementById('btn-stats-cas-clear'),
     casEmpty: document.getElementById('stats-cas-empty'),
     casContent: document.getElementById('stats-cas-content'),
@@ -1040,6 +1041,7 @@
     });
 
     const formats = Array.from(byFormat.keys()).sort();
+
     if (els.casFormatSelect) {
       els.casFormatSelect.innerHTML = '';
       if (formats.length === 0) {
@@ -1058,12 +1060,9 @@
           opt.value = fmt;
           const cnt = byFormat.get(fmt).length;
           const niceFmt = fmt.replace('x', '×');
-          opt.textContent =
-            ui.discipline === 'binaries'
-              ? `${niceFmt} bits (${cnt})`
-              : ui.discipline === 'hex'
-                ? `${niceFmt} hex (${cnt})`
-                : `${niceFmt} díg. (${cnt})`;
+          const unit =
+            ui.discipline === 'binaries' ? 'bits' : ui.discipline === 'hex' ? 'hex' : 'díg.';
+          opt.textContent = `${niceFmt} ${unit} (${cnt})`;
           if (fmt === ui.casFormat) opt.selected = true;
           els.casFormatSelect.appendChild(opt);
         });
@@ -1462,6 +1461,29 @@
         renderAll();
       });
     }
+    const launchCasDrill = () => {
+      if (ui.lastCasSlowestCodes.length === 0) return;
+      const rawN = parseInt(els.casDrillCountInput?.value || String(ui.casDrillCount), 10);
+      const count = Number.isFinite(rawN) ? Math.max(6, Math.min(504, rawN)) : ui.casDrillCount;
+      ui.casDrillCount = count;
+      if (els.casDrillCountInput) els.casDrillCountInput.value = String(count);
+      try {
+        localStorage.setItem('sm_stats_cas_drill_count', String(count));
+      } catch {}
+      const chosen = ui.lastCasSlowestCodes.slice(0, count);
+      if (
+        window.SpeedMemoryApp &&
+        typeof window.SpeedMemoryApp.startCasilleroDrillForCodes === 'function'
+      ) {
+        window.SpeedMemoryApp.startCasilleroDrillForCodes({
+          discipline: ui.discipline,
+          format: ui.lastCasFormat,
+          codes: chosen
+        });
+        close();
+      }
+    };
+
     if (els.casDrillCountInput) {
       const stepDrillCount = (delta) => {
         const next = Math.max(6, Math.min(504, (Number(ui.casDrillCount) || 12) + delta));
@@ -1483,6 +1505,13 @@
       els.casDrillCountInput.addEventListener('keydown', (e) => {
         if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
           e.preventDefault();
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          syncDrillCount();
+          els.casDrillCountInput.value = String(ui.casDrillCount);
+          launchCasDrill();
         }
       });
       els.casDrillCountInput.addEventListener('paste', (e) => {
@@ -1492,7 +1521,8 @@
         }
       });
       let wheelAccum = 0;
-      els.casDrillCountInput.addEventListener(
+      const wheelTarget = els.casDrillGroup || els.casDrillCountInput;
+      wheelTarget.addEventListener(
         'wheel',
         (e) => {
           e.preventDefault();
@@ -1513,27 +1543,10 @@
       });
     }
     if (els.btnCasDrill) {
-      els.btnCasDrill.addEventListener('click', () => {
-        if (ui.lastCasSlowestCodes.length === 0) return;
-        const rawN = parseInt(els.casDrillCountInput?.value || String(ui.casDrillCount), 10);
-        const count = Number.isFinite(rawN) ? Math.max(6, Math.min(504, rawN)) : ui.casDrillCount;
-        ui.casDrillCount = count;
-        try {
-          localStorage.setItem('sm_stats_cas_drill_count', String(count));
-        } catch {}
-        const chosen = ui.lastCasSlowestCodes.slice(0, count);
-        if (
-          window.SpeedMemoryApp &&
-          typeof window.SpeedMemoryApp.startCasilleroDrillForCodes === 'function'
-        ) {
-          window.SpeedMemoryApp.startCasilleroDrillForCodes({
-            discipline: ui.discipline,
-            format: ui.lastCasFormat,
-            codes: chosen
-          });
-          close();
-        }
-      });
+      els.btnCasDrill.addEventListener('click', launchCasDrill);
+    }
+    if (els.btnCasDrillTail) {
+      els.btnCasDrillTail.addEventListener('click', launchCasDrill);
     }
     if (els.btnCasClear) {
       els.btnCasClear.addEventListener('click', () => {
