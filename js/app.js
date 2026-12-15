@@ -3706,8 +3706,9 @@
       window.CasilleroManager?.getWordForDrill?.(ctx.disc, code, ctx.cols, ctx.rows) || ''
     ).toLowerCase();
     const hexVal = parseRangeEndpointValue(ctx.disc, ctx.cols, assoc.hexCode);
-    const numVal =
-      assoc.numCode && /^\d+$/.test(assoc.numCode) ? parseInt(assoc.numCode, 10) : null;
+    const numVal = assoc.numCode
+      ? parseRangeEndpointValue(ctx.disc, ctx.cols, assoc.numCode)
+      : null;
 
     const parts = query
       .split(',')
@@ -6884,7 +6885,7 @@
       isHex ||
       (binCasActive &&
         (getCurrentBinaryGroupSize() === 4 ||
-          Object.keys(binLookup).some((k) => /^(1[0-5])$/.test(k))));
+          Object.keys(binLookup).some((k) => /^(1[0-5]|[A-F])$/i.test(k))));
 
     if (els.binRecallModeBar) {
       els.binRecallModeBar.classList.toggle('hidden', !showBinModeBar);

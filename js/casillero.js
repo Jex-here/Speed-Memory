@@ -140,7 +140,7 @@
     const seen = new Set();
     const out = [];
     str.split(',').forEach((part) => {
-      const clean = part.replace(/[^0-9]/g, '').slice(0, 4);
+      const clean = part.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 4);
       if (clean && !seen.has(clean)) {
         seen.add(clean);
         out.push(clean);
@@ -1151,7 +1151,7 @@
         const numInput = document.createElement('input');
         numInput.type = 'text';
         numInput.className = 'cas-simple-input cas-simple-split-num';
-        numInput.inputMode = 'numeric';
+        numInput.inputMode = ui.binaryBits === 4 ? 'text' : 'numeric';
         numInput.autocomplete = 'off';
         numInput.spellcheck = false;
         numInput.placeholder = 'N.º';
@@ -1677,7 +1677,7 @@
         numInput = document.createElement('input');
         numInput.type = 'text';
         numInput.className = 'cas-tile-num-input';
-        numInput.inputMode = 'numeric';
+        numInput.inputMode = ui.binaryBits === 4 ? 'text' : 'numeric';
         numInput.autocomplete = 'off';
         numInput.spellcheck = false;
         numInput.maxLength = 6;
