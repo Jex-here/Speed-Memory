@@ -15,6 +15,8 @@
     '8': 'ch, g, j',
     '9': 'p, b, v'
   };
+  const DECIMAL_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  const HEX_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'];
 
   function isPlainObject(val) {
     if (val === null || typeof val !== 'object' || Array.isArray(val)) return false;
@@ -52,12 +54,20 @@
     return list;
   }
 
-  function createEmptyDecimalSimpleMap() {
+  function createEmptyCharSimpleMap(keys) {
     const map = {};
-    for (let d = 0; d <= 9; d++) {
-      map[String(d)] = '';
-    }
+    keys.forEach((k) => {
+      map[k] = '';
+    });
     return map;
+  }
+
+  function createEmptyDecimalSimpleMap() {
+    return createEmptyCharSimpleMap(DECIMAL_DIGITS);
+  }
+
+  function createEmptyHexSimpleMap() {
+    return createEmptyCharSimpleMap(HEX_DIGITS);
   }
 
   function createDefaultDecimals() {
@@ -66,6 +76,15 @@
       simpleLetters: createEmptyDecimalSimpleMap(),
       advancedOverrides: {}, // { '8': ['ch', 'j'] }
       words: {} // { '0': '...', '10': 'Toro', '85': 'chili', ... }
+    };
+  }
+
+  function createDefaultHex() {
+    return {
+      mode: 'simple',
+      simpleLetters: createEmptyHexSimpleMap(),
+      advancedOverrides: {},
+      words: {} // { '0': '...', '0A': '...', 'FFF': '...' }
     };
   }
 
@@ -82,7 +101,8 @@
     return {
       version: CASILLERO_VERSION,
       decimals: createDefaultDecimals(),
-      binaries: createDefaultBinaries()
+      binaries: createDefaultBinaries(),
+      hex: createDefaultHex()
     };
   }
 
@@ -319,6 +339,75 @@
     return clean;
   }
 
+  function validateHexPayload(raw) {
+    if (!isPlainObject(raw) || hasDangerousKeys(raw)) return null;
+
+    const mode = raw.mode === undefined ? 'simple' : raw.mode;
+    if (mode !== 'simple' && mode !== 'advanced') return null;
+
+    const cleanSimple = createEmptyHexSimpleMap();
+    if (raw.simpleLetters !== undefined) {
+      if (!isPlainObject(raw.simpleLetters)) return null;
+      const simpleKeys = Object.keys(raw.simpleLetters);
+      for (let i = 0; i < simpleKeys.length; i++) {
+        const rawKey = simpleKeys[i];
+        const k = rawKey.toUpperCase();
+        if (!/^[0-9A-F]$/.test(k)) return null;
+        const val = raw.simpleLetters[rawKey];
+        if (typeof val !== 'string' || val.length > 60) return null;
+        cleanSimple[k] = formatTokenList(val);
+      }
+    }
+
+    const cleanOverrides = {};
+    if (raw.advancedOverrides !== undefined) {
+      if (!isPlainObject(raw.advancedOverrides)) return null;
+      const ovKeys = Object.keys(raw.advancedOverrides);
+      for (let i = 0; i < ovKeys.length; i++) {
+        const rawKey = ovKeys[i];
+        const k = rawKey.toUpperCase();
+        if (!/^[0-9A-F]$/.test(k)) return null;
+        const arr = raw.advancedOverrides[rawKey];
+        if (!Array.isArray(arr) || arr.length > 12) return null;
+        const tokens = [];
+        const seen = new Set();
+        for (let j = 0; j < arr.length; j++) {
+          if (typeof arr[j] !== 'string' || arr[j].length > 12) return null;
+          const parsed = parseTokenList(arr[j]);
+          parsed.forEach((tok) => {
+            if (!seen.has(tok)) {
+              seen.add(tok);
+              tokens.push(tok);
+            }
+          });
+        }
+        if (tokens.length > 0) cleanOverrides[k] = tokens;
+      }
+    }
+
+    const cleanWords = {};
+    if (raw.words !== undefined) {
+      if (!isPlainObject(raw.words)) return null;
+      const wordKeys = Object.keys(raw.words);
+      if (wordKeys.length > 4500) return null;
+      for (let i = 0; i < wordKeys.length; i++) {
+        const rawCode = wordKeys[i];
+        const code = rawCode.toUpperCase();
+        if (!/^[0-9A-F]{1,3}$/.test(code)) return null;
+        const w = raw.words[rawCode];
+        if (typeof w !== 'string' || w.length > 60) return null;
+        if (w.trim()) cleanWords[code] = w.trim();
+      }
+    }
+
+    return {
+      mode,
+      simpleLetters: cleanSimple,
+      advancedOverrides: cleanOverrides,
+      words: cleanWords
+    };
+  }
+
   // Valida el objeto completo de casillero dentro de una copia de seguridad general
   function validateFullCasillero(raw) {
     if (!isPlainObject(raw) || hasDangerousKeys(raw)) return null;
@@ -332,10 +421,14 @@
       raw.binaries !== undefined ? validateBinariesPayload(raw.binaries) : createDefaultBinaries();
     if (!binaries) return null;
 
+    const hex = raw.hex !== undefined ? validateHexPayload(raw.hex) : createDefaultHex();
+    if (!hex) return null;
+
     return {
       version: CASILLERO_VERSION,
       decimals,
-      binaries
+      binaries,
+      hex
     };
   }
 
@@ -408,9 +501,11 @@
     const out = { version: CASILLERO_VERSION };
     const dec = compactDecimalsForExport(data.decimals);
     const bin = compactBinariesForExport(data.binaries);
+    const hex = compactDecimalsForExport(data.hex);
     if (dec) out.decimals = dec;
     if (bin) out.binaries = bin;
-    return dec || bin ? out : null;
+    if (hex) out.hex = hex;
+    return dec || bin || hex ? out : null;
   }
 
   // Migración solo para datos locales propios guardados en IndexedDB
@@ -497,6 +592,36 @@
           }
         });
       }
+      if (isPlainObject(saved.hex)) {
+        if (saved.hex.mode === 'simple' || saved.hex.mode === 'advanced') {
+          base.hex.mode = saved.hex.mode;
+        }
+        if (isPlainObject(saved.hex.simpleLetters)) {
+          Object.entries(saved.hex.simpleLetters).forEach(([rawKey, val]) => {
+            const k = rawKey.toUpperCase();
+            if (/^[0-9A-F]$/.test(k) && typeof val === 'string') {
+              base.hex.simpleLetters[k] = formatTokenList(val);
+            }
+          });
+        }
+        if (isPlainObject(saved.hex.advancedOverrides)) {
+          Object.entries(saved.hex.advancedOverrides).forEach(([rawKey, rawOv]) => {
+            const k = rawKey.toUpperCase();
+            if (/^[0-9A-F]$/.test(k) && Array.isArray(rawOv)) {
+              const cleaned = parseTokenList(rawOv.join(','));
+              if (cleaned.length > 0) base.hex.advancedOverrides[k] = cleaned;
+            }
+          });
+        }
+        if (isPlainObject(saved.hex.words)) {
+          Object.entries(saved.hex.words).forEach(([rawCode, w]) => {
+            const code = rawCode.toUpperCase();
+            if (/^[0-9A-F]{1,3}$/.test(code) && typeof w === 'string' && w.trim()) {
+              base.hex.words[code] = w.trim().slice(0, 60);
+            }
+          });
+        }
+      }
       return base;
     }
 
@@ -514,7 +639,9 @@
     binaryBits: 3,
     decimalSubview: '2', // '1' (0-9) | '2' (00-99) | '3' (000-999)
     binarySubview: '2', // '1' (1 fila) | '2' (2 filas) | '3' (3 filas)
+    hexSubview: '2', // '1' (0-F) | '2' (00-FF) | '3' (000-FFF)
     binaryRenderLimit: 256,
+    hexRenderLimit: 256,
     filter: 'all', // 'all' | 'filled' | 'empty'
     search: '',
     editingChipDigit: null,
@@ -526,6 +653,8 @@
     modal: document.getElementById('casillero-modal'),
     btnClose: document.getElementById('btn-close-casillero'),
     discBtns: document.querySelectorAll('.cas-disc-btn'),
+    numSysBar: document.getElementById('cas-num-sys-bar'),
+    numSysBtns: document.querySelectorAll('.cas-num-sys-btn'),
     modeBtns: document.querySelectorAll('.cas-mode-btn'),
     binBitsBar: document.getElementById('cas-bin-bits-bar'),
     binBitsBtns: document.querySelectorAll('.cas-bits-btn'),
@@ -633,7 +762,14 @@
     if (disc === 'decimals') {
       return analyzeTokenMap(
         data.decimals.simpleLetters,
-        ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+        DECIMAL_DIGITS,
+        parseTokenList
+      );
+    }
+    if (disc === 'hex') {
+      return analyzeTokenMap(
+        data.hex.simpleLetters,
+        HEX_DIGITS,
         parseTokenList
       );
     }
@@ -667,9 +803,9 @@
     };
   }
 
-  function analyzeAdvancedDecimals() {
-    const words = data.decimals.words || {};
-    const overrides = data.decimals.advancedOverrides || {};
+  function analyzeAdvancedCharSystem(discData, validCodeRegex, digitKeys) {
+    const words = discData?.words || {};
+    const overrides = discData?.advancedOverrides || {};
 
     const customMultiTokens = [];
     Object.values(overrides).forEach((arr) => {
@@ -682,13 +818,11 @@
     const deducedByDigit = new Map();
     const codeTokenPairs = new Map();
 
-    for (let d = 0; d <= 9; d++) {
-      deducedByDigit.set(String(d), new Set());
-    }
+    digitKeys.forEach((k) => deducedByDigit.set(k, new Set()));
 
     Object.entries(words).forEach(([code, rawWord]) => {
       if (!rawWord || !rawWord.trim()) return;
-      if (!/^\d{1,3}$/.test(code)) return;
+      if (!validCodeRegex.test(code)) return;
 
       const tokens = extractPhoneticConsonants(rawWord, customMultiTokens);
       const limit = Math.min(code.length, tokens.length);
@@ -698,7 +832,9 @@
         const digit = code[i];
         const tok = tokens[i];
         pairs.push({ token: tok, digit });
-        deducedByDigit.get(digit).add(tok);
+        if (deducedByDigit.has(digit)) {
+          deducedByDigit.get(digit).add(tok);
+        }
       }
 
       if (pairs.length > 0) {
@@ -709,8 +845,7 @@
     const digitToTokens = new Map();
     const tokenToDigits = new Map();
 
-    for (let d = 0; d <= 9; d++) {
-      const digit = String(d);
+    digitKeys.forEach((digit) => {
       const hasOverride = Array.isArray(overrides[digit]) && overrides[digit].length > 0;
       const list = hasOverride
         ? overrides[digit]
@@ -721,7 +856,7 @@
         if (!tokenToDigits.has(tok)) tokenToDigits.set(tok, new Set());
         tokenToDigits.get(tok).add(digit);
       });
-    }
+    });
 
     const lookup = {};
     const conflictTokens = new Map();
@@ -759,6 +894,14 @@
     });
 
     return { lookup, digitToTokens, conflictTokens, conflictCodes };
+  }
+
+  function analyzeAdvancedDecimals() {
+    return analyzeAdvancedCharSystem(data.decimals, /^\d{1,3}$/, DECIMAL_DIGITS);
+  }
+
+  function analyzeAdvancedHex() {
+    return analyzeAdvancedCharSystem(data.hex, /^[0-9A-F]{1,3}$/, HEX_DIGITS);
   }
 
   function analyzeAdvancedBinaries(bits = 3) {
@@ -843,8 +986,17 @@
   // --- RENDERIZADO ---
   function renderTopBar() {
     const mode = getCurrentMode(ui.discipline);
+    const isNumbersGroup = ['decimals', 'binaries', 'hex'].includes(ui.discipline);
 
     els.discBtns.forEach((btn) => {
+      const isActive =
+        btn.dataset.discGroup === 'numbers' ? isNumbersGroup : btn.dataset.disc === ui.discipline;
+      btn.classList.toggle('active', isActive);
+    });
+    if (els.numSysBar) {
+      els.numSysBar.classList.toggle('hidden', !isNumbersGroup);
+    }
+    els.numSysBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.disc === ui.discipline);
     });
     els.modeBtns.forEach((btn) => {
@@ -856,9 +1008,17 @@
     });
 
     const isBin = ui.discipline === 'binaries';
+    const isHex = ui.discipline === 'hex';
     els.binBitsBar.classList.toggle('hidden', !isBin);
     if (els.btnImportDecimals) {
-      els.btnImportDecimals.classList.toggle('hidden', !isBin);
+      els.btnImportDecimals.classList.toggle('hidden', !isBin && !isHex);
+      if (isHex) {
+        els.btnImportDecimals.title = 'Importar palabras desde Binarios (4 bits)';
+        els.btnImportDecimals.setAttribute('aria-label', 'Importar desde Binarios (4 bits)');
+      } else {
+        els.btnImportDecimals.title = 'Importar casillero decimal';
+        els.btnImportDecimals.setAttribute('aria-label', 'Importar casillero decimal');
+      }
     }
     els.binBitsBtns.forEach((btn) => {
       btn.classList.toggle('active', Number(btn.dataset.bits) === ui.binaryBits);
@@ -920,18 +1080,28 @@
 
   function renderSimpleView() {
     const isDec = ui.discipline === 'decimals';
+    const isHex = ui.discipline === 'hex';
+    const isCharMap = isDec || isHex;
     const codes = isDec
-      ? ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
-      : generateBinaryCodes(ui.binaryBits);
-    const source = isDec ? data.decimals.simpleLetters : null;
-    const binNumSource = !isDec ? data.binaries.simpleNumbersByBits[ui.binaryBits] : null;
-    const binLetSource = !isDec ? data.binaries.simpleLettersByBits[ui.binaryBits] : null;
+      ? DECIMAL_DIGITS
+      : isHex
+        ? HEX_DIGITS
+        : generateBinaryCodes(ui.binaryBits);
+    const source = isDec ? data.decimals.simpleLetters : isHex ? data.hex.simpleLetters : null;
+    const binNumSource = !isCharMap ? data.binaries.simpleNumbersByBits[ui.binaryBits] : null;
+    const binLetSource = !isCharMap ? data.binaries.simpleLettersByBits[ui.binaryBits] : null;
 
     els.simpleSubtitle.textContent = isDec
       ? 'Asocia las consonantes que quieras a cada número separadas por comas (ej: ch, j).'
-      : `Asocia cada cadena de ${ui.binaryBits} bits a su número (referencia visual y teclado móvil) y a sus consonantes para el teclado físico.`;
+      : isHex
+        ? 'Asocia las consonantes que quieras a cada dígito hexadecimal (0–F) separadas por comas (ej: ch, j).'
+        : `Asocia cada cadena de ${ui.binaryBits} bits a su número (referencia visual y teclado móvil) y a sus consonantes para el teclado físico.`;
     els.btnSimpleDefault.classList.remove('hidden');
-    els.btnSimpleDefault.textContent = isDec ? 'Cargar estándar' : 'Auto-numerar';
+    els.btnSimpleDefault.textContent = isDec
+      ? 'Cargar estándar'
+      : isHex
+        ? 'Importar 4 bits'
+        : 'Auto-numerar';
     els.simpleGrid.classList.toggle('is-binary-4col', !isDec);
 
     els.simpleGrid.innerHTML = '';
@@ -950,7 +1120,7 @@
       digitEl.textContent = code;
       top.appendChild(digitEl);
 
-      if (isDec) {
+      if (isCharMap) {
         const input = document.createElement('input');
         input.type = 'text';
         input.className = 'cas-simple-input';
@@ -1043,18 +1213,25 @@
     els.subviewTabs.classList.remove('hidden');
 
     const isDec = ui.discipline === 'decimals';
+    const isHex = ui.discipline === 'hex';
     const tabs = isDec
       ? [
           { id: '1', label: '0–9' },
           { id: '2', label: '00–99' },
           { id: '3', label: '000–999' }
         ]
-      : [
-          { id: '1', label: '1 fila' },
-          { id: '2', label: '2 filas' },
-          { id: '3', label: '3 filas' }
-        ];
-    const currentId = isDec ? ui.decimalSubview : ui.binarySubview;
+      : isHex
+        ? [
+            { id: '1', label: '0–F' },
+            { id: '2', label: '00–FF' },
+            { id: '3', label: '000–FFF' }
+          ]
+        : [
+            { id: '1', label: '1 fila' },
+            { id: '2', label: '2 filas' },
+            { id: '3', label: '3 filas' }
+          ];
+    const currentId = isDec ? ui.decimalSubview : isHex ? ui.hexSubview : ui.binarySubview;
 
     tabs.forEach((t) => {
       const btn = document.createElement('button');
@@ -1065,6 +1242,10 @@
         if (isDec) {
           if (ui.decimalSubview === t.id) return;
           ui.decimalSubview = t.id;
+        } else if (isHex) {
+          if (ui.hexSubview === t.id) return;
+          ui.hexSubview = t.id;
+          ui.hexRenderLimit = 256;
         } else {
           if (ui.binarySubview === t.id) return;
           ui.binarySubview = t.id;
@@ -1081,13 +1262,14 @@
   function commitDerivedChipEdit(digit, rawValue) {
     ui.editingChipDigit = null;
     ui.importError = '';
-    if (!data.decimals.advancedOverrides) data.decimals.advancedOverrides = {};
+    const targetData = ui.discipline === 'hex' ? data.hex : data.decimals;
+    if (!targetData.advancedOverrides) targetData.advancedOverrides = {};
 
     const tokens = parseTokenList(rawValue);
     if (tokens.length === 0) {
-      delete data.decimals.advancedOverrides[digit];
+      delete targetData.advancedOverrides[digit];
     } else {
-      data.decimals.advancedOverrides[digit] = tokens;
+      targetData.advancedOverrides[digit] = tokens;
     }
 
     scheduleSave();
@@ -1098,6 +1280,11 @@
     if (ui.discipline === 'decimals') {
       const hasWords = Object.keys(data.decimals.words || {}).length > 0;
       const hasOv = Object.keys(data.decimals.advancedOverrides || {}).length > 0;
+      return hasWords || hasOv;
+    }
+    if (ui.discipline === 'hex') {
+      const hasWords = Object.keys(data.hex.words || {}).length > 0;
+      const hasOv = Object.keys(data.hex.advancedOverrides || {}).length > 0;
       return hasWords || hasOv;
     }
     return Object.keys(data.binaries.wordsByBits[ui.binaryBits] || {}).length > 0;
@@ -1134,6 +1321,9 @@
       if (ui.discipline === 'decimals') {
         data.decimals.words = {};
         data.decimals.advancedOverrides = {};
+      } else if (ui.discipline === 'hex') {
+        data.hex.words = {};
+        data.hex.advancedOverrides = {};
       } else {
         data.binaries.wordsByBits[ui.binaryBits] = {};
       }
@@ -1145,16 +1335,18 @@
   }
 
   function updateAdvancedDerivedAndConflicts() {
-    if (ui.discipline === 'decimals') {
-      const analysis = analyzeAdvancedDecimals();
-      const overrides = data.decimals.advancedOverrides || {};
+    if (ui.discipline === 'decimals' || ui.discipline === 'hex') {
+      const isHex = ui.discipline === 'hex';
+      const analysis = isHex ? analyzeAdvancedHex() : analyzeAdvancedDecimals();
+      const overrides = (isHex ? data.hex : data.decimals).advancedOverrides || {};
+      const digitKeys = isHex ? HEX_DIGITS : DECIMAL_DIGITS;
 
       els.derivedBar.innerHTML = '';
       const chipsWrap = document.createElement('div');
-      chipsWrap.className = 'cas-derived-chips';
+      chipsWrap.className = `cas-derived-chips${isHex ? ' is-bin-4-grid' : ''}`;
 
-      for (let d = 0; d <= 9; d++) {
-        const digit = String(d);
+      for (let idx = 0; idx < digitKeys.length; idx++) {
+        const digit = digitKeys[idx];
         const allForDigit = analysis.digitToTokens.get(digit) || [];
         const hasConflict = allForDigit.some((tok) => analysis.conflictTokens.has(tok));
         const isCustom = Array.isArray(overrides[digit]) && overrides[digit].length > 0;
@@ -1336,6 +1528,16 @@
       return generateBinaryCodes(ui.binaryBits * rows);
     }
 
+    if (ui.discipline === 'hex') {
+      const len = Number(ui.hexSubview) || 2;
+      const total = Math.pow(16, len);
+      const list = [];
+      for (let i = 0; i < total; i++) {
+        list.push(i.toString(16).toUpperCase().padStart(len, '0'));
+      }
+      return list;
+    }
+
     const len = Number(ui.decimalSubview) || 2;
     const total = Math.pow(10, len);
     const list = [];
@@ -1354,12 +1556,17 @@
     });
 
     const isDec = ui.discipline === 'decimals';
+    const isHex = ui.discipline === 'hex';
+    const isBin = ui.discipline === 'binaries';
     const wordsMap = isDec
       ? data.decimals.words
-      : data.binaries.wordsByBits[ui.binaryBits];
+      : isHex
+        ? data.hex.words
+        : data.binaries.wordsByBits[ui.binaryBits];
     const codes = getCodesForAdvancedView();
     const query = normalizeLettersRaw(ui.search).trim();
-    const isWideCode = !isDec || ui.decimalSubview === '3';
+    const codeQuery = isHex ? ui.search.trim().toUpperCase() : query;
+    const isWideCode = isBin || (isDec && ui.decimalSubview === '3') || (isHex && ui.hexSubview === '3');
 
     const filtered = codes.filter((code) => {
       const word = (wordsMap[code] || '').trim();
@@ -1367,12 +1574,12 @@
       if (ui.filter === 'empty' && word) return false;
       if (query) {
         const normWord = normalizeLettersRaw(word);
-        if (!code.includes(query) && !normWord.includes(query)) return false;
+        if (!code.includes(codeQuery) && !normWord.includes(query)) return false;
       }
       return true;
     });
 
-    els.advancedGrid.classList.toggle('is-binary-4col', !isDec);
+    els.advancedGrid.classList.toggle('is-binary-4col', isBin);
     els.advancedGrid.innerHTML = '';
 
     if (filtered.length === 0) {
@@ -1383,20 +1590,19 @@
     }
 
     const frag = document.createDocumentFragment();
-    const binRows = !isDec ? Number(ui.binarySubview) || 2 : 1;
-    const visibleList =
-      !isDec && !query && filtered.length > ui.binaryRenderLimit
-        ? filtered.slice(0, ui.binaryRenderLimit)
-        : filtered;
+    const binRows = isBin ? Number(ui.binarySubview) || 2 : 1;
+    const renderLimit = isHex ? ui.hexRenderLimit : ui.binaryRenderLimit;
+    const shouldPage = (isBin || (isHex && ui.hexSubview === '3')) && !query && filtered.length > renderLimit;
+    const visibleList = shouldPage ? filtered.slice(0, renderLimit) : filtered;
 
     visibleList.forEach((code) => {
       const tile = document.createElement('div');
-      tile.className = `cas-tile${!isDec && binRows > 1 ? ' is-stacked-tile' : ''}`;
+      tile.className = `cas-tile${isBin && binRows > 1 ? ' is-stacked-tile' : ''}`;
       tile.dataset.code = code;
 
       const codeEl = document.createElement('span');
       codeEl.className = `cas-tile-code${isWideCode ? ' wide' : ''}${binRows > 1 ? ' is-stacked' : ''}`;
-      if (!isDec && binRows > 1) {
+      if (isBin && binRows > 1) {
         for (let i = 0; i < code.length; i += ui.binaryBits) {
           const lineEl = document.createElement('span');
           lineEl.className = 'cas-bin-line';
@@ -1415,7 +1621,7 @@
       input.placeholder = '—';
       input.value = wordsMap[code] || '';
 
-      if (!isDec && binRows === 1) {
+      if (isBin && binRows === 1) {
         const mappedNum = data.binaries.simpleNumbersByBits?.[ui.binaryBits]?.[code] || '';
         const borrowInfo = getDecimalBorrowInfo(mappedNum);
         if (borrowInfo) {
@@ -1466,7 +1672,7 @@
       });
 
       let numInput = null;
-      if (!isDec && binRows === 1) {
+      if (isBin && binRows === 1) {
         const numMap = data.binaries.simpleNumbersByBits[ui.binaryBits];
         numInput = document.createElement('input');
         numInput.type = 'text';
@@ -1518,7 +1724,11 @@
       moreBtn.className = 'auto-btn cas-load-more-btn';
       moreBtn.textContent = `Mostrar más (${visibleList.length}/${filtered.length})`;
       moreBtn.addEventListener('click', () => {
-        ui.binaryRenderLimit += 256;
+        if (isHex) {
+          ui.hexRenderLimit += 256;
+        } else {
+          ui.binaryRenderLimit += 256;
+        }
         renderAdvancedView();
       });
       els.advancedGrid.appendChild(moreBtn);
@@ -1549,11 +1759,14 @@
   function exportCasilleroFile() {
     saveNow();
     const disc = ui.discipline;
-    const discLabel = disc === 'decimals' ? 'decimales' : 'binarios';
+    const discLabel =
+      disc === 'decimals' ? 'decimales' : disc === 'hex' ? 'hex' : 'binarios';
     const compactData =
       disc === 'decimals'
         ? compactDecimalsForExport(data.decimals) || {}
-        : compactBinariesForExport(data.binaries) || {};
+        : disc === 'hex'
+          ? compactDecimalsForExport(data.hex) || {}
+          : compactBinariesForExport(data.binaries) || {};
     const payload = {
       type: 'speed-memory-casillero',
       version: CASILLERO_VERSION,
@@ -1601,7 +1814,12 @@
       }
 
       if (parsed.discipline !== ui.discipline) {
-        const expected = ui.discipline === 'decimals' ? 'Decimales' : 'Binarios';
+        const expected =
+          ui.discipline === 'decimals'
+            ? 'Decimales'
+            : ui.discipline === 'hex'
+              ? 'Hex'
+              : 'Binarios';
         showImportError(
           `Archivo incompatible con esta pestaña: este archivo no corresponde a ${expected}.`
         );
@@ -1611,7 +1829,9 @@
       const validated =
         ui.discipline === 'decimals'
           ? validateDecimalsPayload(parsed.data)
-          : validateBinariesPayload(parsed.data);
+          : ui.discipline === 'hex'
+            ? validateHexPayload(parsed.data)
+            : validateBinariesPayload(parsed.data);
 
       if (!validated) {
         showImportError(
@@ -1627,6 +1847,39 @@
     } catch {
       showImportError('No se pudo leer el archivo: no es un JSON válido.');
     }
+  }
+
+  async function importBinaryIntoHex() {
+    if (ui.discipline !== 'hex') return;
+    resetClearAllConfirm();
+    const binWords4 = data.binaries?.wordsByBits?.[4] || {};
+    const targetWords = data.hex.words;
+    let importedCount = 0;
+
+    Object.entries(binWords4).forEach(([binCode, word]) => {
+      if (!word || !word.trim()) return;
+      if (binCode.length !== 4 && binCode.length !== 8 && binCode.length !== 12) return;
+      if (!/^[01]+$/.test(binCode)) return;
+      let hexCode = '';
+      for (let i = 0; i < binCode.length; i += 4) {
+        hexCode += parseInt(binCode.slice(i, i + 4), 2).toString(16).toUpperCase();
+      }
+      if (!(targetWords[hexCode] || '').trim()) {
+        targetWords[hexCode] = word.trim();
+        importedCount++;
+      }
+    });
+
+    if (importedCount === 0) {
+      ui.importError =
+        'No se encontraron palabras nuevas en tu casillero binario de 4 bits (1–3 filas) para importar.';
+      updateAdvancedDerivedAndConflicts();
+      return;
+    }
+
+    ui.importError = '';
+    await saveNow();
+    renderAdvancedView();
   }
 
   async function importDecimalsIntoBinary() {
@@ -1690,7 +1943,11 @@
   // --- EVENTOS DEL MODAL ---
   if (els.btnImportDecimals) {
     els.btnImportDecimals.addEventListener('click', () => {
-      importDecimalsIntoBinary();
+      if (ui.discipline === 'hex') {
+        importBinaryIntoHex();
+      } else {
+        importDecimalsIntoBinary();
+      }
     });
   }
 
@@ -1702,19 +1959,37 @@
     }
   });
 
+  const switchCasDiscipline = (next) => {
+    if (!next || next === ui.discipline) return;
+    ui.discipline = next;
+    ui.binaryRenderLimit = 256;
+    ui.hexRenderLimit = 256;
+    ui.editingChipDigit = null;
+    ui.importError = '';
+    resetClearAllConfirm();
+    ui.search = '';
+    els.searchInput.value = '';
+    updateSearchClearButton();
+    renderAll();
+  };
+
   els.discBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       if (btn.disabled) return;
-      const next = btn.dataset.disc;
-      if (!next || next === ui.discipline) return;
-      ui.discipline = next;
-      ui.editingChipDigit = null;
-      ui.importError = '';
-      resetClearAllConfirm();
-      ui.search = '';
-      els.searchInput.value = '';
-      updateSearchClearButton();
-      renderAll();
+      if (btn.dataset.discGroup === 'numbers') {
+        if (!['binaries', 'decimals', 'hex'].includes(ui.discipline)) {
+          switchCasDiscipline('decimals');
+        }
+        return;
+      }
+      switchCasDiscipline(btn.dataset.disc);
+    });
+  });
+
+  els.numSysBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      switchCasDiscipline(btn.dataset.disc);
     });
   });
 
@@ -1745,6 +2020,15 @@
   els.btnSimpleDefault.addEventListener('click', () => {
     if (ui.discipline === 'decimals') {
       data.decimals.simpleLetters = { ...STANDARD_DECIMAL_LETTERS };
+    } else if (ui.discipline === 'hex') {
+      const nextMap = createEmptyHexSimpleMap();
+      const srcLet = data.binaries?.simpleLettersByBits?.[4] || {};
+      const srcNum = data.binaries?.simpleNumbersByBits?.[4] || {};
+      HEX_DIGITS.forEach((hexChar) => {
+        const bin4 = parseInt(hexChar, 16).toString(2).padStart(4, '0');
+        nextMap[hexChar] = srcLet[bin4] || formatTokenList(srcNum[bin4] || '');
+      });
+      data.hex.simpleLetters = nextMap;
     } else {
       const nextMap = {};
       generateBinaryCodes(ui.binaryBits).forEach((code, idx) => {
@@ -1759,6 +2043,8 @@
   els.btnSimpleClear.addEventListener('click', () => {
     if (ui.discipline === 'decimals') {
       data.decimals.simpleLetters = createEmptyDecimalSimpleMap();
+    } else if (ui.discipline === 'hex') {
+      data.hex.simpleLetters = createEmptyHexSimpleMap();
     } else {
       data.binaries.simpleNumbersByBits[ui.binaryBits] = {};
       data.binaries.simpleLettersByBits[ui.binaryBits] = {};
@@ -1779,11 +2065,16 @@
     e.preventDefault();
     e.stopPropagation();
 
-    const q = normalizeLettersRaw(ui.search).trim();
+    const qRaw = ui.search.trim();
+    const qNorm = normalizeLettersRaw(qRaw);
     const tiles = Array.from(els.advancedGrid.querySelectorAll('.cas-tile'));
     if (tiles.length === 0) return;
 
-    const exactTile = q ? tiles.find((t) => t.dataset.code === q) : null;
+    const exactTile = qRaw
+      ? tiles.find(
+          (t) => t.dataset.code === qNorm || t.dataset.code.toUpperCase() === qRaw.toUpperCase()
+        )
+      : null;
     const targetTile = exactTile || tiles[0];
     const targetInput = targetTile?.querySelector('.cas-tile-input');
     if (targetInput) {
@@ -1841,9 +2132,10 @@
   }
 
   function open(discipline = 'decimals', binaryBits = 3) {
-    ui.discipline = discipline === 'binaries' ? 'binaries' : 'decimals';
+    ui.discipline = ['binaries', 'decimals', 'hex'].includes(discipline) ? discipline : 'decimals';
     ui.binaryBits = [2, 3, 4].includes(Number(binaryBits)) ? Number(binaryBits) : 3;
     ui.binaryRenderLimit = 256;
+    ui.hexRenderLimit = 256;
     ui.editingChipDigit = null;
     ui.importError = '';
     resetClearAllConfirm();
@@ -1911,6 +2203,12 @@
       }
       return analyzeAdvancedBinaries(binaryBits).lookup;
     }
+    if (discipline === 'hex') {
+      if (mode === 'simple') {
+        return analyzeSimpleMap('hex', binaryBits).lookup;
+      }
+      return analyzeAdvancedHex().lookup;
+    }
     if (mode === 'simple') {
       return analyzeSimpleMap(discipline, binaryBits).lookup;
     }
@@ -1943,10 +2241,17 @@
 
   function getWordForDrill(discipline, code, binaryBits = 3, binaryRows = 1) {
     if (discipline === 'decimals') {
-      const len = String(code || '').length;
-      const word = (data.decimals?.wordsBySize?.[len]?.[code] || '').trim();
+      const codeStr = String(code || '').trim();
+      const word = (data.decimals?.words?.[codeStr] || '').trim();
       if (word) return word;
-      if (len === 1) return (data.decimals?.simpleLetters?.[code] || '').trim();
+      if (codeStr.length === 1) return (data.decimals?.simpleLetters?.[codeStr] || '').trim();
+      return '';
+    }
+    if (discipline === 'hex') {
+      const norm = String(code || '').trim().toUpperCase();
+      const word = (data.hex?.words?.[norm] || '').trim();
+      if (word) return word;
+      if (norm.length === 1) return (data.hex?.simpleLetters?.[norm] || '').trim();
       return '';
     }
     if (Number(binaryRows) === 1) {

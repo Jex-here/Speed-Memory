@@ -3,7 +3,7 @@
   const MAX_IMPORT_SESSIONS = 10500;
   const CAS_DRILL_SRS_KEY = 'sm_casillero_srs_v1';
   const DANGEROUS_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
-  const VALID_DISCIPLINES = new Set(['decimals', 'binaries', 'figures', 'matrices', 'cards']);
+  const VALID_DISCIPLINES = new Set(['decimals', 'binaries', 'hex', 'figures', 'matrices', 'cards']);
 
   let sessions = [];
   let clearConfirmTimer = null;
@@ -42,6 +42,8 @@
     modal: document.getElementById('stats-modal'),
     btnClose: document.getElementById('btn-close-stats'),
     discBtns: document.querySelectorAll('.stats-disc-btn'),
+    numSysBar: document.getElementById('stats-num-sys-bar'),
+    numSysBtns: document.querySelectorAll('.stats-num-sys-btn'),
     tabBtns: document.querySelectorAll('.stats-tab-btn'),
     filtersBar: document.querySelector('#stats-modal .stats-filters-bar'),
     rangeBtns: document.querySelectorAll('.stats-range-btn'),
@@ -152,7 +154,7 @@
         ts <= 0 ||
         !Number.isFinite(length) ||
         length <= 0 ||
-        length > 500 ||
+        length > 504 ||
         !Number.isFinite(duration) ||
         duration <= 0 ||
         duration > 600 ||
@@ -248,6 +250,10 @@
       if (!cas) return '';
       if (discipline === 'decimals') {
         return (cas.decimals?.words?.[code] || '').trim();
+      }
+      if (discipline === 'hex') {
+        const norm = String(code || '').trim().toUpperCase();
+        return (cas.hex?.words?.[norm] || '').trim();
       }
       if (discipline === 'binaries' && typeof code === 'string' && /^[01]{2,5}$/.test(code)) {
         return window.CasilleroManager?.getBinaryDisplayWord?.(code, code.length) || '';
@@ -793,8 +799,17 @@
       ui.granularityAutoPicked = true;
     }
 
+    const granLabels =
+      ui.discipline === 'hex'
+        ? { '1': 'Dígitos (0–F)', '2': 'Parejas (00–FF)', '3': 'Tríos (000–FFF)' }
+        : ui.discipline === 'binaries'
+          ? { '1': 'Bits (0–1)', '2': 'Grupos de 2', '3': 'Grupos de 3' }
+          : { '1': 'Dígitos (0–9)', '2': 'Grupos de 2', '3': 'Grupos de 3' };
+
     els.granBtns.forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.gran === ui.granularity);
+      const g = btn.dataset.gran;
+      if (granLabels[g]) btn.textContent = granLabels[g];
+      btn.classList.toggle('active', g === ui.granularity);
     });
     if (els.minSeenSelect) els.minSeenSelect.value = String(ui.minSeen);
 
@@ -803,7 +818,7 @@
     const eligible = allAgg.filter((item) => {
       if (item.seen < ui.minSeen) return false;
       if (query) {
-        const matchCode = item.code.includes(query);
+        const matchCode = normalizeSearch(item.code).includes(query);
         const matchWord = normalizeSearch(item.word).includes(query);
         if (!matchCode && !matchWord) return false;
       }
@@ -831,7 +846,7 @@
     ui.lastWorstCodes = worst.slice(0, 20).map((it) => it.code);
     if (els.btnDrillWorst) {
       const canDrill =
-        (ui.discipline === 'decimals' || ui.discipline === 'binaries') &&
+        ['decimals', 'binaries', 'hex'].includes(ui.discipline) &&
         ui.lastWorstCodes.length > 0;
       els.btnDrillWorst.disabled = !canDrill;
       els.btnDrillWorst.textContent =
@@ -961,17 +976,15 @@
   }
 
   function formatCasCodeHTML(disc, format, code) {
-    if (disc === 'binaries') {
-      const m = /^(\d+)x(\d+)$/.exec(format);
-      if (m && Number(m[2]) > 1) {
-        const cols = Number(m[1]);
-        let html = '<span class="stats-cas-code is-stacked">';
-        for (let i = 0; i < code.length; i += cols) {
-          html += `<span class="cas-bin-line">${escapeHtml(code.slice(i, i + cols))}</span>`;
-        }
-        html += '</span>';
-        return html;
+    const m = /^(\d+)x(\d+)$/.exec(format);
+    if (m && Number(m[2]) > 1) {
+      const cols = Number(m[1]);
+      let html = '<span class="stats-cas-code is-stacked">';
+      for (let i = 0; i < code.length; i += cols) {
+        html += `<span class="cas-bin-line">${escapeHtml(code.slice(i, i + cols))}</span>`;
       }
+      html += '</span>';
+      return html;
     }
     return `<span class="stats-cas-code">${escapeHtml(code)}</span>`;
   }
@@ -1000,12 +1013,10 @@
 
       let cols = 0;
       let rows = 1;
-      if (ui.discipline === 'binaries') {
-        const m = /^(\d+)x(\d+)$/.exec(format);
-        if (m) {
-          cols = Number(m[1]);
-          rows = Number(m[2]);
-        }
+      const m = /^(\d+)x(\d+)$/.exec(format);
+      if (m) {
+        cols = Number(m[1]);
+        rows = Number(m[2]);
       }
       const word =
         window.CasilleroManager?.getWordForDrill?.(ui.discipline, code, cols || code.length, rows) ||
@@ -1046,10 +1057,13 @@
           const opt = document.createElement('option');
           opt.value = fmt;
           const cnt = byFormat.get(fmt).length;
+          const niceFmt = fmt.replace('x', '×');
           opt.textContent =
             ui.discipline === 'binaries'
-              ? `${fmt.replace('x', '×')} bits (${cnt})`
-              : `${fmt} díg. (${cnt})`;
+              ? `${niceFmt} bits (${cnt})`
+              : ui.discipline === 'hex'
+                ? `${niceFmt} hex (${cnt})`
+                : `${niceFmt} díg. (${cnt})`;
           if (fmt === ui.casFormat) opt.selected = true;
           els.casFormatSelect.appendChild(opt);
         });
@@ -1240,8 +1254,19 @@
 
   function renderAll() {
     if (!els.modal) return;
+    const isNumbersGroup = ['decimals', 'binaries', 'hex'].includes(ui.discipline);
 
     els.discBtns.forEach((btn) => {
+      const isActive =
+        btn.dataset.statsDiscGroup === 'numbers'
+          ? isNumbersGroup
+          : btn.dataset.statsDisc === ui.discipline;
+      btn.classList.toggle('active', isActive);
+    });
+    if (els.numSysBar) {
+      els.numSysBar.classList.toggle('hidden', !isNumbersGroup);
+    }
+    els.numSysBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.statsDisc === ui.discipline);
     });
     els.tabBtns.forEach((btn) => {
@@ -1304,17 +1329,35 @@
         }
       });
     }
+    const switchStatsDiscipline = (next) => {
+      if (!next || next === ui.discipline) return;
+      ui.discipline = next;
+      ui.durationFilter = 'all';
+      ui.lengthFilter = 'all';
+      ui.granularityAutoPicked = false;
+      ui.casFormat = '';
+      ui.selectedCasCode = '';
+      resetClearConfirm();
+      renderAll();
+    };
+
     els.discBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.disabled) return;
-        const next = btn.dataset.statsDisc;
-        if (!next || next === ui.discipline) return;
-        ui.discipline = next;
-        ui.durationFilter = 'all';
-        ui.lengthFilter = 'all';
-        ui.granularityAutoPicked = false;
-        resetClearConfirm();
-        renderAll();
+        if (btn.dataset.statsDiscGroup === 'numbers') {
+          if (!['decimals', 'binaries', 'hex'].includes(ui.discipline)) {
+            switchStatsDiscipline('decimals');
+          }
+          return;
+        }
+        switchStatsDiscipline(btn.dataset.statsDisc);
+      });
+    });
+
+    els.numSysBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        switchStatsDiscipline(btn.dataset.statsDisc);
       });
     });
     els.tabBtns.forEach((btn) => {

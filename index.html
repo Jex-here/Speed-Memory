@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=121" />
+  <link rel="stylesheet" href="css/styles.css?v=125" />
   <script>
     (function () {
       try {
@@ -83,8 +83,7 @@
     </div>
 
     <nav class="discipline-tabs" aria-label="Disciplinas">
-      <button class="tab-btn active" data-discipline="decimals">Decimales</button>
-      <button class="tab-btn" data-discipline="binaries">Binarios</button>
+      <button class="tab-btn active" data-discipline="numbers">Números</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Figuras</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Matrices</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Cartas</button>
@@ -186,8 +185,7 @@
     <div class="mobile-drawer-section">
       <span class="group-label">Disciplinas</span>
       <div class="mobile-drawer-list">
-        <button type="button" class="tab-btn active" data-discipline="decimals">Decimales</button>
-        <button type="button" class="tab-btn" data-discipline="binaries">Binarios</button>
+        <button type="button" class="tab-btn active" data-discipline="numbers">Números</button>
         <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Figuras</button>
         <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Matrices</button>
         <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Cartas</button>
@@ -252,6 +250,15 @@
         </div>
       </section>
 
+      <section class="control-group">
+        <label class="group-label">Sistema numérico</label>
+        <div class="segmented">
+          <button type="button" class="num-sys-btn" data-num-sys="binaries">Binario</button>
+          <button type="button" class="num-sys-btn active" data-num-sys="decimals">Decimal</button>
+          <button type="button" class="num-sys-btn" data-num-sys="hex">Hex</button>
+        </div>
+      </section>
+
       <section class="control-group hide-in-casillero">
         <label class="group-label">Tiempo de exposición</label>
         <div class="time-controls time-controls-with-presets">
@@ -313,7 +320,7 @@
         </div>
       </section>
 
-      <!-- CONTROLES EXCLUSIVOS DE DECIMALES -->
+      <!-- CONTROLES DE DECIMALES -->
       <div id="section-decimals" class="discipline-section">
         <section class="control-group hide-in-casillero">
           <label class="group-label">Cantidad de dígitos</label>
@@ -329,9 +336,23 @@
             <label class="group-label">Agrupación visual</label>
             <button type="button" id="btn-open-dec-editor" class="pool-settings-btn hide-in-casillero" title="Abrir editor de panel">Panel</button>
           </div>
-          <div class="segmented">
-            <button class="dec-group-btn active" data-group="2">2</button>
-            <button class="dec-group-btn" data-group="3">3</button>
+          <div class="bin-group-split">
+            <div class="bin-group-col">
+              <span class="sub-label">Columnas</span>
+              <div class="segmented compact-seg">
+                <button type="button" class="dec-cols-btn" data-cols="1">1</button>
+                <button type="button" class="dec-cols-btn active" data-cols="2">2</button>
+                <button type="button" class="dec-cols-btn" data-cols="3">3</button>
+              </div>
+            </div>
+            <div class="bin-group-col">
+              <span class="sub-label">Filas</span>
+              <div class="segmented compact-seg">
+                <button type="button" class="dec-rows-btn active" data-rows="1">1</button>
+                <button type="button" class="dec-rows-btn" data-rows="2">2</button>
+                <button type="button" class="dec-rows-btn" data-rows="3">3</button>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -454,6 +475,85 @@
 
             <div id="bin-groups-grid" class="dec-groups-grid bin-groups-grid"></div>
             <button type="button" id="btn-bin-groups-more" class="auto-btn hidden">Mostrar más...</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- CONTROLES EXCLUSIVOS DE HEXADECIMAL -->
+      <div id="section-hex" class="discipline-section hidden">
+        <section class="control-group hide-in-casillero">
+          <label class="group-label">Cantidad de dígitos</label>
+          <div class="stepper">
+            <button id="btn-hex-len-dec" class="step-btn" type="button">−</button>
+            <input type="number" id="input-hex-length" inputmode="numeric" min="1" max="200" step="1" value="12" />
+            <button id="btn-hex-len-inc" class="step-btn" type="button">+</button>
+          </div>
+        </section>
+
+        <section class="control-group">
+          <div class="label-row">
+            <label class="group-label">Agrupación visual</label>
+            <button type="button" id="btn-open-hex-editor" class="pool-settings-btn hide-in-casillero" title="Abrir editor de panel">Panel</button>
+          </div>
+          <div class="bin-group-split">
+            <div class="bin-group-col">
+              <span class="sub-label">Columnas</span>
+              <div class="segmented compact-seg">
+                <button type="button" class="hex-cols-btn" data-cols="1">1</button>
+                <button type="button" class="hex-cols-btn active" data-cols="2">2</button>
+                <button type="button" class="hex-cols-btn" data-cols="3">3</button>
+              </div>
+            </div>
+            <div class="bin-group-col">
+              <span class="sub-label">Filas</span>
+              <div class="segmented compact-seg">
+                <button type="button" class="hex-rows-btn active" data-rows="1">1</button>
+                <button type="button" class="hex-rows-btn" data-rows="2">2</button>
+                <button type="button" class="hex-rows-btn" data-rows="3">3</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-group">
+          <div class="label-row">
+            <label class="group-label">Dígitos permitidos</label>
+            <div class="mini-actions">
+              <button type="button" id="btn-hex-pool-all">Todos</button>
+              <button type="button" id="btn-hex-pool-none">Ninguno</button>
+              <button type="button" id="btn-hex-groups-settings" class="pool-settings-btn" title="Elegir agrupaciones específicas permitidas">
+                Ajustes
+              </button>
+            </div>
+          </div>
+          <div id="hex-pool-container" class="hex-pool-grid"></div>
+
+          <!-- VISOR FLOTANTE DE AGRUPACIONES HEXADECIMALES PERMITIDAS -->
+          <div id="hex-groups-popover" class="sub-panel dec-groups-popover hidden">
+            <div class="groups-pop-header">
+              <div>
+                <span id="hex-groups-title" class="groups-pop-title">Agrupaciones Hex</span>
+                <span id="hex-groups-count" class="subtle"></span>
+              </div>
+              <button type="button" id="btn-close-hex-groups" class="zoom-mini-btn" title="Cerrar">✕</button>
+            </div>
+
+            <div class="groups-pop-toolbar">
+              <input
+                type="text"
+                id="input-hex-groups-search"
+                class="text-input groups-search-input"
+                placeholder="Buscar hex..."
+                autocomplete="off"
+              />
+              <div class="mini-actions">
+                <button type="button" id="btn-hex-groups-all">Todos</button>
+                <button type="button" id="btn-hex-groups-none">Ninguno</button>
+              </div>
+            </div>
+
+            <div id="hex-groups-grid" class="dec-groups-grid bin-groups-grid"></div>
+            <button type="button" id="btn-hex-groups-more" class="auto-btn hidden">Mostrar más...</button>
           </div>
         </section>
       </div>
@@ -740,12 +840,12 @@
           <button type="button" class="numpad-btn" data-digit="7">7</button>
           <button type="button" class="numpad-btn" data-digit="8">8</button>
           <button type="button" class="numpad-btn" data-digit="9">9</button>
-          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="10">10</button>
-          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="11">11</button>
-          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="12">12</button>
-          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="13">13</button>
-          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="14">14</button>
-          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="15">15</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="10" data-bin-digit="10" data-hex-digit="A">10</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="11" data-bin-digit="11" data-hex-digit="B">11</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="12" data-bin-digit="12" data-hex-digit="C">12</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="13" data-bin-digit="13" data-hex-digit="D">13</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="14" data-bin-digit="14" data-hex-digit="E">14</button>
+          <button type="button" class="numpad-btn numpad-btn-hex hidden" data-digit="15" data-bin-digit="15" data-hex-digit="F">15</button>
           <button type="button" id="btn-mobile-open-keyboard" class="numpad-btn numpad-btn-action" aria-label="Abrir teclado del sistema">Teclado</button>
           <button type="button" class="numpad-btn numpad-btn-std-zero" data-digit="0">0</button>
           <button type="button" id="btn-mobile-backspace" class="numpad-btn numpad-btn-action numpad-btn-backspace" aria-label="Borrar último dígito">⌫</button>
@@ -798,18 +898,24 @@
   <!-- VENTANA DE CASILLERO MENTAL -->
   <div id="casillero-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cas-modal-title">
     <div class="casillero-modal">
-      <div class="modal-header">
+      <div class="modal-header cas-modal-header">
         <h2 id="cas-modal-title" class="modal-title">Casillero Mental</h2>
+
+        <div class="discipline-tabs cas-header-tabs">
+          <button type="button" class="cas-disc-btn active" data-disc-group="numbers">Números</button>
+          <button type="button" class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
+          <button type="button" class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
+          <button type="button" class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
+        </div>
+
         <button id="btn-close-casillero" class="secondary-btn compact-btn" type="button">Cerrar <kbd>Esc</kbd></button>
       </div>
 
       <div class="cas-top-bar">
-        <div class="discipline-tabs">
-          <button class="cas-disc-btn active" data-disc="decimals">Decimales</button>
-          <button class="cas-disc-btn" data-disc="binaries">Binarios</button>
-          <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
-          <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
-          <button class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
+        <div id="cas-num-sys-bar" class="segmented compact-seg">
+          <button type="button" class="cas-num-sys-btn" data-disc="binaries">Binario</button>
+          <button type="button" class="cas-num-sys-btn active" data-disc="decimals">Decimal</button>
+          <button type="button" class="cas-num-sys-btn" data-disc="hex">Hex</button>
         </div>
 
         <div class="cas-top-right">
@@ -1008,12 +1114,19 @@
       </div>
 
       <div class="cas-top-bar stats-top-bar">
-        <div class="discipline-tabs">
-          <button type="button" class="stats-disc-btn active" data-stats-disc="decimals">Decimales</button>
-          <button type="button" class="stats-disc-btn" data-stats-disc="binaries">Binarios</button>
-          <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
-          <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
-          <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
+        <div class="stats-top-left">
+          <div class="discipline-tabs">
+            <button type="button" class="stats-disc-btn active" data-stats-disc-group="numbers">Números</button>
+            <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
+            <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
+            <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
+          </div>
+
+          <div id="stats-num-sys-bar" class="segmented compact-seg">
+            <button type="button" class="stats-num-sys-btn" data-stats-disc="binaries">Binario</button>
+            <button type="button" class="stats-num-sys-btn active" data-stats-disc="decimals">Decimal</button>
+            <button type="button" class="stats-num-sys-btn" data-stats-disc="hex">Hex</button>
+          </div>
         </div>
 
         <div class="discipline-tabs stats-view-tabs" role="tablist" aria-label="Secciones de estadísticas">
@@ -1245,11 +1358,16 @@
             : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
         }
 
-        var disc = cfg.discipline === 'binaries' ? 'binaries' : 'decimals';
+        var disc = (cfg.discipline === 'binaries' || cfg.discipline === 'hex') ? cfg.discipline : 'decimals';
         var isDec = disc === 'decimals';
+        var isBin = disc === 'binaries';
+        var isHex = disc === 'hex';
 
         document.querySelectorAll('.tab-btn:not(.disabled)').forEach(function (b) {
-          b.classList.toggle('active', b.dataset.discipline === disc);
+          b.classList.toggle('active', b.dataset.discipline === 'numbers');
+        });
+        document.querySelectorAll('.num-sys-btn').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.numSys === disc);
         });
         document.querySelectorAll('.seg-btn[data-mode]').forEach(function (b) {
           b.classList.toggle('active', b.dataset.mode === cfg.mode);
@@ -1272,32 +1390,51 @@
 
         var secDec = document.getElementById('section-decimals');
         var secBin = document.getElementById('section-binaries');
+        var secHex = document.getElementById('section-hex');
         if (secDec) secDec.classList.toggle('hidden', !isDec);
-        if (secBin) secBin.classList.toggle('hidden', isDec);
+        if (secBin) secBin.classList.toggle('hidden', !isBin);
+        if (secHex) secHex.classList.toggle('hidden', !isHex);
 
         // Decimales
         var inputDecLen = document.getElementById('input-dec-length');
         if (inputDecLen && cfg.decimalLength != null) inputDecLen.value = cfg.decimalLength;
         var decFreeMode = cfg.decimalGrouping === 'free';
         var decBlock = Number(cfg.decimalFreeBlockSize) || 2;
-        var activeDecGroup = decFreeMode ? String(decBlock) : cfg.decimalGrouping;
-        document.querySelectorAll('.dec-group-btn').forEach(function (b) {
-          b.classList.toggle('active', b.dataset.group === activeDecGroup);
+        var decCols = [1, 2, 3].indexOf(Number(cfg.decimalCols)) !== -1
+          ? Number(cfg.decimalCols)
+          : (decFreeMode ? decBlock : (Number(cfg.decimalGrouping) || 2));
+        var decRows = [1, 2, 3].indexOf(Number(cfg.decimalRows)) !== -1 ? Number(cfg.decimalRows) : 1;
+        document.querySelectorAll('.dec-cols-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.cols) === decCols);
+        });
+        document.querySelectorAll('.dec-rows-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.rows) === decRows);
         });
         var btnDecEditor = document.getElementById('btn-open-dec-editor');
         if (btnDecEditor) btnDecEditor.classList.toggle('has-custom-filter', decFreeMode);
 
         var decPoolEl = document.getElementById('dec-pool-container');
-        var activeDecSize = decFreeMode ? decBlock : (Number(cfg.decimalGrouping) || 2);
-        var decCustomGroups =
-          cfg.allowedDecimalGroupsBySize && Array.isArray(cfg.allowedDecimalGroupsBySize[activeDecSize])
-            ? cfg.allowedDecimalGroupsBySize[activeDecSize]
-            : null;
+        var activeDecCols = decFreeMode ? decBlock : decCols;
+        var activeDecRows = decFreeMode ? (Number(cfg.decimalFreeRows) || decRows) : decRows;
+        var activeDecTotal = activeDecCols * activeDecRows;
+        var decGroupKey = activeDecCols + 'x' + activeDecRows;
+        var decCustomGroups = null;
+        if (activeDecTotal <= 3) {
+          if (activeDecRows === 1) {
+            decCustomGroups = cfg.allowedDecimalGroupsBySize && Array.isArray(cfg.allowedDecimalGroupsBySize[activeDecCols])
+              ? cfg.allowedDecimalGroupsBySize[activeDecCols]
+              : null;
+          } else {
+            decCustomGroups = cfg.allowedDecimalGroupsByKey && Array.isArray(cfg.allowedDecimalGroupsByKey[decGroupKey])
+              ? cfg.allowedDecimalGroupsByKey[decGroupKey]
+              : null;
+          }
+        }
         var btnDecGroups = document.getElementById('btn-dec-groups-settings');
         if (btnDecGroups) btnDecGroups.classList.toggle('has-custom-filter', decCustomGroups !== null);
         if (decPoolEl) {
           var allowedDec = Array.isArray(cfg.allowedDecimals) ? cfg.allowedDecimals : [0,1,2,3,4,5,6,7,8,9];
-          var totalDecWith = Math.pow(10, activeDecSize) - Math.pow(9, activeDecSize);
+          var totalDecWith = Math.pow(10, activeDecTotal) - Math.pow(9, activeDecTotal);
           var decHtml = '';
           for (var d = 0; d <= 9; d++) {
             var isDecAct = allowedDec.indexOf(d) !== -1;
@@ -1332,7 +1469,7 @@
         var btnBinEditor = document.getElementById('btn-open-bin-editor');
         if (btnBinEditor) btnBinEditor.classList.toggle('has-custom-filter', binFreeMode);
 
-        if (!isDec) {
+        if (isBin) {
           var bits = binFreeMode ? binBlock : binCols;
           var activeBinRows = binFreeMode ? (Number(cfg.binaryFreeRows) || binRows) : binRows;
           var binGroupKey = bits + 'x' + activeBinRows;
@@ -1371,6 +1508,57 @@
             }
             binPoolEl.innerHTML = binHtml;
           }
+        }
+
+        // Hexadecimal
+        var hexLen = Number(cfg.hexLength) || 12;
+        var hexCols = [1, 2, 3].indexOf(Number(cfg.hexCols)) !== -1 ? Number(cfg.hexCols) : 2;
+        var hexRows = [1, 2, 3].indexOf(Number(cfg.hexRows)) !== -1 ? Number(cfg.hexRows) : 1;
+        var hexFreeMode = cfg.hexGrouping === 'free';
+        var hexBlock = Number(cfg.hexFreeBlockSize) || 2;
+        var inputHexLen = document.getElementById('input-hex-length');
+        if (inputHexLen) inputHexLen.value = hexLen;
+        document.querySelectorAll('.hex-cols-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.cols) === hexCols);
+        });
+        document.querySelectorAll('.hex-rows-btn').forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.rows) === hexRows);
+        });
+        var btnHexEditor = document.getElementById('btn-open-hex-editor');
+        if (btnHexEditor) btnHexEditor.classList.toggle('has-custom-filter', hexFreeMode);
+
+        var hexPoolEl = document.getElementById('hex-pool-container');
+        var activeHexCols = hexFreeMode ? hexBlock : hexCols;
+        var activeHexRows = hexFreeMode ? (Number(cfg.hexFreeRows) || hexRows) : hexRows;
+        var activeHexTotal = activeHexCols * activeHexRows;
+        var hexGroupKey = activeHexCols + 'x' + activeHexRows;
+        var hexCustomGroups =
+          activeHexTotal <= 3 &&
+          cfg.allowedHexGroupsByKey &&
+          Array.isArray(cfg.allowedHexGroupsByKey[hexGroupKey])
+            ? cfg.allowedHexGroupsByKey[hexGroupKey]
+            : null;
+        var btnHexGroups = document.getElementById('btn-hex-groups-settings');
+        if (btnHexGroups) btnHexGroups.classList.toggle('has-custom-filter', hexCustomGroups !== null);
+        if (hexPoolEl) {
+          var HEX_ALPHA = '0123456789ABCDEF';
+          var allowedHex = Array.isArray(cfg.allowedHex) ? cfg.allowedHex : HEX_ALPHA.split('');
+          var totalHexWith = Math.pow(16, activeHexTotal) - Math.pow(15, activeHexTotal);
+          var hexHtml = '';
+          for (var hi = 0; hi < 16; hi++) {
+            var hCh = HEX_ALPHA.charAt(hi);
+            var isHexAct = allowedHex.indexOf(hCh) !== -1;
+            var isHexPart = false;
+            if (isHexAct && hexCustomGroups !== null) {
+              var cntH = 0;
+              for (var hgi = 0; hgi < hexCustomGroups.length; hgi++) {
+                if (hexCustomGroups[hgi].indexOf(hCh) !== -1) cntH++;
+              }
+              isHexPart = cntH > 0 && cntH < totalHexWith;
+            }
+            hexHtml += '<button type="button" class="digit-toggle' + (isHexAct ? ' active' : '') + (isHexPart ? ' partial' : '') + '">' + hCh + '</button>';
+          }
+          hexPoolEl.innerHTML = hexHtml;
         }
 
         // Controles comunes
@@ -1423,8 +1611,10 @@
                   freeWrap.className = 'idle-preview-free';
                   freeWrap.style.fontSize = fs + 'px';
                   var baseSize = isDec
-                    ? (cfg.decimalGrouping === 'free' ? (Number(cfg.decimalFreeBlockSize) || 2) : (Number(cfg.decimalGrouping) || 2))
-                    : (cfg.binaryGrouping === 'free' ? (Number(cfg.binaryFreeBlockSize) || 3) : (Number(cfg.binaryCols) || 3));
+                    ? (cfg.decimalGrouping === 'free' ? (Number(cfg.decimalFreeBlockSize) || 2) : (Number(cfg.decimalCols) || Number(cfg.decimalGrouping) || 2))
+                    : isHex
+                      ? (cfg.hexGrouping === 'free' ? (Number(cfg.hexFreeBlockSize) || 2) : (Number(cfg.hexCols) || 2))
+                      : (cfg.binaryGrouping === 'free' ? (Number(cfg.binaryFreeBlockSize) || 3) : (Number(cfg.binaryCols) || 3));
                   for (var fi = 0; fi < list.length && fi < snap.slots.length; fi++) {
                     var pos = snap.slots[fi] || {};
                     var textStr = String(list[fi] ?? '');
@@ -1525,10 +1715,10 @@
 
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
-  <script src="js/casillero.js?v=85"></script>
-  <script src="js/stats.js?v=83"></script>
+  <script src="js/casillero.js?v=86"></script>
+  <script src="js/stats.js?v=84"></script>
   <script src="js/supabase-config.js?v=64"></script>
-  <script src="js/cloud.js?v=70"></script>
-  <script src="js/app.js?v=146"></script>
+  <script src="js/cloud.js?v=71"></script>
+  <script src="js/app.js?v=149"></script>
 </body>
 </html>

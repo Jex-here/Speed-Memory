@@ -7,9 +7,13 @@
   const VALID_GRID_STEPS = [1, 1.5, 2, 2.5];
   const CANVAS_ASPECT_RATIO = 16 / 9;
 
+  const NUMBER_SYSTEMS = ['binaries', 'decimals', 'hex'];
+  const HEX_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'];
+
   const DISCIPLINE_LABELS = {
-    decimals: 'Decimales',
-    binaries: 'Binarios'
+    decimals: 'Decimal',
+    binaries: 'Binario',
+    hex: 'Hexadecimal'
   };
 
   const DEFAULT_HOTKEYS = {
@@ -86,10 +90,21 @@
   }
 
   function generateAllDecimalGroups(size) {
+    if (size > 3) return [];
     const total = Math.pow(10, size);
     const list = [];
     for (let i = 0; i < total; i++) {
       list.push(String(i).padStart(size, '0'));
+    }
+    return list;
+  }
+
+  function generateAllHexGroups(size) {
+    if (size > 3) return [];
+    const total = Math.pow(16, size);
+    const list = [];
+    for (let i = 0; i < total; i++) {
+      list.push(i.toString(16).toUpperCase().padStart(size, '0'));
     }
     return list;
   }
@@ -205,12 +220,7 @@
     if (!isPlainJsonObj(rawPanel) || rawPanel.isDefault) return null;
     const cleanSlots = sanitizeSlotsArray(rawPanel.slots, 504);
     if (!cleanSlots) return null;
-    const disc =
-      rawPanel.discipline === 'binaries'
-        ? 'binaries'
-        : rawPanel.discipline === 'decimals'
-          ? 'decimals'
-          : fallbackDisc;
+    const disc = NUMBER_SYSTEMS.includes(rawPanel.discipline) ? rawPanel.discipline : fallbackDisc;
     const id =
       sanitizeSafeId(rawPanel.id) ||
       `panel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -233,6 +243,23 @@
       if ([1, 2, 3].includes(blk)) {
         result.decimalFreeBlockSize = blk;
       }
+      const decRows = Number(rawPanel.decimalFreeRows);
+      if ([1, 2, 3].includes(decRows)) {
+        result.decimalFreeRows = decRows;
+      }
+    } else if (disc === 'hex') {
+      const hexLen = Number(rawPanel.hexLength);
+      if (Number.isInteger(hexLen) && hexLen >= 1 && hexLen <= 200) {
+        result.hexLength = hexLen;
+      }
+      const hexBlk = Number(rawPanel.hexFreeBlockSize);
+      if ([1, 2, 3].includes(hexBlk)) {
+        result.hexFreeBlockSize = hexBlk;
+      }
+      const hexRows = Number(rawPanel.hexFreeRows);
+      if ([1, 2, 3].includes(hexRows)) {
+        result.hexFreeRows = hexRows;
+      }
     } else if (disc === 'binaries') {
       const binLen = Number(rawPanel.binaryLength);
       if (Number.isInteger(binLen) && binLen >= 1 && binLen <= 504) {
@@ -241,6 +268,10 @@
       const binBlk = Number(rawPanel.binaryFreeBlockSize);
       if ([1, 2, 3, 4].includes(binBlk)) {
         result.binaryFreeBlockSize = binBlk;
+      }
+      const binRows = Number(rawPanel.binaryFreeRows);
+      if ([1, 2, 3].includes(binRows)) {
+        result.binaryFreeRows = binRows;
       }
       const binCount = Number(rawPanel.binaryChainCount);
       if (Number.isInteger(binCount) && binCount >= 1 && binCount <= 80) {
@@ -262,8 +293,19 @@
     ).sort((a, b) => a - b);
   }
 
+  function sanitizeAllowedHex(rawArr) {
+    if (!Array.isArray(rawArr)) return [...HEX_DIGITS];
+    const set = new Set(
+      rawArr
+        .slice(0, 32)
+        .map((c) => String(c || '').trim().toUpperCase())
+        .filter((c) => HEX_DIGITS.includes(c))
+    );
+    return HEX_DIGITS.filter((c) => set.has(c));
+  }
+
   function sanitizeDecimalGroupsForSize(rawArr, size) {
-    if (!Array.isArray(rawArr)) return null;
+    if (!Array.isArray(rawArr) || size > 3) return null;
     const regex = new RegExp(`^\\d{${size}}$`);
     const maxLen = Math.pow(10, size);
     const seen = new Set();
@@ -271,6 +313,22 @@
     for (let i = 0; i < limit; i++) {
       const item = rawArr[i];
       if (typeof item === 'string' && regex.test(item)) {
+        seen.add(item);
+      }
+    }
+    if (seen.size === maxLen) return null;
+    return Array.from(seen).sort();
+  }
+
+  function sanitizeHexGroupsForSize(rawArr, size) {
+    if (!Array.isArray(rawArr) || size > 3) return null;
+    const regex = new RegExp(`^[0-9A-F]{${size}}$`);
+    const maxLen = Math.pow(16, size);
+    const seen = new Set();
+    const limit = Math.min(rawArr.length, maxLen * 2);
+    for (let i = 0; i < limit; i++) {
+      const item = typeof rawArr[i] === 'string' ? rawArr[i].trim().toUpperCase() : '';
+      if (regex.test(item)) {
         seen.add(item);
       }
     }
@@ -341,27 +399,34 @@
     // Perfiles automáticos por tiempo (1s / 4s / personalizado) y disciplina
     activeTimeSlotByDiscipline: {
       decimals: '1',
-      binaries: '1'
+      binaries: '1',
+      hex: '1'
     },
     activePresetIdByDiscipline: {
       decimals: null,
-      binaries: null
+      binaries: null,
+      hex: null
     },
     timeProfiles: {
       decimals: { '1': null, '4': null, custom: null },
-      binaries: { '1': null, '4': null, custom: null }
+      binaries: { '1': null, '4': null, custom: null },
+      hex: { '1': null, '4': null, custom: null }
     },
 
     // Decimales
     decimalLength: 8,
-    decimalGrouping: '2', // '2' | '3' | 'free'
+    decimalCols: 2, // 1 | 2 | 3
+    decimalRows: 1, // 1 | 2 | 3
+    decimalGrouping: '2', // '1' | '2' | '3' | 'free'
     decimalFreeBlockSize: 2, // 1, 2 o 3
+    decimalFreeRows: 1, // 1, 2 o 3
     allowedDecimals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
     allowedDecimalGroupsBySize: {
       1: null,
       2: null,
       3: null
     },
+    allowedDecimalGroupsByKey: {},
     activeDecimalPanelId: null,
 
     // Binarios
@@ -384,9 +449,22 @@
       4: null
     },
     activeBinaryPanelId: null,
+
+    // Hexadecimal
+    hexLength: 12,
+    hexCols: 2, // 1 | 2 | 3
+    hexRows: 1, // 1 | 2 | 3
+    hexGrouping: 'grid', // 'grid' | 'free'
+    hexFreeBlockSize: 2, // 1, 2 o 3
+    hexFreeRows: 1, // 1, 2 o 3
+    allowedHex: [...HEX_DIGITS],
+    allowedHexGroupsByKey: {},
+    activeHexPanelId: null,
+
     freeDraftSlotsByDiscipline: {
       decimals: null,
-      binaries: null
+      binaries: null,
+      hex: null
     },
 
     snapToGrid: false,
@@ -396,7 +474,7 @@
 
   let config = structuredClone(DEFAULT_CONFIG);
   let panels = [];
-  let internalPresets = { decimals: [], binaries: [] };
+  let internalPresets = { decimals: [], binaries: [], hex: [] };
 
   const runtime = {
     phase: 'IDLE', // IDLE | EDITOR | HISTORY | PREWAIT | MEMORIZE | RECALL | RESULT
@@ -421,8 +499,11 @@
     lastDecGroupAnchor: null,
     binGroupsRenderLimit: GROUPS_RENDER_BATCH,
     lastBinGroupAnchor: null,
+    hexGroupsRenderLimit: GROUPS_RENDER_BATCH,
+    lastHexGroupAnchor: null,
     savedCustomGroupsByDigit: {},
     savedCustomBinaryGroupsByChain: {},
+    savedCustomHexGroupsByDigit: {},
     presetOverwriteMode: false,
     renamingPresetId: null,
     panelOverwriteMode: false,
@@ -470,6 +551,7 @@
     btnMobileImportDb: document.getElementById('btn-mobile-import-db'),
     stage: document.getElementById('stage'),
     tabs: document.querySelectorAll('.tab-btn:not(.disabled)'),
+    numSysBtns: document.querySelectorAll('.num-sys-btn'),
     btnToggleZen: document.getElementById('btn-toggle-zen'),
     zenGhostLayer: document.getElementById('zen-ghost-layer'),
     btnDesktopMenu: document.getElementById('btn-desktop-menu'),
@@ -533,10 +615,10 @@
     btnDecLenDec: document.getElementById('btn-dec-len-dec'),
     btnDecLenInc: document.getElementById('btn-dec-len-inc'),
     inputDecLength: document.getElementById('input-dec-length'),
-    decGroupBtns: document.querySelectorAll('.dec-group-btn'),
+    decColsBtns: document.querySelectorAll('.dec-cols-btn'),
+    decRowsBtns: document.querySelectorAll('.dec-rows-btn'),
     btnDecFreeToggle: document.getElementById('btn-dec-free-toggle'),
     decFreeOptions: document.getElementById('dec-free-options'),
-    decBlockBtns: document.querySelectorAll('.dec-block-btn'),
     btnOpenDecEditor: document.getElementById('btn-open-dec-editor'),
     btnDecPoolAll: document.getElementById('btn-dec-pool-all'),
     btnDecPoolNone: document.getElementById('btn-dec-pool-none'),
@@ -579,6 +661,28 @@
     btnBinGroupsNone: document.getElementById('btn-bin-groups-none'),
     binGroupsGrid: document.getElementById('bin-groups-grid'),
     btnBinGroupsMore: document.getElementById('btn-bin-groups-more'),
+
+    // Hexadecimal
+    sectionHex: document.getElementById('section-hex'),
+    btnHexLenDec: document.getElementById('btn-hex-len-dec'),
+    btnHexLenInc: document.getElementById('btn-hex-len-inc'),
+    inputHexLength: document.getElementById('input-hex-length'),
+    hexColsBtns: document.querySelectorAll('.hex-cols-btn'),
+    hexRowsBtns: document.querySelectorAll('.hex-rows-btn'),
+    btnOpenHexEditor: document.getElementById('btn-open-hex-editor'),
+    btnHexPoolAll: document.getElementById('btn-hex-pool-all'),
+    btnHexPoolNone: document.getElementById('btn-hex-pool-none'),
+    btnHexGroupsSettings: document.getElementById('btn-hex-groups-settings'),
+    hexPoolContainer: document.getElementById('hex-pool-container'),
+    hexGroupsPopover: document.getElementById('hex-groups-popover'),
+    hexGroupsTitle: document.getElementById('hex-groups-title'),
+    hexGroupsCount: document.getElementById('hex-groups-count'),
+    btnCloseHexGroups: document.getElementById('btn-close-hex-groups'),
+    inputHexGroupsSearch: document.getElementById('input-hex-groups-search'),
+    btnHexGroupsAll: document.getElementById('btn-hex-groups-all'),
+    btnHexGroupsNone: document.getElementById('btn-hex-groups-none'),
+    hexGroupsGrid: document.getElementById('hex-groups-grid'),
+    btnHexGroupsMore: document.getElementById('btn-hex-groups-more'),
 
     // Vistas
     views: {
@@ -752,23 +856,12 @@
     const charsPerSlot =
       Number.isInteger(opts?.charsPerSlot) && opts.charsPerSlot > 0
         ? opts.charsPerSlot
-        : disc === 'decimals'
-          ? getCurrentDecimalGroupSize()
-          : getCurrentBinaryGroupSize();
+        : getCurrentDisciplineCols(disc);
     const rows =
-      disc === 'binaries'
-        ? Number.isInteger(opts?.rows) && opts.rows > 0
-          ? opts.rows
-          : getCurrentBinaryRows()
-        : 1;
-    const layout =
-      disc === 'decimals'
-        ? String(charsPerSlot)
-        : rows === 2
-          ? 'stack2'
-          : rows === 3
-            ? 'stack3'
-            : 'inline';
+      Number.isInteger(opts?.rows) && opts.rows > 0
+        ? opts.rows
+        : getCurrentDisciplineRows(disc);
+    const layout = rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
     return computeStandardDesktopFontSize(
       disc,
       count,
@@ -914,7 +1007,12 @@
     if (fallbackPanel && Array.isArray(fallbackPanel.slots) && fallbackPanel.slots.length > 0) {
       return cloneSlots(fallbackPanel.slots);
     }
-    const panelId = disc === 'decimals' ? profile?.activeDecimalPanelId : profile?.activeBinaryPanelId;
+    const panelId =
+      disc === 'decimals'
+        ? profile?.activeDecimalPanelId
+        : disc === 'hex'
+          ? profile?.activeHexPanelId
+          : profile?.activeBinaryPanelId;
     if (panelId) {
       const matched = panels.find((p) => p.id === panelId && p.discipline === disc);
       if (matched && Array.isArray(matched.slots) && matched.slots.length > 0) {
@@ -947,23 +1045,41 @@
       const decimalLength = Number.isFinite(Number(profile.decimalLength))
         ? Math.min(200, Math.max(1, parseInt(profile.decimalLength, 10)))
         : DEFAULT_CONFIG.decimalLength;
-      const decimalGrouping = ['2', '3', 'free'].includes(profile.decimalGrouping)
+      const decimalGrouping = ['1', '2', '3', 'free'].includes(profile.decimalGrouping)
         ? profile.decimalGrouping
         : '2';
-      const blockSize =
-        decimalGrouping === 'free'
+      const decimalCols = [1, 2, 3].includes(Number(profile.decimalCols))
+        ? Number(profile.decimalCols)
+        : decimalGrouping === 'free'
           ? [1, 2, 3].includes(Number(profile.decimalFreeBlockSize))
             ? Number(profile.decimalFreeBlockSize)
             : 2
-          : Number(decimalGrouping);
+          : Number(decimalGrouping) || 2;
+      const decimalRows = [1, 2, 3].includes(Number(profile.decimalRows))
+        ? Number(profile.decimalRows)
+        : 1;
+      const decimalFreeBlockSize = [1, 2, 3].includes(Number(profile.decimalFreeBlockSize))
+        ? Number(profile.decimalFreeBlockSize)
+        : decimalCols;
+      const decimalFreeRows = [1, 2, 3].includes(Number(profile.decimalFreeRows))
+        ? Number(profile.decimalFreeRows)
+        : decimalRows;
+      const effCols = decimalGrouping === 'free' ? decimalFreeBlockSize : decimalCols;
+      const effRows = decimalGrouping === 'free' ? decimalFreeRows : decimalRows;
+      const totalLen = effCols * effRows;
+      const groupKey = `${effCols}x${effRows}`;
 
-      const rawCustomGroups = profile.allowedDecimalGroupsBySize?.[blockSize];
-      const totalForSize = Math.pow(10, blockSize);
       let normalizedGroups = null;
-
-      if (Array.isArray(rawCustomGroups)) {
-        const uniq = Array.from(new Set(rawCustomGroups)).sort();
-        normalizedGroups = uniq.length === totalForSize ? null : uniq;
+      if (totalLen <= 3) {
+        const rawCustomGroups =
+          effRows === 1
+            ? profile.allowedDecimalGroupsBySize?.[effCols]
+            : profile.allowedDecimalGroupsByKey?.[groupKey];
+        const totalForSize = Math.pow(10, totalLen);
+        if (Array.isArray(rawCustomGroups)) {
+          const uniq = Array.from(new Set(rawCustomGroups)).sort();
+          normalizedGroups = uniq.length === totalForSize ? null : uniq;
+        }
       }
 
       const allowedDecimals = Array.isArray(profile.allowedDecimals)
@@ -984,12 +1100,69 @@
         zenX: anchor.x,
         zenY: anchor.y,
         decimalLength,
+        decimalCols,
+        decimalRows,
         decimalGrouping,
-        blockSize: decimalGrouping === 'free' ? blockSize : null,
+        blockSize: decimalGrouping === 'free' ? decimalFreeBlockSize : null,
+        freeRows: decimalGrouping === 'free' ? decimalFreeRows : null,
         freeSlots:
           decimalGrouping === 'free' ? resolveComparableFreeSlots(profile, 'decimals', fallbackPanel) : null,
         allowedDecimals,
         normalizedGroups
+      });
+    }
+
+    if (disc === 'hex') {
+      const hexLength = Number.isFinite(Number(profile.hexLength))
+        ? Math.min(200, Math.max(1, parseInt(profile.hexLength, 10)))
+        : DEFAULT_CONFIG.hexLength;
+      const hexCols = [1, 2, 3].includes(Number(profile.hexCols))
+        ? Number(profile.hexCols)
+        : DEFAULT_CONFIG.hexCols;
+      const hexRows = [1, 2, 3].includes(Number(profile.hexRows))
+        ? Number(profile.hexRows)
+        : DEFAULT_CONFIG.hexRows;
+      const hexGrouping = profile.hexGrouping === 'free' ? 'free' : 'grid';
+      const hexFreeBlockSize = [1, 2, 3].includes(Number(profile.hexFreeBlockSize))
+        ? Number(profile.hexFreeBlockSize)
+        : hexCols;
+      const hexFreeRows = [1, 2, 3].includes(Number(profile.hexFreeRows))
+        ? Number(profile.hexFreeRows)
+        : hexRows;
+      const effCols = hexGrouping === 'free' ? hexFreeBlockSize : hexCols;
+      const effRows = hexGrouping === 'free' ? hexFreeRows : hexRows;
+      const allowedHex = Array.isArray(profile.allowedHex)
+        ? sanitizeAllowedHex(profile.allowedHex)
+        : [...HEX_DIGITS];
+      const totalLen = effCols * effRows;
+      const hexGroupKey = `${effCols}x${effRows}`;
+      let normalizedHexGroups = null;
+      if (totalLen <= 3) {
+        const rawHexGroups = profile.allowedHexGroupsByKey?.[hexGroupKey];
+        const totalHexGroups = Math.pow(16, totalLen);
+        if (Array.isArray(rawHexGroups)) {
+          const uniq = Array.from(new Set(rawHexGroups)).sort();
+          normalizedHexGroups = uniq.length === totalHexGroups ? null : uniq;
+        }
+      }
+
+      return JSON.stringify({
+        disc,
+        duration,
+        countdown,
+        fontSize,
+        zenX: anchor.x,
+        zenY: anchor.y,
+        hexLength,
+        hexCols,
+        hexRows,
+        hexGrouping,
+        blockSize: hexGrouping === 'free' ? hexFreeBlockSize : null,
+        freeRows: hexGrouping === 'free' ? hexFreeRows : null,
+        freeSlots:
+          hexGrouping === 'free' ? resolveComparableFreeSlots(profile, 'hex', fallbackPanel) : null,
+        allowedHex,
+        normalizedHexGroups
       });
     }
 
@@ -1063,7 +1236,7 @@
 
   function syncActivePresetMatch(disc = config.discipline) {
     if (!config.activePresetIdByDiscipline) {
-      config.activePresetIdByDiscipline = { decimals: null, binaries: null };
+      config.activePresetIdByDiscipline = { decimals: null, binaries: null, hex: null };
     }
     const currentProfile = extractDisciplineProfile(disc);
     const preferredId = config.activePresetIdByDiscipline[disc] || null;
@@ -1087,11 +1260,30 @@
       return {
         ...base,
         decimalLength: DEFAULT_CONFIG.decimalLength,
+        decimalCols: DEFAULT_CONFIG.decimalCols,
+        decimalRows: DEFAULT_CONFIG.decimalRows,
         decimalGrouping: DEFAULT_CONFIG.decimalGrouping,
         decimalFreeBlockSize: DEFAULT_CONFIG.decimalFreeBlockSize,
+        decimalFreeRows: DEFAULT_CONFIG.decimalFreeRows,
         allowedDecimals: [...DEFAULT_CONFIG.allowedDecimals],
         allowedDecimalGroupsBySize: { 1: null, 2: null, 3: null },
+        allowedDecimalGroupsByKey: {},
         activeDecimalPanelId: null
+      };
+    }
+
+    if (disc === 'hex') {
+      return {
+        ...base,
+        hexLength: DEFAULT_CONFIG.hexLength,
+        hexCols: DEFAULT_CONFIG.hexCols,
+        hexRows: DEFAULT_CONFIG.hexRows,
+        hexGrouping: DEFAULT_CONFIG.hexGrouping,
+        hexFreeBlockSize: DEFAULT_CONFIG.hexFreeBlockSize,
+        hexFreeRows: DEFAULT_CONFIG.hexFreeRows,
+        allowedHex: [...HEX_DIGITS],
+        allowedHexGroupsByKey: {},
+        activeHexPanelId: null
       };
     }
 
@@ -1119,6 +1311,12 @@
       if (sorted[i] !== i) return false;
     }
     return true;
+  }
+
+  function isDefaultAllowedHex(arr) {
+    if (!Array.isArray(arr) || arr.length !== 16) return false;
+    const clean = sanitizeAllowedHex(arr);
+    return clean.length === 16;
   }
 
   function isDefaultBinaryList(bits, arr) {
@@ -1198,8 +1396,14 @@
       ) {
         out.decimalLength = Math.min(200, Math.max(1, parseInt(profile.decimalLength, 10)));
       }
+      if ([1, 2, 3].includes(Number(profile.decimalCols)) && Number(profile.decimalCols) !== def.decimalCols) {
+        out.decimalCols = Number(profile.decimalCols);
+      }
+      if ([1, 2, 3].includes(Number(profile.decimalRows)) && Number(profile.decimalRows) !== def.decimalRows) {
+        out.decimalRows = Number(profile.decimalRows);
+      }
       if (
-        ['2', '3', 'free'].includes(profile.decimalGrouping) &&
+        ['1', '2', '3', 'free'].includes(profile.decimalGrouping) &&
         profile.decimalGrouping !== def.decimalGrouping
       ) {
         out.decimalGrouping = profile.decimalGrouping;
@@ -1210,6 +1414,12 @@
       ) {
         out.decimalFreeBlockSize = Number(profile.decimalFreeBlockSize);
       }
+      if (
+        [1, 2, 3].includes(Number(profile.decimalFreeRows)) &&
+        Number(profile.decimalFreeRows) !== def.decimalFreeRows
+      ) {
+        out.decimalFreeRows = Number(profile.decimalFreeRows);
+      }
       if (Array.isArray(profile.allowedDecimals) && !isDefaultAllowedDecimals(profile.allowedDecimals)) {
         out.allowedDecimals = [...profile.allowedDecimals];
       }
@@ -1217,8 +1427,63 @@
       if (compGroups) {
         out.allowedDecimalGroupsBySize = compGroups;
       }
+      if (isPlainJsonObj(profile.allowedDecimalGroupsByKey)) {
+        const compKeyGrp = {};
+        Object.entries(profile.allowedDecimalGroupsByKey).forEach(([k, v]) => {
+          if (Array.isArray(v)) compKeyGrp[k] = [...v];
+        });
+        if (Object.keys(compKeyGrp).length > 0) {
+          out.allowedDecimalGroupsByKey = compKeyGrp;
+        }
+      }
       if (profile.activeDecimalPanelId) {
         out.activeDecimalPanelId = profile.activeDecimalPanelId;
+      }
+      if (Array.isArray(profile.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
+        out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
+      }
+    } else if (disc === 'hex') {
+      if (
+        Number.isFinite(Number(profile.hexLength)) &&
+        parseInt(profile.hexLength, 10) !== def.hexLength
+      ) {
+        out.hexLength = Math.min(200, Math.max(1, parseInt(profile.hexLength, 10)));
+      }
+      if ([1, 2, 3].includes(Number(profile.hexCols)) && Number(profile.hexCols) !== def.hexCols) {
+        out.hexCols = Number(profile.hexCols);
+      }
+      if ([1, 2, 3].includes(Number(profile.hexRows)) && Number(profile.hexRows) !== def.hexRows) {
+        out.hexRows = Number(profile.hexRows);
+      }
+      if (profile.hexGrouping === 'free' && profile.hexGrouping !== def.hexGrouping) {
+        out.hexGrouping = 'free';
+      }
+      if (
+        [1, 2, 3].includes(Number(profile.hexFreeBlockSize)) &&
+        Number(profile.hexFreeBlockSize) !== def.hexFreeBlockSize
+      ) {
+        out.hexFreeBlockSize = Number(profile.hexFreeBlockSize);
+      }
+      if (
+        [1, 2, 3].includes(Number(profile.hexFreeRows)) &&
+        Number(profile.hexFreeRows) !== def.hexFreeRows
+      ) {
+        out.hexFreeRows = Number(profile.hexFreeRows);
+      }
+      if (Array.isArray(profile.allowedHex) && !isDefaultAllowedHex(profile.allowedHex)) {
+        out.allowedHex = sanitizeAllowedHex(profile.allowedHex);
+      }
+      if (isPlainJsonObj(profile.allowedHexGroupsByKey)) {
+        const compHexGrp = {};
+        Object.entries(profile.allowedHexGroupsByKey).forEach(([k, v]) => {
+          if (Array.isArray(v)) compHexGrp[k] = [...v];
+        });
+        if (Object.keys(compHexGrp).length > 0) {
+          out.allowedHexGroupsByKey = compHexGrp;
+        }
+      }
+      if (profile.activeHexPanelId) {
+        out.activeHexPanelId = profile.activeHexPanelId;
       }
       if (Array.isArray(profile.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
         out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
@@ -1302,12 +1567,25 @@
       expanded.decimalLength = Number.isFinite(Number(profile.decimalLength))
         ? Math.min(200, Math.max(1, parseInt(profile.decimalLength, 10)))
         : def.decimalLength;
-      expanded.decimalGrouping = ['2', '3', 'free'].includes(profile.decimalGrouping)
+      expanded.decimalGrouping = ['1', '2', '3', 'free'].includes(profile.decimalGrouping)
         ? profile.decimalGrouping
         : def.decimalGrouping;
+      expanded.decimalCols = [1, 2, 3].includes(Number(profile.decimalCols))
+        ? Number(profile.decimalCols)
+        : ['1', '2', '3'].includes(expanded.decimalGrouping)
+          ? Number(expanded.decimalGrouping)
+          : [1, 2, 3].includes(Number(profile.decimalFreeBlockSize))
+            ? Number(profile.decimalFreeBlockSize)
+            : def.decimalCols;
+      expanded.decimalRows = [1, 2, 3].includes(Number(profile.decimalRows))
+        ? Number(profile.decimalRows)
+        : def.decimalRows;
       expanded.decimalFreeBlockSize = [1, 2, 3].includes(Number(profile.decimalFreeBlockSize))
         ? Number(profile.decimalFreeBlockSize)
-        : def.decimalFreeBlockSize;
+        : expanded.decimalCols;
+      expanded.decimalFreeRows = [1, 2, 3].includes(Number(profile.decimalFreeRows))
+        ? Number(profile.decimalFreeRows)
+        : expanded.decimalRows;
       expanded.allowedDecimals = Array.isArray(profile.allowedDecimals)
         ? sanitizeAllowedDecimals(profile.allowedDecimals)
         : [...def.allowedDecimals];
@@ -1316,7 +1594,51 @@
         2: sanitizeDecimalGroupsForSize(profile.allowedDecimalGroupsBySize?.[2], 2),
         3: sanitizeDecimalGroupsForSize(profile.allowedDecimalGroupsBySize?.[3], 3)
       };
+      expanded.allowedDecimalGroupsByKey = {};
+      if (isPlainJsonObj(profile.allowedDecimalGroupsByKey)) {
+        Object.entries(profile.allowedDecimalGroupsByKey).forEach(([k, v]) => {
+          const m = /^([1-3])x([2-3])$/.exec(k);
+          if (m && Array.isArray(v)) {
+            const cleaned = sanitizeDecimalGroupsForSize(v, Number(m[1]) * Number(m[2]));
+            if (cleaned !== null) expanded.allowedDecimalGroupsByKey[k] = cleaned;
+          }
+        });
+      }
       expanded.activeDecimalPanelId = sanitizeSafeId(profile.activeDecimalPanelId);
+    } else if (disc === 'hex') {
+      expanded.hexLength = Number.isFinite(Number(profile.hexLength))
+        ? Math.min(200, Math.max(1, parseInt(profile.hexLength, 10)))
+        : def.hexLength;
+      expanded.hexCols = [1, 2, 3].includes(Number(profile.hexCols))
+        ? Number(profile.hexCols)
+        : def.hexCols;
+      expanded.hexRows = [1, 2, 3].includes(Number(profile.hexRows))
+        ? Number(profile.hexRows)
+        : def.hexRows;
+      expanded.hexGrouping = profile.hexGrouping === 'free' ? 'free' : 'grid';
+      expanded.hexFreeBlockSize = [1, 2, 3].includes(Number(profile.hexFreeBlockSize))
+        ? Number(profile.hexFreeBlockSize)
+        : expanded.hexCols;
+      expanded.hexFreeRows = [1, 2, 3].includes(Number(profile.hexFreeRows))
+        ? Number(profile.hexFreeRows)
+        : expanded.hexRows;
+      expanded.allowedHex = Array.isArray(profile.allowedHex)
+        ? sanitizeAllowedHex(profile.allowedHex)
+        : [...HEX_DIGITS];
+      expanded.allowedHexGroupsByKey = {};
+      if (isPlainJsonObj(profile.allowedHexGroupsByKey)) {
+        Object.entries(profile.allowedHexGroupsByKey).forEach(([k, v]) => {
+          const m = /^([1-3])x([1-3])$/.exec(k);
+          if (m && Array.isArray(v)) {
+            const totalLen = Number(m[1]) * Number(m[2]);
+            if (totalLen <= 3) {
+              const cleaned = sanitizeHexGroupsForSize(v, totalLen);
+              if (cleaned !== null) expanded.allowedHexGroupsByKey[k] = cleaned;
+            }
+          }
+        });
+      }
+      expanded.activeHexPanelId = sanitizeSafeId(profile.activeHexPanelId);
     } else {
       expanded.binaryLength = Number.isFinite(Number(profile.binaryLength))
         ? Math.min(504, Math.max(1, parseInt(profile.binaryLength, 10)))
@@ -1365,8 +1687,11 @@
       'startTrigger',
       'showPreview',
       'decimalLength',
+      'decimalCols',
+      'decimalRows',
       'decimalGrouping',
       'decimalFreeBlockSize',
+      'decimalFreeRows',
       'activeDecimalPanelId',
       'binaryLength',
       'binaryCols',
@@ -1375,6 +1700,13 @@
       'binaryFreeBlockSize',
       'binaryFreeRows',
       'activeBinaryPanelId',
+      'hexLength',
+      'hexCols',
+      'hexRows',
+      'hexGrouping',
+      'hexFreeBlockSize',
+      'hexFreeRows',
+      'activeHexPanelId',
       'snapToGrid',
       'gridSnapStep'
     ];
@@ -1403,6 +1735,30 @@
       out.allowedDecimalGroupsBySize = compDecGroups;
     }
 
+    if (isPlainJsonObj(cfg.allowedDecimalGroupsByKey)) {
+      const compDecKey = {};
+      Object.entries(cfg.allowedDecimalGroupsByKey).forEach(([k, v]) => {
+        if (Array.isArray(v)) compDecKey[k] = [...v];
+      });
+      if (Object.keys(compDecKey).length > 0) {
+        out.allowedDecimalGroupsByKey = compDecKey;
+      }
+    }
+
+    if (Array.isArray(cfg.allowedHex) && !isDefaultAllowedHex(cfg.allowedHex)) {
+      out.allowedHex = sanitizeAllowedHex(cfg.allowedHex);
+    }
+
+    if (isPlainJsonObj(cfg.allowedHexGroupsByKey)) {
+      const compHexKey = {};
+      Object.entries(cfg.allowedHexGroupsByKey).forEach(([k, v]) => {
+        if (Array.isArray(v)) compHexKey[k] = [...v];
+      });
+      if (Object.keys(compHexKey).length > 0) {
+        out.allowedHexGroupsByKey = compHexKey;
+      }
+    }
+
     const compBinaries = compactAllowedBinaries(cfg.allowedBinariesByBits);
     if (compBinaries) {
       out.allowedBinariesByBits = compBinaries;
@@ -1427,12 +1783,14 @@
     if (decSlot !== fallbackDecSlot) slotsDiff.decimals = decSlot;
     const binSlot = cfg.activeTimeSlotByDiscipline?.binaries || '1';
     if (binSlot !== '1') slotsDiff.binaries = binSlot;
+    const hexSlot = cfg.activeTimeSlotByDiscipline?.hex || '1';
+    if (hexSlot !== '1') slotsDiff.hex = hexSlot;
     if (Object.keys(slotsDiff).length > 0) {
       out.activeTimeSlotByDiscipline = slotsDiff;
     }
 
     const presetsDiff = {};
-    ['decimals', 'binaries'].forEach((disc) => {
+    NUMBER_SYSTEMS.forEach((disc) => {
       if (cfg.activePresetIdByDiscipline?.[disc]) {
         presetsDiff[disc] = cfg.activePresetIdByDiscipline[disc];
       }
@@ -1442,11 +1800,15 @@
     }
 
     const freeDraftDiff = {};
-    ['decimals', 'binaries'].forEach((disc) => {
+    NUMBER_SYSTEMS.forEach((disc) => {
       const draft = cfg.freeDraftSlotsByDiscipline?.[disc];
       if (Array.isArray(draft) && draft.length > 0) {
         const activeId =
-          disc === 'decimals' ? cfg.activeDecimalPanelId : cfg.activeBinaryPanelId;
+          disc === 'decimals'
+            ? cfg.activeDecimalPanelId
+            : disc === 'hex'
+              ? cfg.activeHexPanelId
+              : cfg.activeBinaryPanelId;
         const matched = activeId ? panels.find((p) => p.id === activeId) : null;
         const draftSig = JSON.stringify(cloneSlots(draft));
         const panelSig = matched ? JSON.stringify(cloneSlots(matched.slots)) : '';
@@ -1462,7 +1824,7 @@
     const activeDisc = cfg.discipline || 'decimals';
     const activeSlot = getActiveTimeSlot(activeDisc);
     const tpOut = {};
-    ['decimals', 'binaries'].forEach((disc) => {
+    NUMBER_SYSTEMS.forEach((disc) => {
       const discProfiles = cfg.timeProfiles?.[disc];
       if (!discProfiles || typeof discProfiles !== 'object') return;
       const discOut = {};
@@ -1542,11 +1904,30 @@
       return {
         ...base,
         decimalLength: DEFAULT_CONFIG.decimalLength,
+        decimalCols: DEFAULT_CONFIG.decimalCols,
+        decimalRows: DEFAULT_CONFIG.decimalRows,
         decimalGrouping: DEFAULT_CONFIG.decimalGrouping,
         decimalFreeBlockSize: DEFAULT_CONFIG.decimalFreeBlockSize,
+        decimalFreeRows: DEFAULT_CONFIG.decimalFreeRows,
         allowedDecimals: [...DEFAULT_CONFIG.allowedDecimals],
         allowedDecimalGroupsBySize: { 1: null, 2: null, 3: null },
+        allowedDecimalGroupsByKey: {},
         activeDecimalPanelId: null
+      };
+    }
+
+    if (disc === 'hex') {
+      return {
+        ...base,
+        hexLength: DEFAULT_CONFIG.hexLength,
+        hexCols: DEFAULT_CONFIG.hexCols,
+        hexRows: DEFAULT_CONFIG.hexRows,
+        hexGrouping: DEFAULT_CONFIG.hexGrouping,
+        hexFreeBlockSize: DEFAULT_CONFIG.hexFreeBlockSize,
+        hexFreeRows: DEFAULT_CONFIG.hexFreeRows,
+        allowedHex: [...HEX_DIGITS],
+        allowedHexGroupsByKey: {},
+        activeHexPanelId: null
       };
     }
 
@@ -1578,8 +1959,11 @@
       return {
         ...base,
         decimalLength: config.decimalLength,
+        decimalCols: config.decimalCols,
+        decimalRows: config.decimalRows,
         decimalGrouping: config.decimalGrouping,
         decimalFreeBlockSize: config.decimalFreeBlockSize,
+        decimalFreeRows: config.decimalFreeRows,
         allowedDecimals: [...config.allowedDecimals],
         allowedDecimalGroupsBySize: {
           1: Array.isArray(config.allowedDecimalGroupsBySize[1])
@@ -1592,9 +1976,28 @@
             ? [...config.allowedDecimalGroupsBySize[3]]
             : null
         },
+        allowedDecimalGroupsByKey: structuredClone(config.allowedDecimalGroupsByKey || {}),
         activeDecimalPanelId: config.activeDecimalPanelId,
         freeDraftSlots: Array.isArray(config.freeDraftSlotsByDiscipline?.decimals)
           ? cloneSlots(config.freeDraftSlotsByDiscipline.decimals)
+          : null
+      };
+    }
+
+    if (disc === 'hex') {
+      return {
+        ...base,
+        hexLength: config.hexLength,
+        hexCols: config.hexCols,
+        hexRows: config.hexRows,
+        hexGrouping: config.hexGrouping,
+        hexFreeBlockSize: config.hexFreeBlockSize,
+        hexFreeRows: config.hexFreeRows,
+        allowedHex: [...(config.allowedHex || HEX_DIGITS)],
+        allowedHexGroupsByKey: structuredClone(config.allowedHexGroupsByKey || {}),
+        activeHexPanelId: config.activeHexPanelId,
+        freeDraftSlots: Array.isArray(config.freeDraftSlotsByDiscipline?.hex)
+          ? cloneSlots(config.freeDraftSlotsByDiscipline.hex)
           : null
       };
     }
@@ -1635,20 +2038,39 @@
 
     if ('activePresetId' in profile) {
       if (!config.activePresetIdByDiscipline) {
-        config.activePresetIdByDiscipline = { decimals: null, binaries: null };
+        config.activePresetIdByDiscipline = { decimals: null, binaries: null, hex: null };
       }
       config.activePresetIdByDiscipline[disc] = sanitizeSafeId(profile.activePresetId);
+    }
+
+    if (!config.freeDraftSlotsByDiscipline) {
+      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
     }
 
     if (disc === 'decimals') {
       if (Number.isFinite(Number(profile.decimalLength))) {
         config.decimalLength = Math.min(200, Math.max(1, parseInt(profile.decimalLength, 10)));
       }
-      if (['2', '3', 'free'].includes(profile.decimalGrouping)) {
+      if (['1', '2', '3', 'free'].includes(profile.decimalGrouping)) {
         config.decimalGrouping = profile.decimalGrouping;
+      }
+      if ([1, 2, 3].includes(Number(profile.decimalCols))) {
+        config.decimalCols = Number(profile.decimalCols);
+      } else if (['1', '2', '3'].includes(profile.decimalGrouping)) {
+        config.decimalCols = Number(profile.decimalGrouping);
+      }
+      if ([1, 2, 3].includes(Number(profile.decimalRows))) {
+        config.decimalRows = Number(profile.decimalRows);
+      } else {
+        config.decimalRows = DEFAULT_CONFIG.decimalRows;
       }
       if ([1, 2, 3].includes(Number(profile.decimalFreeBlockSize))) {
         config.decimalFreeBlockSize = Number(profile.decimalFreeBlockSize);
+      }
+      if ([1, 2, 3].includes(Number(profile.decimalFreeRows))) {
+        config.decimalFreeRows = Number(profile.decimalFreeRows);
+      } else {
+        config.decimalFreeRows = config.decimalRows;
       }
       if (Array.isArray(profile.allowedDecimals)) {
         config.allowedDecimals = sanitizeAllowedDecimals(profile.allowedDecimals);
@@ -1660,11 +2082,18 @@
           3: sanitizeDecimalGroupsForSize(profile.allowedDecimalGroupsBySize[3], 3)
         };
       }
+      config.allowedDecimalGroupsByKey = {};
+      if (isPlainJsonObj(profile.allowedDecimalGroupsByKey)) {
+        Object.entries(profile.allowedDecimalGroupsByKey).forEach(([k, v]) => {
+          const m = /^([1-3])x([2-3])$/.exec(k);
+          if (m && Array.isArray(v)) {
+            const cleaned = sanitizeDecimalGroupsForSize(v, Number(m[1]) * Number(m[2]));
+            if (cleaned !== null) config.allowedDecimalGroupsByKey[k] = cleaned;
+          }
+        });
+      }
       if ('activeDecimalPanelId' in profile) {
         config.activeDecimalPanelId = sanitizeSafeId(profile.activeDecimalPanelId);
-      }
-      if (!config.freeDraftSlotsByDiscipline) {
-        config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
       }
       const cleanDraft = sanitizeSlotsArray(profile.freeDraftSlots, 200);
       if (cleanDraft) {
@@ -1672,6 +2101,51 @@
       } else {
         const matched = getActivePanel('decimals');
         config.freeDraftSlotsByDiscipline.decimals = matched ? cloneSlots(matched.slots) : null;
+      }
+    } else if (disc === 'hex') {
+      if (Number.isFinite(Number(profile.hexLength))) {
+        config.hexLength = Math.min(200, Math.max(1, parseInt(profile.hexLength, 10)));
+      }
+      if ([1, 2, 3].includes(Number(profile.hexCols))) {
+        config.hexCols = Number(profile.hexCols);
+      }
+      if ([1, 2, 3].includes(Number(profile.hexRows))) {
+        config.hexRows = Number(profile.hexRows);
+      }
+      config.hexGrouping = profile.hexGrouping === 'free' ? 'free' : 'grid';
+      if ([1, 2, 3].includes(Number(profile.hexFreeBlockSize))) {
+        config.hexFreeBlockSize = Number(profile.hexFreeBlockSize);
+      }
+      if ([1, 2, 3].includes(Number(profile.hexFreeRows))) {
+        config.hexFreeRows = Number(profile.hexFreeRows);
+      } else {
+        config.hexFreeRows = config.hexRows;
+      }
+      if (Array.isArray(profile.allowedHex)) {
+        config.allowedHex = sanitizeAllowedHex(profile.allowedHex);
+      }
+      config.allowedHexGroupsByKey = {};
+      if (isPlainJsonObj(profile.allowedHexGroupsByKey)) {
+        Object.entries(profile.allowedHexGroupsByKey).forEach(([k, v]) => {
+          const m = /^([1-3])x([1-3])$/.exec(k);
+          if (m && Array.isArray(v)) {
+            const totalLen = Number(m[1]) * Number(m[2]);
+            if (totalLen <= 3) {
+              const cleaned = sanitizeHexGroupsForSize(v, totalLen);
+              if (cleaned !== null) config.allowedHexGroupsByKey[k] = cleaned;
+            }
+          }
+        });
+      }
+      if ('activeHexPanelId' in profile) {
+        config.activeHexPanelId = sanitizeSafeId(profile.activeHexPanelId);
+      }
+      const cleanDraft = sanitizeSlotsArray(profile.freeDraftSlots, 200);
+      if (cleanDraft) {
+        config.freeDraftSlotsByDiscipline.hex = cleanDraft;
+      } else {
+        const matched = getActivePanel('hex');
+        config.freeDraftSlotsByDiscipline.hex = matched ? cloneSlots(matched.slots) : null;
       }
     } else {
       if (Number.isFinite(Number(profile.binaryLength))) {
@@ -1713,9 +2187,6 @@
       if ('activeBinaryPanelId' in profile) {
         config.activeBinaryPanelId = sanitizeSafeId(profile.activeBinaryPanelId);
       }
-      if (!config.freeDraftSlotsByDiscipline) {
-        config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
-      }
       const cleanDraft = sanitizeSlotsArray(profile.freeDraftSlots, 504);
       if (cleanDraft) {
         config.freeDraftSlotsByDiscipline.binaries = cleanDraft;
@@ -1735,7 +2206,7 @@
   }
 
   function reconcileSlotPresets() {
-    ['decimals', 'binaries'].forEach((disc) => {
+    NUMBER_SYSTEMS.forEach((disc) => {
       const profiles = config.timeProfiles?.[disc];
       if (!profiles) return;
 
@@ -1758,7 +2229,7 @@
     saveCurrentIntoActiveTimeSlot(disc);
 
     if (!config.activeTimeSlotByDiscipline) {
-      config.activeTimeSlotByDiscipline = { decimals: '1', binaries: '1' };
+      config.activeTimeSlotByDiscipline = { decimals: '1', binaries: '1', hex: '1' };
     }
     config.activeTimeSlotByDiscipline[disc] = targetSlot;
 
@@ -1862,7 +2333,7 @@
     const merged = structuredClone(DEFAULT_CONFIG);
     if (!isPlainJsonObj(saved)) return merged;
 
-    merged.discipline = saved.discipline === 'binaries' ? 'binaries' : 'decimals';
+    merged.discipline = NUMBER_SYSTEMS.includes(saved.discipline) ? saved.discipline : 'decimals';
     merged.mode = ['slow', 'fast', 'casillero'].includes(saved.mode) ? saved.mode : 'slow';
 
     const durVal = Number(saved.duration);
@@ -1890,12 +2361,23 @@
     merged.decimalLength = Number.isFinite(decLen)
       ? Math.min(200, Math.max(1, decLen))
       : DEFAULT_CONFIG.decimalLength;
-    merged.decimalGrouping = ['2', '3', 'free'].includes(saved.decimalGrouping)
+    merged.decimalGrouping = ['1', '2', '3', 'free'].includes(saved.decimalGrouping)
       ? saved.decimalGrouping
       : DEFAULT_CONFIG.decimalGrouping;
     merged.decimalFreeBlockSize = [1, 2, 3].includes(Number(saved.decimalFreeBlockSize))
       ? Number(saved.decimalFreeBlockSize)
       : DEFAULT_CONFIG.decimalFreeBlockSize;
+    merged.decimalCols = [1, 2, 3].includes(Number(saved.decimalCols))
+      ? Number(saved.decimalCols)
+      : ['1', '2', '3'].includes(merged.decimalGrouping)
+        ? Number(merged.decimalGrouping)
+        : merged.decimalFreeBlockSize;
+    merged.decimalRows = [1, 2, 3].includes(Number(saved.decimalRows))
+      ? Number(saved.decimalRows)
+      : DEFAULT_CONFIG.decimalRows;
+    merged.decimalFreeRows = [1, 2, 3].includes(Number(saved.decimalFreeRows))
+      ? Number(saved.decimalFreeRows)
+      : merged.decimalRows;
     merged.allowedDecimals = Array.isArray(saved.allowedDecimals)
       ? sanitizeAllowedDecimals(saved.allowedDecimals)
       : [...DEFAULT_CONFIG.allowedDecimals];
@@ -1904,7 +2386,53 @@
       2: sanitizeDecimalGroupsForSize(saved.allowedDecimalGroupsBySize?.[2], 2),
       3: sanitizeDecimalGroupsForSize(saved.allowedDecimalGroupsBySize?.[3], 3)
     };
+    merged.allowedDecimalGroupsByKey = {};
+    if (isPlainJsonObj(saved.allowedDecimalGroupsByKey)) {
+      Object.entries(saved.allowedDecimalGroupsByKey).forEach(([k, val]) => {
+        const m = /^([1-3])x([2-3])$/.exec(k);
+        if (m && Array.isArray(val)) {
+          const cleaned = sanitizeDecimalGroupsForSize(val, Number(m[1]) * Number(m[2]));
+          if (cleaned !== null) merged.allowedDecimalGroupsByKey[k] = cleaned;
+        }
+      });
+    }
     merged.activeDecimalPanelId = sanitizeSafeId(saved.activeDecimalPanelId);
+
+    // Hexadecimal
+    const hexLen = parseInt(saved.hexLength, 10);
+    merged.hexLength = Number.isFinite(hexLen)
+      ? Math.min(200, Math.max(1, hexLen))
+      : DEFAULT_CONFIG.hexLength;
+    merged.hexCols = [1, 2, 3].includes(Number(saved.hexCols))
+      ? Number(saved.hexCols)
+      : DEFAULT_CONFIG.hexCols;
+    merged.hexRows = [1, 2, 3].includes(Number(saved.hexRows))
+      ? Number(saved.hexRows)
+      : DEFAULT_CONFIG.hexRows;
+    merged.hexGrouping = saved.hexGrouping === 'free' ? 'free' : 'grid';
+    merged.hexFreeBlockSize = [1, 2, 3].includes(Number(saved.hexFreeBlockSize))
+      ? Number(saved.hexFreeBlockSize)
+      : merged.hexCols;
+    merged.hexFreeRows = [1, 2, 3].includes(Number(saved.hexFreeRows))
+      ? Number(saved.hexFreeRows)
+      : merged.hexRows;
+    merged.allowedHex = Array.isArray(saved.allowedHex)
+      ? sanitizeAllowedHex(saved.allowedHex)
+      : [...HEX_DIGITS];
+    merged.allowedHexGroupsByKey = {};
+    if (isPlainJsonObj(saved.allowedHexGroupsByKey)) {
+      Object.entries(saved.allowedHexGroupsByKey).forEach(([k, val]) => {
+        const m = /^([1-3])x([1-3])$/.exec(k);
+        if (m && Array.isArray(val)) {
+          const totalLen = Number(m[1]) * Number(m[2]);
+          if (totalLen <= 3) {
+            const cleaned = sanitizeHexGroupsForSize(val, totalLen);
+            if (cleaned !== null) merged.allowedHexGroupsByKey[k] = cleaned;
+          }
+        }
+      });
+    }
+    merged.activeHexPanelId = sanitizeSafeId(saved.activeHexPanelId);
 
     const rawBinLen = parseInt(saved.binaryLength, 10);
     if (Number.isFinite(rawBinLen)) {
@@ -1982,11 +2510,15 @@
         : fallbackDecSlot,
       binaries: ['1', '4', 'custom'].includes(saved.activeTimeSlotByDiscipline?.binaries)
         ? saved.activeTimeSlotByDiscipline.binaries
+        : '1',
+      hex: ['1', '4', 'custom'].includes(saved.activeTimeSlotByDiscipline?.hex)
+        ? saved.activeTimeSlotByDiscipline.hex
         : '1'
     };
     merged.activePresetIdByDiscipline = {
       decimals: sanitizeSafeId(saved.activePresetIdByDiscipline?.decimals),
-      binaries: sanitizeSafeId(saved.activePresetIdByDiscipline?.binaries)
+      binaries: sanitizeSafeId(saved.activePresetIdByDiscipline?.binaries),
+      hex: sanitizeSafeId(saved.activePresetIdByDiscipline?.hex)
     };
     merged.timeProfiles = {
       decimals: {
@@ -2010,6 +2542,17 @@
         custom: isPlainJsonObj(saved.timeProfiles?.binaries?.custom)
           ? expandDisciplineProfile(saved.timeProfiles.binaries.custom, 'binaries', 1)
           : null
+      },
+      hex: {
+        '1': isPlainJsonObj(saved.timeProfiles?.hex?.['1'])
+          ? expandDisciplineProfile(saved.timeProfiles.hex['1'], 'hex', 1)
+          : null,
+        '4': isPlainJsonObj(saved.timeProfiles?.hex?.['4'])
+          ? expandDisciplineProfile(saved.timeProfiles.hex['4'], 'hex', 4)
+          : null,
+        custom: isPlainJsonObj(saved.timeProfiles?.hex?.custom)
+          ? expandDisciplineProfile(saved.timeProfiles.hex.custom, 'hex', 1)
+          : null
       }
     };
 
@@ -2018,7 +2561,8 @@
     merged.zenAnchor = normalizeZenAnchor(saved.zenAnchor);
     merged.freeDraftSlotsByDiscipline = {
       decimals: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.decimals, 200),
-      binaries: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.binaries, 504)
+      binaries: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.binaries, 504),
+      hex: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.hex, 200)
     };
     return merged;
   }
@@ -2047,12 +2591,7 @@
       for (let i = 0; i < limit; i++) {
         const p = list[i];
         if (!isPlainJsonObj(p)) continue;
-        const targetDisc =
-          p.discipline === 'binaries'
-            ? 'binaries'
-            : p.discipline === 'decimals'
-              ? 'decimals'
-              : disc;
+        const targetDisc = NUMBER_SYSTEMS.includes(p.discipline) ? p.discipline : disc;
         const id =
           sanitizeSafeId(p.id) ||
           `preset_${Date.now()}_${i}`;
@@ -2073,7 +2612,7 @@
         if (
           profile &&
           !profile.freeDraftSlots &&
-          (profile.decimalGrouping === 'free' || profile.binaryGrouping === 'free')
+          (profile.decimalGrouping === 'free' || profile.binaryGrouping === 'free' || profile.hexGrouping === 'free')
         ) {
           const fallbackSlots = resolveComparableFreeSlots(profile, targetDisc, panel);
           if (fallbackSlots) {
@@ -2093,7 +2632,8 @@
     };
     return {
       decimals: normalizeList(saved?.decimals, 'decimals'),
-      binaries: normalizeList(saved?.binaries, 'binaries')
+      binaries: normalizeList(saved?.binaries, 'binaries'),
+      hex: normalizeList(saved?.hex, 'hex')
     };
   }
 
@@ -2185,7 +2725,7 @@
     if (cleanPanel) {
       if (
         !profile.freeDraftSlots &&
-        (profile.decimalGrouping === 'free' || profile.binaryGrouping === 'free') &&
+        (profile.decimalGrouping === 'free' || profile.binaryGrouping === 'free' || profile.hexGrouping === 'free') &&
         Array.isArray(cleanPanel.slots) &&
         cleanPanel.slots.length > 0
       ) {
@@ -2205,7 +2745,7 @@
     applyDisciplineProfile(profile, disc);
 
     if (!config.activePresetIdByDiscipline) {
-      config.activePresetIdByDiscipline = { decimals: null, binaries: null };
+      config.activePresetIdByDiscipline = { decimals: null, binaries: null, hex: null };
     }
     config.activePresetIdByDiscipline[disc] = presetId;
 
@@ -2504,16 +3044,55 @@
     renderPresetsPopover();
   }
 
-  // --- UTILIDADES DE AGRUPACIONES DECIMALES ---
+  // --- UTILIDADES DE AGRUPACIONES DECIMALES Y HEXADECIMALES ---
   function getCurrentDecimalGroupSize() {
-    return config.decimalGrouping === 'free'
-      ? Number(config.decimalFreeBlockSize) || 2
+    if (config.decimalGrouping === 'free') {
+      return Number(config.decimalFreeBlockSize) || 2;
+    }
+    return [1, 2, 3].includes(Number(config.decimalCols))
+      ? Number(config.decimalCols)
       : Number(config.decimalGrouping) || 2;
   }
 
-  function getCustomDecimalGroupPool(size = getCurrentDecimalGroupSize()) {
-    const val = config.allowedDecimalGroupsBySize?.[size];
+  function getCurrentDecimalRows() {
+    if (config.decimalGrouping === 'free') {
+      return [1, 2, 3].includes(Number(config.decimalFreeRows))
+        ? Number(config.decimalFreeRows)
+        : [1, 2, 3].includes(Number(config.decimalRows))
+          ? Number(config.decimalRows)
+          : 1;
+    }
+    return [1, 2, 3].includes(Number(config.decimalRows)) ? Number(config.decimalRows) : 1;
+  }
+
+  function getDecimalGroupPoolKey(cols = getCurrentDecimalGroupSize(), rows = getCurrentDecimalRows()) {
+    return `${cols}x${rows}`;
+  }
+
+  function getCustomDecimalGroupPool(cols = getCurrentDecimalGroupSize(), rows = getCurrentDecimalRows()) {
+    if (cols * rows > 3) return null;
+    if (rows === 1) {
+      const val = config.allowedDecimalGroupsBySize?.[cols];
+      return Array.isArray(val) ? val : null;
+    }
+    const key = getDecimalGroupPoolKey(cols, rows);
+    const val = config.allowedDecimalGroupsByKey?.[key];
     return Array.isArray(val) ? val : null;
+  }
+
+  function setCustomDecimalGroupPool(cols, rows, value) {
+    if (cols * rows > 3) return;
+    if (rows === 1) {
+      config.allowedDecimalGroupsBySize[cols] = value;
+      return;
+    }
+    if (!config.allowedDecimalGroupsByKey) config.allowedDecimalGroupsByKey = {};
+    const key = getDecimalGroupPoolKey(cols, rows);
+    if (value === null) {
+      delete config.allowedDecimalGroupsByKey[key];
+    } else {
+      config.allowedDecimalGroupsByKey[key] = value;
+    }
   }
 
   function updateDecimalGroupsButtonState() {
@@ -2561,8 +3140,9 @@
   }
 
   function syncAllowedDigitsFromCurrentGroups() {
-    const size = getCurrentDecimalGroupSize();
-    const customPool = getCustomDecimalGroupPool(size);
+    const cols = getCurrentDecimalGroupSize();
+    const rows = getCurrentDecimalRows();
+    const customPool = getCustomDecimalGroupPool(cols, rows);
     if (customPool === null) {
       config.allowedDecimals = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
       return;
@@ -2577,9 +3157,34 @@
   }
 
   function renderDecGroupsPopover() {
-    const size = getCurrentDecimalGroupSize();
-    const allGroups = generateAllDecimalGroups(size);
-    const customPool = getCustomDecimalGroupPool(size);
+    const cols = getCurrentDecimalGroupSize();
+    const rows = getCurrentDecimalRows();
+    const totalLen = cols * rows;
+    if (totalLen > 3) {
+      els.decGroupsTitle.textContent = `Agrupaciones (${rows}×${cols})`;
+      els.decGroupsCount.textContent = '(>1.000)';
+      els.inputDecGroupsSearch.disabled = true;
+      els.btnDecGroupsAll.disabled = true;
+      els.btnDecGroupsNone.disabled = true;
+      els.decGroupsGrid.innerHTML =
+        '<div class="groups-limit-note">Con ' +
+        cols +
+        '×' +
+        rows +
+        ' (' +
+        totalLen +
+        ' dígitos) hay más de 1.000 combinaciones. Usa los dígitos 0–9 del panel principal o reduce a ≤ 3 dígitos totales por bloque para elegir agrupaciones concretas.</div>';
+      els.btnDecGroupsMore.classList.add('hidden');
+      updateDecimalGroupsButtonState();
+      return;
+    }
+
+    els.inputDecGroupsSearch.disabled = false;
+    els.btnDecGroupsAll.disabled = false;
+    els.btnDecGroupsNone.disabled = false;
+
+    const allGroups = generateAllDecimalGroups(totalLen);
+    const customPool = getCustomDecimalGroupPool(cols, rows);
     const digitSet = new Set(config.allowedDecimals);
     const activeSet =
       customPool === null
@@ -2590,7 +3195,8 @@
     const activeCount = activeSet === null ? allGroups.length : activeSet.size;
     const query = els.inputDecGroupsSearch.value.trim();
 
-    els.decGroupsTitle.textContent = size === 1 ? 'Dígitos' : `Agrupaciones de ${size}`;
+    els.decGroupsTitle.textContent =
+      rows > 1 ? `Agrupaciones (${rows}×${cols})` : totalLen === 1 ? 'Dígitos' : `Agrupaciones de ${totalLen}`;
     els.decGroupsCount.textContent = `(${activeCount}/${allGroups.length})`;
 
     const filtered = query ? allGroups.filter((g) => g.includes(query)) : allGroups;
@@ -2605,11 +3211,20 @@
       btn.type = 'button';
       btn.className = `dec-group-chip ${isActive ? 'active' : ''}`;
       btn.dataset.group = grp;
-      btn.textContent = grp;
+      if (rows > 1) {
+        splitCodeIntoRows(grp, cols).forEach((line) => {
+          const lineEl = document.createElement('span');
+          lineEl.className = 'bin-chip-line';
+          lineEl.textContent = line;
+          btn.appendChild(lineEl);
+        });
+      } else {
+        btn.textContent = grp;
+      }
       btn.addEventListener('click', (e) => {
         if (performance.now() < decGroupsDragSuppressClickUntil) return;
         abortTrainingToIdle();
-        toggleDecimalGroupItem(grp, size, allGroups, e.shiftKey);
+        toggleDecimalGroupItem(grp, cols, rows, allGroups, e.shiftKey);
       });
       frag.appendChild(btn);
     });
@@ -2619,8 +3234,11 @@
     updateDecimalGroupsButtonState();
   }
 
-  function toggleDecimalGroupItem(grp, size, allGroups, useShift = false) {
-    const current = getCustomDecimalGroupPool(size);
+  function toggleDecimalGroupItem(grp, cols, rows, allGroups, useShift = false) {
+    const totalLen = cols * rows;
+    if (totalLen > 3) return;
+    const key = getDecimalGroupPoolKey(cols, rows);
+    const current = getCustomDecimalGroupPool(cols, rows);
     const digitSet = new Set(config.allowedDecimals);
     const initialList =
       current === null
@@ -2633,7 +3251,7 @@
     delete runtime.savedCustomGroupsByDigit;
     runtime.savedCustomGroupsByDigit = {};
 
-    if (useShift && anchor && anchor.size === size) {
+    if (useShift && anchor && anchor.key === key) {
       const idxA = allGroups.indexOf(anchor.code);
       const idxB = allGroups.indexOf(grp);
       if (idxA !== -1 && idxB !== -1) {
@@ -2644,24 +3262,24 @@
           if (targetActive) nextSet.add(allGroups[i]);
           else nextSet.delete(allGroups[i]);
         }
-        runtime.lastDecGroupAnchor = { size, code: grp, active: targetActive };
+        runtime.lastDecGroupAnchor = { key, size: totalLen, code: grp, active: targetActive };
       } else {
         const willAdd = !nextSet.has(grp);
         if (willAdd) nextSet.add(grp);
         else nextSet.delete(grp);
-        runtime.lastDecGroupAnchor = { size, code: grp, active: willAdd };
+        runtime.lastDecGroupAnchor = { key, size: totalLen, code: grp, active: willAdd };
       }
     } else {
       const willAdd = !nextSet.has(grp);
       if (willAdd) nextSet.add(grp);
       else nextSet.delete(grp);
-      runtime.lastDecGroupAnchor = { size, code: grp, active: willAdd };
+      runtime.lastDecGroupAnchor = { key, size: totalLen, code: grp, active: willAdd };
     }
 
     if (nextSet.size === allGroups.length) {
-      config.allowedDecimalGroupsBySize[size] = null;
+      setCustomDecimalGroupPool(cols, rows, null);
     } else {
-      config.allowedDecimalGroupsBySize[size] = allGroups.filter((g) => nextSet.has(g));
+      setCustomDecimalGroupPool(cols, rows, allGroups.filter((g) => nextSet.has(g)));
     }
 
     syncAllowedDigitsFromCurrentGroups();
@@ -2669,6 +3287,225 @@
     persistConfig();
     renderDecimalPool();
     renderDecGroupsPopover();
+    renderIdlePreview();
+  }
+
+  // Utilidades Hexadecimales
+  function getCurrentHexGroupSize() {
+    if (config.hexGrouping === 'free') {
+      return Number(config.hexFreeBlockSize) || 2;
+    }
+    return [1, 2, 3].includes(Number(config.hexCols)) ? Number(config.hexCols) : 2;
+  }
+
+  function getCurrentHexRows() {
+    if (config.hexGrouping === 'free') {
+      return [1, 2, 3].includes(Number(config.hexFreeRows))
+        ? Number(config.hexFreeRows)
+        : [1, 2, 3].includes(Number(config.hexRows))
+          ? Number(config.hexRows)
+          : 1;
+    }
+    return [1, 2, 3].includes(Number(config.hexRows)) ? Number(config.hexRows) : 1;
+  }
+
+  function getHexGroupPoolKey(cols = getCurrentHexGroupSize(), rows = getCurrentHexRows()) {
+    return `${cols}x${rows}`;
+  }
+
+  function getCustomHexGroupPool(cols = getCurrentHexGroupSize(), rows = getCurrentHexRows()) {
+    if (cols * rows > 3) return null;
+    const key = getHexGroupPoolKey(cols, rows);
+    const val = config.allowedHexGroupsByKey?.[key];
+    return Array.isArray(val) ? val : null;
+  }
+
+  function updateHexGroupsButtonState() {
+    if (!els.btnHexGroupsSettings || !els.hexGroupsPopover) return;
+    const isOpen = !els.hexGroupsPopover.classList.contains('hidden');
+    const hasCustomFilter = getCustomHexGroupPool() !== null;
+    els.btnHexGroupsSettings.textContent = 'Ajustes';
+    els.btnHexGroupsSettings.classList.toggle('active', isOpen);
+    els.btnHexGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
+    els.btnHexGroupsSettings.title = hasCustomFilter
+      ? 'Filtro personalizado de agrupaciones activo'
+      : 'Elegir agrupaciones específicas permitidas';
+  }
+
+  function closeHexGroupsPopover() {
+    if (!els.hexGroupsPopover) return;
+    els.hexGroupsPopover.classList.add('hidden');
+    els.hexGroupsPopover.style.maxHeight = '';
+    updateHexGroupsButtonState();
+  }
+
+  function isHexDigitPartialInCustomMode(
+    ch,
+    cols = getCurrentHexGroupSize(),
+    rows = getCurrentHexRows()
+  ) {
+    const totalLen = cols * rows;
+    if (totalLen > 3) return false;
+    const customPool = getCustomHexGroupPool(cols, rows);
+    if (customPool === null) return false;
+    if (!(config.allowedHex || []).includes(ch)) return false;
+    const totalWith = Math.pow(16, totalLen) - Math.pow(15, totalLen);
+    const presentCount = customPool.filter((g) => g.includes(ch)).length;
+    return presentCount > 0 && presentCount < totalWith;
+  }
+
+  function syncAllowedHexFromGroups(
+    cols = getCurrentHexGroupSize(),
+    rows = getCurrentHexRows()
+  ) {
+    const customPool = getCustomHexGroupPool(cols, rows);
+    if (customPool === null) {
+      config.allowedHex = [...HEX_DIGITS];
+      return;
+    }
+    const present = new Set();
+    customPool.forEach((grp) => {
+      for (let i = 0; i < grp.length; i++) {
+        present.add(grp[i]);
+      }
+    });
+    config.allowedHex = HEX_DIGITS.filter((c) => present.has(c));
+  }
+
+  function renderHexGroupsPopover() {
+    if (!els.hexGroupsGrid || !els.hexGroupsPopover) return;
+    const cols = getCurrentHexGroupSize();
+    const rows = getCurrentHexRows();
+    const totalLen = cols * rows;
+    if (totalLen > 3) {
+      if (els.hexGroupsTitle) els.hexGroupsTitle.textContent = `Agrupaciones (${rows}×${cols})`;
+      if (els.hexGroupsCount) els.hexGroupsCount.textContent = '(>4.096)';
+      if (els.inputHexGroupsSearch) els.inputHexGroupsSearch.disabled = true;
+      if (els.btnHexGroupsAll) els.btnHexGroupsAll.disabled = true;
+      if (els.btnHexGroupsNone) els.btnHexGroupsNone.disabled = true;
+      els.hexGroupsGrid.innerHTML =
+        '<div class="groups-limit-note">Con ' +
+        cols +
+        '×' +
+        rows +
+        ' (' +
+        totalLen +
+        ' dígitos hex) hay ' +
+        Math.pow(16, totalLen).toLocaleString('es-ES') +
+        ' combinaciones. Usa los dígitos 0–F o reduce a ≤ 3 dígitos totales por bloque para elegir agrupaciones concretas.</div>';
+      if (els.btnHexGroupsMore) els.btnHexGroupsMore.classList.add('hidden');
+      updateHexGroupsButtonState();
+      return;
+    }
+
+    if (els.inputHexGroupsSearch) els.inputHexGroupsSearch.disabled = false;
+    if (els.btnHexGroupsAll) els.btnHexGroupsAll.disabled = false;
+    if (els.btnHexGroupsNone) els.btnHexGroupsNone.disabled = false;
+
+    const allGroups = generateAllHexGroups(totalLen);
+    const customPool = getCustomHexGroupPool(cols, rows);
+    const hexSet = new Set(config.allowedHex || HEX_DIGITS);
+    const activeSet =
+      customPool === null
+        ? hexSet.size === 16
+          ? null
+          : new Set(allGroups.filter((g) => g.split('').every((ch) => hexSet.has(ch))))
+        : new Set(customPool);
+    const activeCount = activeSet === null ? allGroups.length : activeSet.size;
+    const query = (els.inputHexGroupsSearch?.value || '').trim().toUpperCase();
+
+    if (els.hexGroupsTitle) {
+      els.hexGroupsTitle.textContent =
+        rows > 1 ? `Agrupaciones (${rows}×${cols} hex)` : totalLen === 1 ? 'Dígitos Hex' : `Agrupaciones Hex de ${totalLen}`;
+    }
+    if (els.hexGroupsCount) els.hexGroupsCount.textContent = `(${activeCount}/${allGroups.length})`;
+
+    const filtered = query ? allGroups.filter((g) => g.includes(query)) : allGroups;
+    const visible = filtered.slice(0, runtime.hexGroupsRenderLimit);
+
+    els.hexGroupsGrid.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    visible.forEach((grp) => {
+      const isActive = activeSet === null || activeSet.has(grp);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `dec-group-chip ${isActive ? 'active' : ''}`;
+      btn.dataset.group = grp;
+      if (rows > 1) {
+        splitCodeIntoRows(grp, cols).forEach((line) => {
+          const lineEl = document.createElement('span');
+          lineEl.className = 'bin-chip-line';
+          lineEl.textContent = line;
+          btn.appendChild(lineEl);
+        });
+      } else {
+        btn.textContent = grp;
+      }
+      btn.addEventListener('click', (e) => {
+        if (performance.now() < hexGroupsDragSuppressClickUntil) return;
+        abortTrainingToIdle();
+        toggleHexGroupItem(grp, cols, rows, allGroups, e.shiftKey);
+      });
+      frag.appendChild(btn);
+    });
+
+    els.hexGroupsGrid.appendChild(frag);
+    if (els.btnHexGroupsMore) {
+      els.btnHexGroupsMore.classList.toggle('hidden', filtered.length <= visible.length);
+    }
+    updateHexGroupsButtonState();
+  }
+
+  function toggleHexGroupItem(grp, cols, rows, allGroups, useShift = false) {
+    if (cols * rows > 3) return;
+    const key = getHexGroupPoolKey(cols, rows);
+    const current = getCustomHexGroupPool(cols, rows);
+    const hexSet = new Set(config.allowedHex || HEX_DIGITS);
+    const initialList =
+      current === null
+        ? hexSet.size === 16
+          ? allGroups
+          : allGroups.filter((g) => g.split('').every((ch) => hexSet.has(ch)))
+        : current;
+    const nextSet = new Set(initialList);
+
+    if (useShift && runtime.lastHexGroupAnchor && runtime.lastHexGroupAnchor.key === key) {
+      const anchor = runtime.lastHexGroupAnchor;
+      const idxA = allGroups.indexOf(anchor.code);
+      const idxB = allGroups.indexOf(grp);
+      if (idxA !== -1 && idxB !== -1) {
+        const start = Math.min(idxA, idxB);
+        const end = Math.max(idxA, idxB);
+        for (let i = start; i <= end; i++) {
+          if (anchor.active) nextSet.add(allGroups[i]);
+          else nextSet.delete(allGroups[i]);
+        }
+        runtime.lastHexGroupAnchor = { key, code: grp, active: anchor.active };
+      } else {
+        const willAdd = !nextSet.has(grp);
+        if (willAdd) nextSet.add(grp);
+        else nextSet.delete(grp);
+        runtime.lastHexGroupAnchor = { key, code: grp, active: willAdd };
+      }
+    } else {
+      const willAdd = !nextSet.has(grp);
+      if (willAdd) nextSet.add(grp);
+      else nextSet.delete(grp);
+      runtime.lastHexGroupAnchor = { key, code: grp, active: willAdd };
+    }
+
+    if (!config.allowedHexGroupsByKey) config.allowedHexGroupsByKey = {};
+    if (nextSet.size === allGroups.length) {
+      delete config.allowedHexGroupsByKey[key];
+    } else {
+      config.allowedHexGroupsByKey[key] = allGroups.filter((g) => nextSet.has(g));
+    }
+
+    syncAllowedHexFromGroups(cols, rows);
+    showWarning('');
+    persistConfig();
+    renderHexPool();
+    renderHexGroupsPopover();
     renderIdlePreview();
   }
 
@@ -2927,9 +3764,9 @@
 
   // --- MÉTRICA UNIFICADA DE REJILLA Y DISTRIBUCIÓN CONSISTENTE ---
   function isFreeModeActive() {
-    return config.discipline === 'decimals'
-      ? config.decimalGrouping === 'free'
-      : config.binaryGrouping === 'free';
+    if (config.discipline === 'decimals') return config.decimalGrouping === 'free';
+    if (config.discipline === 'hex') return config.hexGrouping === 'free';
+    return config.binaryGrouping === 'free';
   }
 
   function getCurrentBinaryGroupSize() {
@@ -2940,12 +3777,39 @@
   }
 
   function getCurrentBinaryRows() {
+    if (config.binaryGrouping === 'free') {
+      return [1, 2, 3].includes(Number(config.binaryFreeRows))
+        ? Number(config.binaryFreeRows)
+        : [1, 2, 3].includes(Number(config.binaryRows))
+          ? Number(config.binaryRows)
+          : 1;
+    }
     return [1, 2, 3].includes(Number(config.binaryRows)) ? Number(config.binaryRows) : 1;
   }
 
+  function getCurrentDisciplineCols(disc = config.discipline) {
+    if (disc === 'decimals') return getCurrentDecimalGroupSize();
+    if (disc === 'hex') return getCurrentHexGroupSize();
+    return getCurrentBinaryGroupSize();
+  }
+
+  function getCurrentDisciplineRows(disc = config.discipline) {
+    if (disc === 'decimals') return getCurrentDecimalRows();
+    if (disc === 'hex') return getCurrentHexRows();
+    return getCurrentBinaryRows();
+  }
+
+  function getStandardLayoutForRows(rows) {
+    return rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
+  }
+
   function getBinaryStandardLayout() {
-    const r = getCurrentBinaryRows();
-    return r === 2 ? 'stack2' : r === 3 ? 'stack3' : 'inline';
+    return getStandardLayoutForRows(getCurrentBinaryRows());
+  }
+
+  function getCurrentDisciplineLayout(disc = config.discipline) {
+    if (isFreeModeActive() && disc === config.discipline) return 'free';
+    return getStandardLayoutForRows(getCurrentDisciplineRows(disc));
   }
 
   function getCurrentBinaryLayout() {
@@ -2953,8 +3817,10 @@
     return getBinaryStandardLayout();
   }
 
-  function getActivePanelIdKey() {
-    return config.discipline === 'decimals' ? 'activeDecimalPanelId' : 'activeBinaryPanelId';
+  function getActivePanelIdKey(disc = config.discipline) {
+    if (disc === 'decimals') return 'activeDecimalPanelId';
+    if (disc === 'hex') return 'activeHexPanelId';
+    return 'activeBinaryPanelId';
   }
 
   function getPanelsForDiscipline(disc = config.discipline) {
@@ -2962,7 +3828,7 @@
   }
 
   function getActivePanel(disc = config.discipline) {
-    const activeId = disc === 'decimals' ? config.activeDecimalPanelId : config.activeBinaryPanelId;
+    const activeId = config[getActivePanelIdKey(disc)];
     if (!activeId) return null;
     return getPanelsForDiscipline(disc).find((p) => p.id === activeId) || null;
   }
@@ -2983,7 +3849,9 @@
 
   function getPanelTargetCount(panel, disc = panel?.discipline || config.discipline) {
     if (!panel || !Array.isArray(panel.slots) || panel.slots.length === 0) {
-      return disc === 'decimals' ? config.decimalLength : config.binaryChainCount;
+      if (disc === 'decimals') return config.decimalLength;
+      if (disc === 'hex') return config.hexLength;
+      return config.binaryLength;
     }
     if (disc === 'decimals') {
       const storedLen = Number(panel.decimalLength);
@@ -2993,11 +3861,35 @@
       const fallbackBlock = [1, 2, 3].includes(Number(panel.decimalFreeBlockSize))
         ? Number(panel.decimalFreeBlockSize)
         : config.decimalFreeBlockSize;
+      const fallbackRows = [1, 2, 3].includes(Number(panel.decimalFreeRows))
+        ? Number(panel.decimalFreeRows)
+        : 1;
       const total = panel.slots.reduce((acc, s) => {
         const sz = Number(s?.size);
-        return acc + (Number.isInteger(sz) && sz >= 1 ? sz : fallbackBlock);
+        return acc + (Number.isInteger(sz) && sz >= 1 ? sz : fallbackBlock * fallbackRows);
       }, 0);
       return Math.min(200, Math.max(1, total));
+    }
+    if (disc === 'hex') {
+      const storedLen = Number(panel.hexLength);
+      if (Number.isInteger(storedLen) && storedLen >= 1) {
+        return Math.min(200, storedLen);
+      }
+      const fallbackBlock = [1, 2, 3].includes(Number(panel.hexFreeBlockSize))
+        ? Number(panel.hexFreeBlockSize)
+        : config.hexFreeBlockSize;
+      const fallbackRows = [1, 2, 3].includes(Number(panel.hexFreeRows))
+        ? Number(panel.hexFreeRows)
+        : 1;
+      const total = panel.slots.reduce((acc, s) => {
+        const sz = Number(s?.size);
+        return acc + (Number.isInteger(sz) && sz >= 1 ? sz : fallbackBlock * fallbackRows);
+      }, 0);
+      return Math.min(200, Math.max(1, total));
+    }
+    const storedBinLen = Number(panel.binaryLength);
+    if (Number.isInteger(storedBinLen) && storedBinLen >= 1) {
+      return Math.min(504, storedBinLen);
     }
     const storedChains = Number(panel.binaryChainCount);
     if (Number.isInteger(storedChains) && storedChains >= 1) {
@@ -3015,6 +3907,12 @@
     const matchesPanel = (p) => {
       if (!p || !Array.isArray(p.slots) || p.slots.length !== count) return false;
       if (disc === 'decimals' && Number.isInteger(p.decimalLength) && p.decimalLength !== config.decimalLength) {
+        return false;
+      }
+      if (disc === 'hex' && Number.isInteger(p.hexLength) && p.hexLength !== config.hexLength) {
+        return false;
+      }
+      if (disc === 'binaries' && Number.isInteger(p.binaryLength) && p.binaryLength !== config.binaryLength) {
         return false;
       }
       if (disc === 'binaries' && Number.isInteger(p.binaryChainCount) && p.binaryChainCount !== config.binaryChainCount) {
@@ -3036,7 +3934,7 @@
 
   function syncActivePanelMatch(disc = config.discipline) {
     const count = getSlotCountForCurrentConfig();
-    const idKey = disc === 'decimals' ? 'activeDecimalPanelId' : 'activeBinaryPanelId';
+    const idKey = getActivePanelIdKey(disc);
     const working = config.freeDraftSlotsByDiscipline?.[disc];
     if (!Array.isArray(working) || working.length === 0) {
       const curPanel = getActivePanel(disc);
@@ -3071,33 +3969,12 @@
     return null;
   }
 
-  function getDecimalFreeSlotSizes(
-    slots = null,
-    totalDigits = config.decimalLength,
-    defaultSize = config.decimalFreeBlockSize
-  ) {
-    const safeTotal = Math.max(1, Number(totalDigits) || 1);
-    const safeDef = [1, 2, 3].includes(Number(defaultSize)) ? Number(defaultSize) : 2;
-    const sizes = [];
-    let used = 0;
-    let idx = 0;
-    while (used < safeTotal) {
-      const rawSize = slots && slots[idx] ? Number(slots[idx].size) : NaN;
-      const cap = Number.isInteger(rawSize) && rawSize >= 1 ? rawSize : safeDef;
-      const take = Math.min(cap, safeTotal - used);
-      sizes.push(take);
-      used += take;
-      idx++;
-    }
-    return sizes;
-  }
-
   function getBinarySlotShape(
     slot,
-    defCols = config.binaryFreeBlockSize,
-    defRows = config.binaryFreeRows
+    defCols = getCurrentDisciplineCols(),
+    defRows = getCurrentDisciplineRows()
   ) {
-    const safeDefCols = [1, 2, 3, 4].includes(Number(defCols)) ? Number(defCols) : 3;
+    const safeDefCols = [1, 2, 3, 4].includes(Number(defCols)) ? Number(defCols) : 2;
     const safeDefRows = [1, 2, 3].includes(Number(defRows)) ? Number(defRows) : 1;
     const hasRows = Number.isInteger(Number(slot?.rows)) && Number(slot?.rows) >= 1;
     const hasCols = Number.isInteger(Number(slot?.cols)) && Number(slot?.cols) >= 1;
@@ -3118,14 +3995,9 @@
     return slots.length > Math.ceil(totalDigits / (defCols * defRows));
   }
 
-  function getBinaryFreeSlotSizes(
-    slots = null,
-    totalDigits = config.binaryLength,
-    defaultCols = config.binaryFreeBlockSize,
-    defaultRows = config.binaryFreeRows
-  ) {
+  function getFreeSlotSizesForDiscipline(slots, totalDigits, defaultCols, defaultRows) {
     const safeTotal = Math.max(1, Number(totalDigits) || 1);
-    const safeDefCols = [1, 2, 3, 4].includes(Number(defaultCols)) ? Number(defaultCols) : 3;
+    const safeDefCols = [1, 2, 3, 4].includes(Number(defaultCols)) ? Number(defaultCols) : 2;
     const safeDefRows = [1, 2, 3].includes(Number(defaultRows)) ? Number(defaultRows) : 1;
     const effDefRows = isLegacyFlatBinarySlots(slots, safeTotal, safeDefCols, safeDefRows)
       ? 1
@@ -3143,10 +4015,41 @@
     return sizes;
   }
 
+  function getDecimalFreeSlotSizes(
+    slots = null,
+    totalDigits = config.decimalLength,
+    defaultSize = config.decimalFreeBlockSize,
+    defaultRows = config.decimalFreeRows
+  ) {
+    return getFreeSlotSizesForDiscipline(slots, totalDigits, defaultSize, defaultRows);
+  }
+
+  function getHexFreeSlotSizes(
+    slots = null,
+    totalDigits = config.hexLength,
+    defaultSize = config.hexFreeBlockSize,
+    defaultRows = config.hexFreeRows
+  ) {
+    return getFreeSlotSizesForDiscipline(slots, totalDigits, defaultSize, defaultRows);
+  }
+
+  function getBinaryFreeSlotSizes(
+    slots = null,
+    totalDigits = config.binaryLength,
+    defaultCols = config.binaryFreeBlockSize,
+    defaultRows = config.binaryFreeRows
+  ) {
+    return getFreeSlotSizesForDiscipline(slots, totalDigits, defaultCols, defaultRows);
+  }
+
   function getActiveFreeDefaultSize() {
-    return config.discipline === 'decimals'
-      ? config.decimalFreeBlockSize
-      : config.binaryFreeBlockSize * (config.binaryFreeRows || 1);
+    if (config.discipline === 'decimals') {
+      return config.decimalFreeBlockSize * (config.decimalFreeRows || 1);
+    }
+    if (config.discipline === 'hex') {
+      return config.hexFreeBlockSize * (config.hexFreeRows || 1);
+    }
+    return config.binaryFreeBlockSize * (config.binaryFreeRows || 1);
   }
 
   function getActiveFreeSlotSizes(slots = null, totalDigits = null, defaultSize = null) {
@@ -3154,7 +4057,16 @@
       return getDecimalFreeSlotSizes(
         slots,
         totalDigits ?? config.decimalLength,
-        defaultSize ?? config.decimalFreeBlockSize
+        defaultSize ?? config.decimalFreeBlockSize,
+        config.decimalFreeRows
+      );
+    }
+    if (config.discipline === 'hex') {
+      return getHexFreeSlotSizes(
+        slots,
+        totalDigits ?? config.hexLength,
+        defaultSize ?? config.hexFreeBlockSize,
+        config.hexFreeRows
       );
     }
     return getBinaryFreeSlotSizes(
@@ -3166,31 +4078,22 @@
   }
 
   function getSlotCountForCurrentConfig() {
-    if (config.discipline === 'decimals') {
-      if (isFreeModeActive()) {
-        const rawSlots = getRawFreeSlots('decimals');
-        if (rawSlots && rawSlots.some((s) => Number.isInteger(s?.size))) {
-          return getDecimalFreeSlotSizes(rawSlots).length;
-        }
-      }
-      return Math.ceil(config.decimalLength / config.decimalFreeBlockSize);
-    }
+    const disc = config.discipline;
+    const totalLen =
+      disc === 'decimals' ? config.decimalLength : disc === 'hex' ? config.hexLength : config.binaryLength;
     if (isFreeModeActive()) {
-      const rawSlots = getRawFreeSlots('binaries');
+      const rawSlots = getRawFreeSlots(disc);
       if (rawSlots && rawSlots.length > 0) {
-        return getBinaryFreeSlotSizes(rawSlots).length;
+        return getActiveFreeSlotSizes(rawSlots).length;
       }
     }
-    const cols = getCurrentBinaryGroupSize();
-    const rows = getCurrentBinaryRows();
-    return Math.ceil(config.binaryLength / (cols * rows));
+    const cols = getCurrentDisciplineCols(disc);
+    const rows = getCurrentDisciplineRows(disc);
+    return Math.ceil(totalLen / (cols * rows));
   }
 
   function getCurrentCharsPerItem() {
-    if (config.discipline === 'decimals') {
-      return getCurrentDecimalGroupSize();
-    }
-    return getCurrentBinaryGroupSize();
+    return getCurrentDisciplineCols(config.discipline);
   }
 
   function getStageReferenceDimensions() {
@@ -3367,7 +4270,7 @@
     const safeW = Math.max(240, Number(availW) || 800);
     const safeH = Math.max(180, Number(availH) || 540);
     const isStacked =
-      disc === 'binaries' && (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3');
+      layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3';
     const rowsPerStack = layoutOrGroup === 'stack2' ? 2 : layoutOrGroup === 'stack3' ? 3 : 1;
     const maxRowWidthPx = safeW * 0.74;
     const maxAllowedH = safeH * (minVerticalRoom ? 0.88 : 0.86);
@@ -3413,11 +4316,11 @@
   function buildStandardSlots(
     disc,
     count,
-    charsPerSlot = disc === 'decimals' ? getCurrentDecimalGroupSize() : getCurrentBinaryGroupSize(),
-    layoutOrGroup = disc === 'decimals' ? config.decimalGrouping : getBinaryStandardLayout(),
+    charsPerSlot = getCurrentDisciplineCols(disc),
+    layoutOrGroup = getStandardLayoutForRows(getCurrentDisciplineRows(disc)),
     refDims = null
   ) {
-    if (disc === 'binaries' && (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3')) {
+    if (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3') {
       return buildStackedGridSlots(count, charsPerSlot, layoutOrGroup === 'stack2' ? 2 : 3, refDims);
     }
     return buildCompactRowSlots(count, charsPerSlot, refDims);
@@ -3439,7 +4342,7 @@
         : getUniformGridMetrics(charsPerSlot, { fontSize: baseFs }).maxCols;
     let effectiveFs = Math.max(10, Math.min(baseFs, 36));
     const isStacked =
-      disc === 'binaries' && (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3');
+      layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3';
     const rowsPerStack = layoutOrGroup === 'stack2' ? 2 : 3;
 
     while (effectiveFs > 8) {
@@ -3488,10 +4391,9 @@
   function getSlotDisplayMatrix(
     pos,
     disc = config.discipline,
-    fallbackCols = getCurrentBinaryGroupSize(),
-    fallbackRows = getCurrentBinaryRows()
+    fallbackCols = getCurrentDisciplineCols(disc),
+    fallbackRows = getCurrentDisciplineRows(disc)
   ) {
-    if (disc !== 'binaries') return { cols: 0, rows: 1 };
     const shape = getBinarySlotShape(pos, fallbackCols, fallbackRows);
     return { cols: shape.cols, rows: shape.rows };
   }
@@ -3500,8 +4402,8 @@
     text,
     pos,
     disc = config.discipline,
-    fallbackCols = getCurrentBinaryGroupSize(),
-    fallbackRows = getCurrentBinaryRows()
+    fallbackCols = getCurrentDisciplineCols(disc),
+    fallbackRows = getCurrentDisciplineRows(disc)
   ) {
     const mat = getSlotDisplayMatrix(pos, disc, fallbackCols, fallbackRows);
     if (mat.rows <= 1) {
@@ -3526,11 +4428,11 @@
   function buildPositionedItemsHTML(items, slots) {
     const safeCoords = [];
     const baseSize = getCurrentCharsPerItem();
-    const baseRows = config.discipline === 'binaries' ? getCurrentBinaryRows() : 1;
+    const baseRows = getCurrentDisciplineRows(config.discipline);
+    const totalChars = items.reduce((a, s) => a + s.length, 0);
     const legacyFlat =
-      config.discipline === 'binaries' &&
       isFreeModeActive() &&
-      isLegacyFlatBinarySlots(slots, items.reduce((a, s) => a + s.length, 0), baseSize, baseRows);
+      isLegacyFlatBinarySlots(slots, totalChars, baseSize, baseRows);
     const effRows = legacyFlat ? 1 : baseRows;
     const html = items
       .map((text, idx) => {
@@ -3594,7 +4496,7 @@
     const disc = config.discipline;
     const count = getSlotCountForCurrentConfig();
     if (!config.freeDraftSlotsByDiscipline) {
-      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
     }
     let working = config.freeDraftSlotsByDiscipline[disc];
     if (!Array.isArray(working) || working.length === 0) {
@@ -3613,7 +4515,7 @@
   function setEditorTargetSlots(newSlots, { markDirty = true } = {}) {
     const disc = config.discipline;
     if (!config.freeDraftSlotsByDiscipline) {
-      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
     }
     if (markDirty && runtime.phase === 'EDITOR') {
       runtime.editorDirty = true;
@@ -3630,6 +4532,10 @@
   // --- GENERADORES ALEATORIOS Y VISTA PREVIA ---
   function getActiveBinaryPool() {
     return config.allowedBinariesByBits[getCurrentBinaryGroupSize()] || [];
+  }
+
+  function getActiveHexPool() {
+    return Array.isArray(config.allowedHex) ? config.allowedHex : [...HEX_DIGITS];
   }
 
   function cryptoRandomInt(max) {
@@ -3672,7 +4578,28 @@
       });
       return items;
     }
-    const chunkSize = getCurrentDecimalGroupSize();
+    const chunkSize = getCurrentDecimalGroupSize() * getCurrentDecimalRows();
+    const items = [];
+    for (let i = 0; i < seq.length; i += chunkSize) {
+      items.push(seq.slice(i, i + chunkSize));
+    }
+    return items;
+  }
+
+  function chunkHexSequence(seq) {
+    if (isFreeModeActive()) {
+      const slotSizes = getHexFreeSlotSizes(getRawFreeSlots('hex'), seq.length);
+      const items = [];
+      let pos = 0;
+      slotSizes.forEach((len) => {
+        if (pos < seq.length) {
+          items.push(seq.slice(pos, pos + len));
+          pos += len;
+        }
+      });
+      return items;
+    }
+    const chunkSize = getCurrentHexGroupSize() * getCurrentHexRows();
     const items = [];
     for (let i = 0; i < seq.length; i += chunkSize) {
       items.push(seq.slice(i, i + chunkSize));
@@ -3682,8 +4609,10 @@
 
   function generateRoundData() {
     if (config.discipline === 'decimals') {
-      const chunkSize = getCurrentDecimalGroupSize();
-      const customGroups = getCustomDecimalGroupPool(chunkSize);
+      const cols = getCurrentDecimalGroupSize();
+      const rows = getCurrentDecimalRows();
+      const chunkSize = cols * rows;
+      const customGroups = getCustomDecimalGroupPool(cols, rows);
       const freeSlots = isFreeModeActive() ? getRawFreeSlots('decimals') : null;
       const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
 
@@ -3730,6 +4659,57 @@
       }
 
       return { items: chunkDecimalSequence(seq), fullSequence: seq };
+    }
+
+    if (config.discipline === 'hex') {
+      const cols = getCurrentHexGroupSize();
+      const rows = getCurrentHexRows();
+      const chunkSize = cols * rows;
+      const customGroups = getCustomHexGroupPool(cols, rows);
+      const freeSlots = isFreeModeActive() ? getRawFreeSlots('hex') : null;
+      const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
+
+      if (hasIgnore) {
+        const slotSizes = getHexFreeSlotSizes(freeSlots, config.hexLength);
+        const items = [];
+        let fullSequence = '';
+        slotSizes.forEach((len, idx) => {
+          let part = '';
+          if (freeSlots[idx]?.ignoreFilter === true) {
+            for (let i = 0; i < len; i++) {
+              part += HEX_DIGITS[cryptoRandomInt(16)];
+            }
+          } else if (customGroups !== null) {
+            while (part.length < len) {
+              part += customGroups[cryptoRandomInt(customGroups.length)];
+            }
+            part = part.slice(0, len);
+          } else {
+            const pool = getActiveHexPool();
+            for (let i = 0; i < len; i++) {
+              part += pool[cryptoRandomInt(pool.length)];
+            }
+          }
+          items.push(part);
+          fullSequence += part;
+        });
+        return { items, fullSequence };
+      }
+
+      let seq = '';
+      if (customGroups !== null) {
+        const neededGroups = Math.ceil(config.hexLength / chunkSize);
+        for (let i = 0; i < neededGroups; i++) {
+          seq += customGroups[cryptoRandomInt(customGroups.length)];
+        }
+        seq = seq.slice(0, config.hexLength);
+      } else {
+        const pool = getActiveHexPool();
+        for (let i = 0; i < config.hexLength; i++) {
+          seq += pool[cryptoRandomInt(pool.length)];
+        }
+      }
+      return { items: chunkHexSequence(seq), fullSequence: seq };
     }
 
     const chunkSize = getCurrentBinaryGroupSize();
@@ -3787,8 +4767,10 @@
 
   function generatePreviewItems() {
     if (config.discipline === 'decimals') {
-      const chunkSize = getCurrentDecimalGroupSize();
-      const customGroups = getCustomDecimalGroupPool(chunkSize);
+      const cols = getCurrentDecimalGroupSize();
+      const rows = getCurrentDecimalRows();
+      const chunkSize = cols * rows;
+      const customGroups = getCustomDecimalGroupPool(cols, rows);
       const freeSlots = isFreeModeActive() ? getRawFreeSlots('decimals') : null;
       const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
 
@@ -3839,6 +4821,61 @@
       }
 
       return chunkDecimalSequence(seq);
+    }
+
+    if (config.discipline === 'hex') {
+      const cols = getCurrentHexGroupSize();
+      const rows = getCurrentHexRows();
+      const chunkSize = cols * rows;
+      const customGroups = getCustomHexGroupPool(cols, rows);
+      const freeSlots = isFreeModeActive() ? getRawFreeSlots('hex') : null;
+      const hasIgnore = Array.isArray(freeSlots) && freeSlots.some((s) => s?.ignoreFilter === true);
+
+      if (hasIgnore) {
+        const slotSizes = getHexFreeSlotSizes(freeSlots, config.hexLength);
+        const pool = getActiveHexPool();
+        let cursor = 0;
+        return slotSizes
+          .map((len, idx) => {
+            let part = '';
+            if (freeSlots[idx]?.ignoreFilter === true) {
+              for (let i = 0; i < len; i++) {
+                part += HEX_DIGITS[(cursor + i) % 16];
+              }
+              cursor += len;
+            } else if (customGroups !== null && customGroups.length > 0) {
+              while (part.length < len) {
+                part += customGroups[cursor % customGroups.length];
+                cursor++;
+              }
+              part = part.slice(0, len);
+            } else if (pool.length > 0) {
+              for (let i = 0; i < len; i++) {
+                part += pool[(cursor + i) % pool.length];
+              }
+              cursor += len;
+            }
+            return part;
+          })
+          .filter((p) => p.length > 0);
+      }
+
+      let seq = '';
+      if (customGroups !== null) {
+        if (customGroups.length === 0) return [];
+        const neededGroups = Math.ceil(config.hexLength / chunkSize);
+        for (let i = 0; i < neededGroups; i++) {
+          seq += customGroups[i % customGroups.length];
+        }
+        seq = seq.slice(0, config.hexLength);
+      } else {
+        const pool = getActiveHexPool();
+        if (pool.length === 0) return [];
+        for (let i = 0; i < config.hexLength; i++) {
+          seq += pool[i % pool.length];
+        }
+      }
+      return chunkHexSequence(seq);
     }
 
     const chunkSize = getCurrentBinaryGroupSize();
@@ -3957,8 +4994,7 @@
     const boxHeight = box.clientHeight || Math.round(boxWidth / CANVAS_ASPECT_RATIO);
     const freeActive = isFreeModeActive();
     const charsPerItem = getCurrentCharsPerItem();
-    const layoutOrGroup =
-      config.discipline === 'decimals' ? config.decimalGrouping : getBinaryStandardLayout();
+    const layoutOrGroup = getCurrentDisciplineLayout();
     let scaledSize;
     let slots;
     if (freeActive && !isMobileViewport()) {
@@ -4070,8 +5106,7 @@
       applyMemorizeFreeFrame(layer, false, config.fontSize);
       const { refW, refH } = getStageReferenceDimensions();
       const charsPerItem = getCurrentCharsPerItem();
-      const layoutOrGroup =
-        config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+      const layoutOrGroup = getCurrentDisciplineLayout();
       const fittedFs = computeStandardDesktopFontSize(
         config.discipline,
         items.length,
@@ -4107,6 +5142,7 @@
   function updateEditorToggleButtons() {
     const decOpen = runtime.phase === 'EDITOR' && config.discipline === 'decimals';
     const binOpen = runtime.phase === 'EDITOR' && config.discipline === 'binaries';
+    const hexOpen = runtime.phase === 'EDITOR' && config.discipline === 'hex';
 
     if (els.btnOpenDecEditor) {
       els.btnOpenDecEditor.textContent = decOpen ? 'Cerrar panel' : 'Panel';
@@ -4118,6 +5154,12 @@
       els.btnOpenBinEditor.textContent = binOpen ? 'Cerrar panel' : 'Panel';
       els.btnOpenBinEditor.classList.toggle('active', binOpen);
       els.btnOpenBinEditor.classList.toggle('has-custom-filter', config.binaryGrouping === 'free');
+    }
+
+    if (els.btnOpenHexEditor) {
+      els.btnOpenHexEditor.textContent = hexOpen ? 'Cerrar panel' : 'Panel';
+      els.btnOpenHexEditor.classList.toggle('active', hexOpen);
+      els.btnOpenHexEditor.classList.toggle('has-custom-filter', config.hexGrouping === 'free');
     }
   }
 
@@ -4236,11 +5278,18 @@
     applyTheme();
     document.body.classList.toggle('casillero-mode', config.mode === 'casillero');
     const isDec = config.discipline === 'decimals';
+    const isBin = config.discipline === 'binaries';
+    const isHex = config.discipline === 'hex';
     const activeSlot = getActiveTimeSlot();
 
     els.tabs.forEach((btn) =>
-      btn.classList.toggle('active', btn.dataset.discipline === config.discipline)
+      btn.classList.toggle('active', btn.dataset.discipline === 'numbers')
     );
+    if (els.numSysBtns) {
+      els.numSysBtns.forEach((btn) =>
+        btn.classList.toggle('active', btn.dataset.numSys === config.discipline)
+      );
+    }
     els.modeBtns.forEach((btn) =>
       btn.classList.toggle('active', btn.dataset.mode === config.mode)
     );
@@ -4267,27 +5316,37 @@
     els.fontSizeVal.textContent = `${config.fontSize} px`;
 
     els.sectionDecimals.classList.toggle('hidden', !isDec);
-    els.sectionBinaries.classList.toggle('hidden', isDec);
+    els.sectionBinaries.classList.toggle('hidden', !isBin);
+    if (els.sectionHex) {
+      els.sectionHex.classList.toggle('hidden', !isHex);
+    }
 
-    if (isDec && els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
+    if (!isBin && els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
       closeBinGroupsPopover();
     }
     if (!isDec && !els.decGroupsPopover.classList.contains('hidden')) {
       closeDecGroupsPopover();
     }
+    if (!isHex && els.hexGroupsPopover && !els.hexGroupsPopover.classList.contains('hidden')) {
+      closeHexGroupsPopover();
+    }
 
     // Decimales
     els.inputDecLength.value = config.decimalLength;
-    const isDecFree = config.decimalGrouping === 'free';
-    const activeDecGroup = isDecFree ? String(config.decimalFreeBlockSize) : config.decimalGrouping;
-    els.decGroupBtns.forEach((btn) =>
-      btn.classList.toggle('active', btn.dataset.group === activeDecGroup)
-    );
+    const decColsVal = getCurrentDecimalGroupSize();
+    const decRowsVal = getCurrentDecimalRows();
+    if (els.decColsBtns) {
+      els.decColsBtns.forEach((btn) =>
+        btn.classList.toggle('active', Number(btn.dataset.cols) === decColsVal)
+      );
+    }
+    if (els.decRowsBtns) {
+      els.decRowsBtns.forEach((btn) =>
+        btn.classList.toggle('active', Number(btn.dataset.rows) === decRowsVal)
+      );
+    }
     renderDecimalPool();
     updateDecimalGroupsButtonState();
-    if (!els.decGroupsPopover.classList.contains('hidden')) {
-      renderDecGroupsPopover();
-    }
     if (!els.decGroupsPopover.classList.contains('hidden')) {
       renderDecGroupsPopover();
     }
@@ -4304,20 +5363,44 @@
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = isDec ? '200' : '504';
-      els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryLength;
+      els.inputMobileEditorCount.max = isBin ? '504' : '200';
+      els.inputMobileEditorCount.value = isDec
+        ? config.decimalLength
+        : isHex
+          ? config.hexLength
+          : config.binaryLength;
       els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
     }
     els.binColsBtns.forEach((btn) =>
-      btn.classList.toggle('active', Number(btn.dataset.cols) === config.binaryCols)
+      btn.classList.toggle('active', Number(btn.dataset.cols) === getCurrentBinaryGroupSize())
     );
     els.binRowsBtns.forEach((btn) =>
-      btn.classList.toggle('active', Number(btn.dataset.rows) === config.binaryRows)
+      btn.classList.toggle('active', Number(btn.dataset.rows) === getCurrentBinaryRows())
     );
     renderBinaryPool();
     updateBinaryGroupsButtonState();
     if (els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
       renderBinGroupsPopover();
+    }
+
+    // Hexadecimal
+    if (els.inputHexLength) {
+      els.inputHexLength.value = config.hexLength;
+    }
+    if (els.hexColsBtns) {
+      els.hexColsBtns.forEach((btn) =>
+        btn.classList.toggle('active', Number(btn.dataset.cols) === getCurrentHexGroupSize())
+      );
+    }
+    if (els.hexRowsBtns) {
+      els.hexRowsBtns.forEach((btn) =>
+        btn.classList.toggle('active', Number(btn.dataset.rows) === getCurrentHexRows())
+      );
+    }
+    renderHexPool();
+    updateHexGroupsButtonState();
+    if (els.hexGroupsPopover && !els.hexGroupsPopover.classList.contains('hidden')) {
+      renderHexGroupsPopover();
     }
 
     const isFastMode = config.mode === 'fast';
@@ -4338,9 +5421,11 @@
   }
 
   function isDigitPartialInCustomMode(digit) {
-    const size = getCurrentDecimalGroupSize();
-    const customPool = getCustomDecimalGroupPool(size);
-    if (customPool === null) return false;
+    const cols = getCurrentDecimalGroupSize();
+    const rows = getCurrentDecimalRows();
+    const size = cols * rows;
+    const customPool = getCustomDecimalGroupPool(cols, rows);
+    if (customPool === null || size > 3) return false;
     const dStr = String(digit);
     if (!config.allowedDecimals.includes(digit)) return false;
     const allGroups = generateAllDecimalGroups(size);
@@ -4375,8 +5460,10 @@
   function toggleDigitAndSyncGroups(digit) {
     const dStr = String(digit);
     const digitSet = new Set(config.allowedDecimals);
-    const activeSize = getCurrentDecimalGroupSize();
-    const activeCustomPool = getCustomDecimalGroupPool(activeSize);
+    const activeCols = getCurrentDecimalGroupSize();
+    const activeRows = getCurrentDecimalRows();
+    const activeSize = activeCols * activeRows;
+    const activeCustomPool = getCustomDecimalGroupPool(activeCols, activeRows);
 
     // En modo simple (sin filtro personalizado en Ajustes), alterna solo el dígito manteniendo null
     if (activeCustomPool === null) {
@@ -4390,6 +5477,7 @@
     }
 
     // En modo personalizado: ciclo Desactivado -> Personalizado (difuminado) -> Todos los posibles con ese dígito (azul) -> Desactivado
+    const key = getDecimalGroupPoolKey(activeCols, activeRows);
     const allActiveGroups = generateAllDecimalGroups(activeSize);
     const totalWithD = allActiveGroups.filter((g) => g.includes(dStr)).length;
     const presentNow = activeCustomPool.filter((g) => g.includes(dStr));
@@ -4398,7 +5486,7 @@
     if (presentNow.length === 0) {
       nextDigitAction = 'custom';
     } else if (presentNow.length < totalWithD) {
-      runtime.savedCustomGroupsByDigit[`${activeSize}:${digit}`] = [...presentNow];
+      runtime.savedCustomGroupsByDigit[`${key}:${digit}`] = [...presentNow];
       nextDigitAction = 'full';
     } else {
       nextDigitAction = 'off';
@@ -4408,10 +5496,12 @@
       digitSet.add(digit);
     }
 
-    VALID_GROUP_SIZES.forEach((size) => {
-      const allGroups = generateAllDecimalGroups(size);
-      const current = getCustomDecimalGroupPool(size);
+    const applyUpdateForColsRows = (c, r) => {
+      const sz = c * r;
+      if (sz > 3) return;
+      const current = getCustomDecimalGroupPool(c, r);
       if (current === null) return;
+      const allGroups = generateAllDecimalGroups(sz);
       const nextSet = new Set(current);
 
       if (nextDigitAction === 'off') {
@@ -4420,7 +5510,9 @@
         });
       } else if (nextDigitAction === 'custom') {
         const savedSubset =
-          size === activeSize ? runtime.savedCustomGroupsByDigit?.[`${size}:${digit}`] : null;
+          c === activeCols && r === activeRows
+            ? runtime.savedCustomGroupsByDigit?.[`${key}:${digit}`]
+            : null;
         let added = 0;
         if (Array.isArray(savedSubset) && savedSubset.length > 0) {
           savedSubset.forEach((grp) => {
@@ -4437,7 +5529,7 @@
           });
         }
         if (added === 0) {
-          nextSet.add(dStr.repeat(size));
+          nextSet.add(dStr.repeat(sz));
         }
       } else {
         allGroups.forEach((grp) => {
@@ -4446,13 +5538,122 @@
       }
 
       if (nextSet.size === allGroups.length) {
-        config.allowedDecimalGroupsBySize[size] = null;
+        setCustomDecimalGroupPool(c, r, null);
       } else {
-        config.allowedDecimalGroupsBySize[size] = allGroups.filter((g) => nextSet.has(g));
+        setCustomDecimalGroupPool(c, r, allGroups.filter((g) => nextSet.has(g)));
       }
-    });
+    };
+
+    if (activeRows === 1) {
+      VALID_GROUP_SIZES.forEach((size) => applyUpdateForColsRows(size, 1));
+    } else {
+      applyUpdateForColsRows(activeCols, activeRows);
+    }
 
     syncAllowedDigitsFromCurrentGroups();
+    showWarning('');
+    persistConfig();
+    syncUI();
+  }
+
+  function renderHexPool() {
+    if (!els.hexPoolContainer) return;
+    const cols = getCurrentHexGroupSize();
+    const rows = getCurrentHexRows();
+    const activeSet = new Set(getActiveHexPool());
+    els.hexPoolContainer.innerHTML = '';
+
+    HEX_DIGITS.forEach((ch) => {
+      const isActive = activeSet.has(ch);
+      const isPartial = isActive && isHexDigitPartialInCustomMode(ch, cols, rows);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `digit-toggle${isActive ? ' active' : ''}${isPartial ? ' partial' : ''}`;
+      btn.textContent = ch;
+      if (isPartial) {
+        btn.title = 'Dígito activo con filtro personalizado en Ajustes';
+      }
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        abortTrainingToIdle();
+        toggleHexDigitAndSyncGroups(ch);
+      });
+      els.hexPoolContainer.appendChild(btn);
+    });
+  }
+
+  function toggleHexDigitAndSyncGroups(ch) {
+    const hexSet = new Set(getActiveHexPool());
+    const cols = getCurrentHexGroupSize();
+    const rows = getCurrentHexRows();
+    const totalLen = cols * rows;
+    const customPool = getCustomHexGroupPool(cols, rows);
+
+    if (customPool === null) {
+      if (hexSet.has(ch)) hexSet.delete(ch);
+      else hexSet.add(ch);
+      config.allowedHex = HEX_DIGITS.filter((c) => hexSet.has(c));
+      showWarning('');
+      persistConfig();
+      syncUI();
+      return;
+    }
+
+    const key = getHexGroupPoolKey(cols, rows);
+    const allGroups = generateAllHexGroups(totalLen);
+    const totalWith = allGroups.filter((g) => g.includes(ch)).length;
+    const presentNow = customPool.filter((g) => g.includes(ch));
+
+    let action;
+    if (presentNow.length === 0) {
+      action = 'custom';
+    } else if (presentNow.length < totalWith) {
+      runtime.savedCustomHexGroupsByDigit[`${key}:${ch}`] = [...presentNow];
+      action = 'full';
+    } else {
+      action = 'off';
+    }
+
+    if (action !== 'off') hexSet.add(ch);
+
+    const nextSet = new Set(customPool);
+    if (action === 'off') {
+      allGroups.forEach((g) => {
+        if (g.includes(ch)) nextSet.delete(g);
+      });
+    } else if (action === 'custom') {
+      const savedSubset = runtime.savedCustomHexGroupsByDigit?.[`${key}:${ch}`];
+      let added = 0;
+      if (Array.isArray(savedSubset) && savedSubset.length > 0) {
+        savedSubset.forEach((g) => {
+          nextSet.add(g);
+          added++;
+        });
+      } else {
+        allGroups.forEach((g) => {
+          if (g.includes(ch) && g.split('').every((x) => hexSet.has(x))) {
+            nextSet.add(g);
+            added++;
+          }
+        });
+      }
+      if (added === 0) {
+        nextSet.add(ch.repeat(totalLen));
+      }
+    } else {
+      allGroups.forEach((g) => {
+        if (g.includes(ch)) nextSet.add(g);
+      });
+    }
+
+    if (!config.allowedHexGroupsByKey) config.allowedHexGroupsByKey = {};
+    if (nextSet.size === allGroups.length) {
+      delete config.allowedHexGroupsByKey[key];
+    } else {
+      config.allowedHexGroupsByKey[key] = allGroups.filter((g) => nextSet.has(g));
+    }
+
+    syncAllowedHexFromGroups(cols, rows);
     showWarning('');
     persistConfig();
     syncUI();
@@ -4573,8 +5774,7 @@
       applyMemorizeFreeFrame(el, false, config.fontSize);
       const { refW, refH } = getStageReferenceDimensions();
       const charsPerItem = getCurrentCharsPerItem();
-      const layoutOrGroup =
-        config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+      const layoutOrGroup = getCurrentDisciplineLayout();
       const baseFs = getEffectiveFontSize(config.fontSize, false);
       const fittedFs = mobile
         ? computeStandardMobileFontSize(
@@ -4626,6 +5826,17 @@
         return false;
       }
     }
+    if (config.discipline === 'hex') {
+      const customGroups = getCustomHexGroupPool();
+      if (customGroups !== null && customGroups.length === 0) {
+        showWarning('Selecciona al menos una agrupación hex permitida antes de empezar.');
+        return false;
+      }
+      if (customGroups === null && getActiveHexPool().length === 0) {
+        showWarning('Selecciona al menos un dígito hex permitido antes de empezar.');
+        return false;
+      }
+    }
     if (config.discipline === 'binaries') {
       const customPairs = getCustomBinaryGroupPool();
       if (customPairs !== null && customPairs.length === 0) {
@@ -4665,26 +5876,81 @@
 
   function getCasDrillSrsKey(code) {
     if (config.discipline === 'decimals') {
-      return `decimals:${getCurrentDecimalGroupSize()}:${code}`;
+      const cols = getCurrentDecimalGroupSize();
+      const rows = getCurrentDecimalRows();
+      return rows > 1 ? `decimals:${cols}x${rows}:${code}` : `decimals:${cols}:${code}`;
+    }
+    if (config.discipline === 'hex') {
+      return `hex:${getCurrentHexGroupSize()}x${getCurrentHexRows()}:${code}`;
     }
     return `binaries:${getCurrentBinaryGroupSize()}x${getCurrentBinaryRows()}:${code}`;
   }
 
+  function sampleRandomDrillPool(chars, totalLen, maxCount = 256) {
+    if (!Array.isArray(chars) || chars.length === 0 || totalLen <= 0) return [];
+    const seen = new Set();
+    const out = [];
+    const maxTries = maxCount * 6;
+    for (let t = 0; t < maxTries && out.length < maxCount; t++) {
+      let code = '';
+      for (let i = 0; i < totalLen; i++) {
+        code += chars[cryptoRandomInt(chars.length)];
+      }
+      if (!seen.has(code)) {
+        seen.add(code);
+        out.push(code);
+      }
+    }
+    return out;
+  }
+
   function getCasDrillPool() {
     if (config.discipline === 'decimals') {
-      const size = getCurrentDecimalGroupSize();
-      const custom = getCustomDecimalGroupPool(size);
+      const cols = getCurrentDecimalGroupSize();
+      const rows = getCurrentDecimalRows();
+      const totalLen = cols * rows;
+      const custom = getCustomDecimalGroupPool(cols, rows);
       if (custom !== null) return [...custom];
       const digits = config.allowedDecimals.map(String);
-      if (size === 1) return digits;
+      if (digits.length === 0) return [];
+      if (totalLen === 1) return digits;
+      if (Math.pow(digits.length, totalLen) > 4096) {
+        return sampleRandomDrillPool(digits, totalLen, 256);
+      }
       const list = [];
       const build = (prefix, depth) => {
-        if (depth === size) {
+        if (depth === totalLen) {
           list.push(prefix);
           return;
         }
         for (let i = 0; i < digits.length; i++) {
           build(prefix + digits[i], depth + 1);
+        }
+      };
+      build('', 0);
+      return list;
+    }
+
+    if (config.discipline === 'hex') {
+      const cols = getCurrentHexGroupSize();
+      const rows = getCurrentHexRows();
+      const totalLen = cols * rows;
+      const custom = getCustomHexGroupPool(cols, rows);
+      if (custom !== null) return [...custom];
+      const chars = getActiveHexPool();
+      if (chars.length === 0) return [];
+      if (totalLen === 1) return [...chars];
+      if (Math.pow(chars.length, totalLen) > 4096) {
+        return sampleRandomDrillPool(chars, totalLen, 256);
+      }
+      const list = [];
+      const build = (prefix, depth) => {
+        if (depth === totalLen) {
+          list.push(prefix);
+          return;
+        }
+        for (let i = 0; i < chars.length; i++) {
+          build(prefix + chars[i], depth + 1);
         }
       };
       build('', 0);
@@ -4800,9 +6066,10 @@
     if (els.casDrillCode) {
       els.casDrillCode.innerHTML = '';
       els.casDrillCode.classList.remove('hidden');
-      if (config.discipline === 'binaries' && getCurrentBinaryRows() > 1) {
-        const bits = getCurrentBinaryGroupSize();
-        const mat = formatSlotContentHTML(code, 0, 'binaries', bits, getCurrentBinaryRows());
+      const cols = getCurrentDisciplineCols();
+      const rows = getCurrentDisciplineRows();
+      if (rows > 1) {
+        const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
         els.casDrillCode.innerHTML = mat.html;
       } else {
         els.casDrillCode.textContent = code;
@@ -4821,10 +6088,10 @@
     d.lastElapsedMs = elapsedMs;
     d.stage = 'REVEAL';
 
-    const bits = getCurrentBinaryGroupSize();
-    const rows = getCurrentBinaryRows();
+    const cols = getCurrentDisciplineCols();
+    const rows = getCurrentDisciplineRows();
     const word =
-      window.CasilleroManager?.getWordForDrill?.(config.discipline, d.currentCode, bits, rows) || '';
+      window.CasilleroManager?.getWordForDrill?.(config.discipline, d.currentCode, cols, rows) || '';
 
     if (els.casDrillCode) els.casDrillCode.classList.add('hidden');
     if (els.casDrillWord) {
@@ -4832,8 +6099,8 @@
       els.casDrillWord.classList.toggle('is-empty', !word);
     }
     if (els.casDrillRevCode) {
-      if (config.discipline === 'binaries' && rows > 1) {
-        const mat = formatSlotContentHTML(d.currentCode, 0, 'binaries', bits, rows);
+      if (rows > 1) {
+        const mat = formatSlotContentHTML(d.currentCode, 0, config.discipline, cols, rows);
         els.casDrillRevCode.innerHTML = mat.html;
       } else {
         els.casDrillRevCode.textContent = d.currentCode;
@@ -4955,6 +6222,9 @@
   function saveLastAttemptSnapshot() {
     const freeActive = isFreeModeActive();
     const panel = freeActive ? getActivePanel() : null;
+    const cols = getCurrentDisciplineCols();
+    const rows = getCurrentDisciplineRows();
+    const layout = getCurrentDisciplineLayout();
     let slotsSnapshot = null;
     if (freeActive) {
       const workingSlots = getWorkingFreeSlots(config.discipline, runtime.currentItems.length);
@@ -4963,8 +6233,8 @@
       slotsSnapshot = buildStandardSlots(
         config.discipline,
         runtime.currentItems.length,
-        getCurrentCharsPerItem(),
-        config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout()
+        cols,
+        layout
       );
     }
 
@@ -4975,14 +6245,22 @@
       fontSize: config.fontSize,
       items: [...runtime.currentItems],
       fullSequence: runtime.fullSequence,
+      decimalCols: getCurrentDecimalGroupSize(),
+      decimalRows: getCurrentDecimalRows(),
       decimalGrouping: config.decimalGrouping,
       decimalFreeBlockSize: config.decimalFreeBlockSize,
+      decimalFreeRows: config.decimalFreeRows,
+      hexCols: getCurrentHexGroupSize(),
+      hexRows: getCurrentHexRows(),
+      hexGrouping: config.hexGrouping,
+      hexFreeBlockSize: config.hexFreeBlockSize,
+      hexFreeRows: config.hexFreeRows,
       binaryGrouping: config.binaryGrouping,
-      binaryLayout: getCurrentBinaryLayout(),
+      binaryLayout: layout,
       binaryFreeBlockSize: config.binaryFreeBlockSize,
       binaryFreeRows: config.binaryFreeRows,
       binaryBitLength: getCurrentBinaryGroupSize(),
-      binaryRows: getCurrentBinaryRows(),
+      binaryRows: rows,
       isFree: freeActive,
       panelName: panel ? panel.name : null,
       slots: slotsSnapshot
@@ -5036,13 +6314,15 @@
     const slotInputs = runtime.recallUsingSlotMode ? runtime.recallSlotInputs : [];
     const showBinModeBar = useNumpad && hasBinaryCasilleroMap();
     const binCasActive = isBinaryCasilleroInputActive();
+    const isHex = config.discipline === 'hex';
     const binLookup = binCasActive
       ? window.CasilleroManager?.getBinaryNumberLookup?.(getCurrentBinaryGroupSize()) || {}
       : {};
     const useHex16Pad =
-      binCasActive &&
-      (getCurrentBinaryGroupSize() === 4 ||
-        Object.keys(binLookup).some((k) => /^(1[0-5])$/.test(k)));
+      isHex ||
+      (binCasActive &&
+        (getCurrentBinaryGroupSize() === 4 ||
+          Object.keys(binLookup).some((k) => /^(1[0-5])$/.test(k))));
 
     if (els.binRecallModeBar) {
       els.binRecallModeBar.classList.toggle('hidden', !showBinModeBar);
@@ -5084,6 +6364,11 @@
         els.mobileNumpad.querySelectorAll('.numpad-btn-hex').forEach((btn) => {
           btn.classList.toggle('hidden', !useHex16Pad);
         });
+        els.mobileNumpad.querySelectorAll('.numpad-btn-hex[data-hex-digit]').forEach((btn) => {
+          const val = isHex ? btn.dataset.hexDigit : btn.dataset.binDigit;
+          btn.dataset.digit = val;
+          btn.textContent = val;
+        });
       }
       if (els.recallActionRow) {
         els.recallActionRow.classList.toggle('is-one-line', useOneLineActionRow);
@@ -5098,6 +6383,8 @@
         const d = btn.dataset.digit;
         if (isBinDirectOnly) {
           btn.disabled = d !== '0' && d !== '1';
+        } else if (isHex) {
+          btn.disabled = false;
         } else if (useHex16Pad) {
           btn.disabled =
             !binLookup[d] && !Object.keys(binLookup).some((k) => k.startsWith(d));
@@ -5106,12 +6393,13 @@
         }
       });
     } else if (mobile) {
+      const sysInputMode = isHex ? 'text' : 'numeric';
       input.readOnly = false;
-      input.setAttribute('inputmode', 'numeric');
+      input.setAttribute('inputmode', sysInputMode);
       slotInputs.forEach((inp) => {
         if (!inp) return;
         inp.readOnly = false;
-        inp.setAttribute('inputmode', 'numeric');
+        inp.setAttribute('inputmode', sysInputMode);
         inp.classList.remove('is-mobile-active');
       });
       els.hotkeyHintBar.textContent = '';
@@ -5273,6 +6561,12 @@
     }
 
     if (config.discipline === 'binaries' && digit !== '0' && digit !== '1') return;
+    if (config.discipline === 'hex') {
+      digit = String(digit || '').toUpperCase();
+      if (!/^[0-9A-F]$/.test(digit)) return;
+    } else if (config.discipline === 'decimals' && !/^[0-9]$/.test(digit)) {
+      return;
+    }
 
     if (runtime.recallUsingSlotMode && runtime.recallSlotInputs.length > 0) {
       const inputs = runtime.recallSlotInputs;
@@ -5377,7 +6671,14 @@
   }
 
   function getAllowedRecallCharRegex() {
-    return config.discipline === 'binaries' ? /[^01]/g : /[^0-9]/g;
+    if (config.discipline === 'binaries') return /[^01]/g;
+    if (config.discipline === 'hex') return /[^0-9A-Fa-f]/g;
+    return /[^0-9]/g;
+  }
+
+  function sanitizeRecallText(raw) {
+    const cleaned = String(raw || '').replace(getAllowedRecallCharRegex(), '');
+    return config.discipline === 'hex' ? cleaned.toUpperCase() : cleaned;
   }
 
   function updateRecallSlotVisualState(input) {
@@ -5559,7 +6860,7 @@
     });
 
     input.addEventListener('input', (e) => {
-      const cleaned = input.value.replace(allowedRegex, '').slice(0, expectedLen);
+      const cleaned = sanitizeRecallText(input.value).slice(0, expectedLen);
       if (input.value !== cleaned) {
         input.value = cleaned;
       }
@@ -5585,7 +6886,7 @@
       e.preventDefault();
       runtime.recallPending = null;
       const raw = e.clipboardData ? e.clipboardData.getData('text') : '';
-      const cleaned = raw.replace(allowedRegex, '');
+      const cleaned = sanitizeRecallText(raw);
       if (!cleaned) return;
       const start = input.selectionStart ?? input.value.length;
       const end = input.selectionEnd ?? input.value.length;
@@ -5717,8 +7018,13 @@
       // 2) Procesar tecla actual
       const mapped = lookup[keyLower];
       const isDirectDigit =
-        config.discipline === 'binaries' ? /^[01]$/.test(e.key) : /^[0-9]$/.test(e.key);
-      const toInsert = mapped ?? (isDirectDigit ? e.key : null);
+        config.discipline === 'binaries'
+          ? /^[01]$/.test(e.key)
+          : config.discipline === 'hex'
+            ? /^[0-9a-fA-F]$/.test(e.key)
+            : /^[0-9]$/.test(e.key);
+      const directChar = config.discipline === 'hex' && isDirectDigit ? e.key.toUpperCase() : e.key;
+      const toInsert = mapped ?? (isDirectDigit ? directChar : null);
       const canExtend = isPrefixOfLonger(keyLower);
 
       if (!toInsert && !canExtend) {
@@ -5742,7 +7048,7 @@
 
       // Para dígitos directos sin atajo de Casillero, delegar al flujo nativo del <input>
       // (evita duplicados en ciertos entornos y permite autocompletado/IME uniforme en 'input')
-      if (!mapped && isDirectDigit && !canExtend) {
+      if (!mapped && isDirectDigit && !canExtend && config.discipline !== 'hex') {
         const room = expectedLen - start - (input.value.length - end);
         if (room > 0) {
           return;
@@ -5826,8 +7132,7 @@
       slots = getWorkingFreeSlots(config.discipline, items.length);
     } else {
       const charsPerItem = getCurrentCharsPerItem();
-      const layoutOrGroup =
-        config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+      const layoutOrGroup = getCurrentDisciplineLayout();
       if (mobile) {
         const fixedMaxCols = getMobileTrainingMaxCols(
           config.discipline,
@@ -5881,9 +7186,8 @@
     if (slots) {
       board.classList.add('free-mode');
       const baseGroupSize = getCurrentCharsPerItem();
-      const baseRows = config.discipline === 'binaries' ? getCurrentBinaryRows() : 1;
+      const baseRows = getCurrentDisciplineRows(config.discipline);
       const legacyFlat =
-        config.discipline === 'binaries' &&
         isFreeModeActive() &&
         isLegacyFlatBinarySlots(slots, items.reduce((a, s) => a + s.length, 0), baseGroupSize, baseRows);
       const effRows = legacyFlat ? 1 : baseRows;
@@ -5895,7 +7199,7 @@
         const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos.x) || 0)));
         const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos.y) || 0)));
         const mat = getSlotDisplayMatrix(pos, config.discipline, baseGroupSize, effRows);
-        if (config.discipline === 'binaries' && mat.rows > 1) {
+        if (mat.rows > 1) {
           const wrap = document.createElement('div');
           wrap.className = 'recall-matrix-slot';
           wrap.style.left = `${safeX}%`;
@@ -5977,9 +7281,8 @@
   }
 
   function sanitizeAnswerInput() {
-    const allowedRegex = getAllowedRecallCharRegex();
     const maxLen = runtime.fullSequence.length;
-    const cleaned = els.answerInput.value.replace(allowedRegex, '').slice(0, maxLen);
+    const cleaned = sanitizeRecallText(els.answerInput.value).slice(0, maxLen);
     if (els.answerInput.value !== cleaned) {
       els.answerInput.value = cleaned;
     }
@@ -6018,7 +7321,12 @@
         mode: config.mode,
         length: expected.length,
         duration: config.duration,
-        grouping: config.discipline === 'decimals' ? config.decimalGrouping : config.binaryGrouping,
+        grouping:
+          config.discipline === 'decimals'
+            ? config.decimalGrouping
+            : config.discipline === 'hex'
+              ? config.hexGrouping
+              : config.binaryGrouping,
         chunkSize: getCurrentCharsPerItem(),
         items: [...runtime.currentItems],
         expected,
@@ -6104,8 +7412,7 @@
         slots = getWorkingFreeSlots(config.discipline, items.length);
       } else {
         const charsPerItem = getCurrentCharsPerItem();
-        const layoutOrGroup =
-          config.discipline === 'decimals' ? config.decimalGrouping : getCurrentBinaryLayout();
+        const layoutOrGroup = getCurrentDisciplineLayout();
         if (mobile) {
           const fixedMaxCols = getMobileTrainingMaxCols(
             config.discipline,
@@ -6157,9 +7464,8 @@
       if (slots) {
         container.style.fontSize = `${effectiveFs}px`;
         const baseGroupSize = getCurrentCharsPerItem();
-        const baseRows = config.discipline === 'binaries' ? getCurrentBinaryRows() : 1;
+        const baseRows = getCurrentDisciplineRows(config.discipline);
         const legacyFlat =
-          config.discipline === 'binaries' &&
           isFreeModeActive() &&
           isLegacyFlatBinarySlots(slots, items.reduce((a, s) => a + s.length, 0), baseGroupSize, baseRows);
         const effRows = legacyFlat ? 1 : baseRows;
@@ -6170,7 +7476,7 @@
           const safeX = roundCoord(Math.max(0, Math.min(100, Number(pos.x) || 0)));
           const safeY = roundCoord(Math.max(0, Math.min(100, Number(pos.y) || 0)));
           const mat = getSlotDisplayMatrix(pos, config.discipline, baseGroupSize, effRows);
-          if (config.discipline === 'binaries' && mat.rows > 1) {
+          if (mat.rows > 1) {
             let groupHtml = `<div class="diff-spatial-group is-matrix" style="left:${safeX}%; top:${safeY}%; --matrix-cols:${mat.cols};">`;
             for (let r = 0; r < mat.rows; r++) {
               const rowSlice = itemStr.slice(r * mat.cols, (r + 1) * mat.cols);
@@ -6248,11 +7554,9 @@
 
     let html = '';
 
-    if (
-      config.discipline === 'binaries' &&
-      (config.binaryLayout === 'stack2' || config.binaryLayout === 'stack3')
-    ) {
-      const rowsPerWord = config.binaryLayout === 'stack2' ? 2 : 3;
+    const stdLayout = getCurrentDisciplineLayout();
+    if (stdLayout === 'stack2' || stdLayout === 'stack3') {
+      const rowsPerWord = stdLayout === 'stack2' ? 2 : 3;
       for (let i = 0; i < items.length; i += rowsPerWord) {
         html += '<div class="diff-word-stack">';
         for (let r = 0; r < rowsPerWord && i + r < items.length; r++) {
@@ -6294,17 +7598,17 @@
     const att = runtime.lastAttempt;
     if (!att) return;
 
-    const discName = att.discipline === 'decimals' ? 'Decimales' : 'Binarios';
+    const discName = DISCIPLINE_LABELS[att.discipline] || att.discipline;
     const countLabel =
-      att.discipline === 'decimals'
-        ? `${att.fullSequence.length} dígitos`
-        : `${att.fullSequence.length} bits`;
+      att.discipline === 'binaries'
+        ? `${att.fullSequence.length} bits`
+        : `${att.fullSequence.length} dígitos`;
 
     els.historyMeta.textContent = `${discName} · ${countLabel} · ${att.duration} s`;
 
     let html = '';
 
-    if (att.slots || att.discipline === 'decimals' || att.discipline === 'binaries') {
+    if (att.slots || NUMBER_SYSTEMS.includes(att.discipline)) {
       if (els.views.HISTORY) els.views.HISTORY.classList.add('spatial-history-mode');
       els.historyDisplay.classList.add('is-spatial');
 
@@ -6316,12 +7620,23 @@
       const baseFs = getEffectiveFontSize(att.fontSize, Boolean(att.isFree));
       const baseGroupSize =
         att.discipline === 'decimals'
+          ? att.decimalCols || (att.isFree ? att.decimalFreeBlockSize || 2 : Number(att.decimalGrouping) || 2)
+          : att.discipline === 'hex'
+            ? att.hexCols || (att.isFree ? att.hexFreeBlockSize || 2 : 2)
+            : att.binaryBitLength || 3;
+      const baseRows =
+        att.discipline === 'decimals'
           ? att.isFree
-            ? att.decimalFreeBlockSize || 2
-            : Number(att.decimalGrouping) || 2
-          : att.binaryBitLength || 3;
-      const layoutOrGroup =
-        att.discipline === 'decimals' ? att.decimalGrouping : att.binaryLayout;
+            ? att.decimalFreeRows || att.decimalRows || 1
+            : att.decimalRows || 1
+          : att.discipline === 'hex'
+            ? att.isFree
+              ? att.hexFreeRows || att.hexRows || 1
+              : att.hexRows || 1
+            : att.isFree
+              ? att.binaryFreeRows || att.binaryRows || 1
+              : att.binaryRows || (att.binaryLayout === 'stack2' ? 2 : att.binaryLayout === 'stack3' ? 3 : 1);
+      const layoutOrGroup = getStandardLayoutForRows(baseRows);
       let effectiveFs = baseFs;
       let slots = null;
       let historyFrameStyle = '';
@@ -6331,15 +7646,11 @@
           const mobileScale = Math.min(0.92, boardW / stageW, (boardH / stageH) * 1.15);
           effectiveFs = Math.max(12, Math.round(baseFs * mobileScale * 10) / 10);
         } else {
-          const histRows =
-            att.discipline === 'binaries'
-              ? att.binaryFreeRows || att.binaryRows || 1
-              : 1;
           const metrics = getDesktopFreeFrameMetrics(boardW, boardH, att.fontSize, {
             disc: att.discipline,
             slotCount: att.slots.length,
             charsPerSlot: baseGroupSize,
-            rows: histRows
+            rows: baseRows
           });
           effectiveFs = Math.max(10, metrics.fontSize);
           historyFrameStyle = ` width:${metrics.frameW}px; height:${metrics.frameH}px; flex:0 0 auto; margin:auto;`;
@@ -6393,12 +7704,6 @@
       }
 
       if (slots) {
-        const baseRows =
-          att.discipline === 'binaries'
-            ? att.isFree
-              ? att.binaryFreeRows || att.binaryRows || 1
-              : att.binaryRows || (att.binaryLayout === 'stack2' ? 2 : att.binaryLayout === 'stack3' ? 3 : 1)
-            : 1;
         html = `<div class="history-spatial-preview" style="font-size:${effectiveFs}px;${historyFrameStyle}">`;
         att.items.forEach((text, idx) => {
           const pos = slots[idx] || { x: 50, y: 50 };
@@ -6449,17 +7754,28 @@
       slots: cloneSlots(getEditorTargetSlots()),
       decimalLength: config.decimalLength,
       decimalFreeBlockSize: config.decimalFreeBlockSize,
+      decimalFreeRows: config.decimalFreeRows,
       binaryLength: config.binaryLength,
       binaryFreeBlockSize: config.binaryFreeBlockSize,
-      binaryFreeRows: config.binaryFreeRows
+      binaryFreeRows: config.binaryFreeRows,
+      hexLength: config.hexLength,
+      hexFreeBlockSize: config.hexFreeBlockSize,
+      hexFreeRows: config.hexFreeRows
     };
   }
 
   function applyEditorSnapshot(snap) {
     exitEditorReorderMode();
-    config.decimalLength = snap.decimalLength;
+    if (Number.isFinite(Number(snap.decimalLength))) {
+      config.decimalLength = Number(snap.decimalLength);
+    }
     if ([1, 2, 3].includes(Number(snap.decimalFreeBlockSize))) {
       config.decimalFreeBlockSize = Number(snap.decimalFreeBlockSize);
+      config.decimalCols = config.decimalFreeBlockSize;
+    }
+    if ([1, 2, 3].includes(Number(snap.decimalFreeRows))) {
+      config.decimalFreeRows = Number(snap.decimalFreeRows);
+      config.decimalRows = config.decimalFreeRows;
     }
     if (Number.isFinite(Number(snap.binaryLength))) {
       config.binaryLength = Number(snap.binaryLength);
@@ -6474,22 +7790,36 @@
       config.binaryFreeRows = Number(snap.binaryFreeRows);
       config.binaryRows = config.binaryFreeRows;
     }
+    if (Number.isFinite(Number(snap.hexLength))) {
+      config.hexLength = Number(snap.hexLength);
+    }
+    if ([1, 2, 3].includes(Number(snap.hexFreeBlockSize))) {
+      config.hexFreeBlockSize = Number(snap.hexFreeBlockSize);
+      config.hexCols = config.hexFreeBlockSize;
+    }
+    if ([1, 2, 3].includes(Number(snap.hexFreeRows))) {
+      config.hexFreeRows = Number(snap.hexFreeRows);
+      config.hexRows = config.hexFreeRows;
+    }
     document.body.classList.toggle('casillero-mode', config.mode === 'casillero');
     const isDec = config.discipline === 'decimals';
+    const isHex = config.discipline === 'hex';
     els.inputDecLength.value = config.decimalLength;
     if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
+    if (els.inputHexLength) els.inputHexLength.value = config.hexLength;
     if (els.mobileCountRailWrap) {
       els.mobileCountRailWrap.hidden = !isMobileViewport();
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = isDec ? '200' : '504';
-      els.inputMobileEditorCount.value = isDec ? config.decimalLength : config.binaryLength;
+      els.inputMobileEditorCount.max = config.discipline === 'binaries' ? '504' : '200';
+      els.inputMobileEditorCount.value = isDec
+        ? config.decimalLength
+        : isHex
+          ? config.hexLength
+          : config.binaryLength;
       els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
     }
-    els.decBlockBtns.forEach((btn) =>
-      btn.classList.toggle('active', Number(btn.dataset.block) === config.decimalFreeBlockSize)
-    );
     persistConfig();
     setEditorTargetSlots(cloneSlots(snap.slots));
     runtime.selectedSlots.clear();
@@ -6558,7 +7888,7 @@
         } else if (Number.isInteger(s.size)) {
           out.size = s.size;
         }
-        if (config.discipline === 'binaries') {
+        if (config.discipline === 'binaries' || getCurrentDisciplineRows() > 1 || (s.rows && s.rows > 1)) {
           const shape = getBinarySlotShape(s);
           out.cols = shape.cols;
           out.rows = shape.rows;
@@ -6587,8 +7917,13 @@
 
     const count = getSlotCountForCurrentConfig();
     const defSize = getActiveFreeDefaultSize();
-    const maxTotalLen = config.discipline === 'decimals' ? 200 : 504;
-    const curTotalLen = config.discipline === 'decimals' ? config.decimalLength : config.binaryLength;
+    const maxTotalLen = config.discipline === 'binaries' ? 504 : 200;
+    const curTotalLen =
+      config.discipline === 'decimals'
+        ? config.decimalLength
+        : config.discipline === 'hex'
+          ? config.hexLength
+          : config.binaryLength;
     let toPaste = [];
     let addedDigits = 0;
 
@@ -6662,7 +7997,7 @@
       if (Number.isInteger(orig.size) && orig.size !== defSize) {
         nextSlot.size = orig.size;
       }
-      if (config.discipline === 'binaries') {
+      if (config.discipline === 'binaries' || getCurrentDisciplineRows() > 1 || Number.isInteger(orig.rows)) {
         if (Number.isInteger(orig.cols)) nextSlot.cols = orig.cols;
         if (Number.isInteger(orig.rows)) nextSlot.rows = orig.rows;
       }
@@ -6673,6 +8008,9 @@
     if (config.discipline === 'decimals') {
       config.decimalLength = Math.min(200, config.decimalLength + addedDigits);
       els.inputDecLength.value = config.decimalLength;
+    } else if (config.discipline === 'hex') {
+      config.hexLength = Math.min(200, config.hexLength + addedDigits);
+      if (els.inputHexLength) els.inputHexLength.value = config.hexLength;
     } else {
       config.binaryLength = Math.min(504, config.binaryLength + addedDigits);
       if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
@@ -6715,6 +8053,9 @@
     if (config.discipline === 'decimals') {
       config.decimalLength = Math.max(1, remainingDigits);
       els.inputDecLength.value = config.decimalLength;
+    } else if (config.discipline === 'hex') {
+      config.hexLength = Math.max(1, remainingDigits);
+      if (els.inputHexLength) els.inputHexLength.value = config.hexLength;
     } else {
       config.binaryLength = Math.max(1, remainingDigits);
       if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
@@ -6819,7 +8160,10 @@
     const trailing = allSlots.slice(count);
     const defSize = getActiveFreeDefaultSize();
     const slotSizes = getActiveFreeSlotSizes(visible);
-    const isBin = config.discipline === 'binaries';
+    const isMatrixCapable =
+      config.discipline === 'binaries' ||
+      getCurrentDisciplineRows() > 1 ||
+      selected.some((idx) => (visible[idx]?.rows || 1) > 1);
 
     const mergedSize = selected.reduce((sum, idx) => sum + (slotSizes[idx] || defSize), 0);
     const isContiguous = selected.every((val, i) => i === 0 || val === selected[i - 1] + 1);
@@ -6835,7 +8179,7 @@
     let mx = visible[selected[0]].x;
     let my = visible[selected[0]].y;
 
-    if (isBin) {
+    if (isMatrixCapable) {
       const rowTolY = Math.max(1.8, ((0.72 * fs) / canvasH) * 100);
       const selMeta = selected.map((idx) => {
         const s = visible[idx];
@@ -6916,7 +8260,7 @@
           x: roundCoord(Math.max(3, Math.min(97, mx))),
           y: roundCoord(Math.max(5, Math.min(95, my)))
         };
-        if (isBin) {
+        if (isMatrixCapable) {
           mergedSlot.size = mergedSize;
           mergedSlot.cols = mergedCols;
           mergedSlot.rows = mergedRows;
@@ -6954,12 +8298,15 @@
     const visible = allSlots.slice(0, count);
     const trailing = allSlots.slice(count);
     const slotSizes = getActiveFreeSlotSizes(visible);
-    const isBin = config.discipline === 'binaries';
-    const defSize = isBin ? config.binaryFreeBlockSize || 3 : config.decimalFreeBlockSize;
+    const isMatrixCapable =
+      config.discipline === 'binaries' ||
+      getCurrentDisciplineRows() > 1 ||
+      visible.some((s, i) => targetSet.has(i) && (s?.rows || 1) > 1);
+    const defSize = getCurrentDisciplineCols();
 
     const targetSet = new Set(indices.filter((idx) => idx >= 0 && idx < count));
     const hasMultiRowBinaryMatrix =
-      isBin &&
+      isMatrixCapable &&
       Array.from(targetSet).some((idx) => {
         const shape = getBinarySlotShape(visible[idx]);
         const effSize = slotSizes[idx] || shape.size;
@@ -7013,8 +8360,8 @@
         return;
       }
 
-      // 1) En binarios: si es matriz de varias filas (ej. 3x2 = 6), partir primero por filas (dos de 3)
-      if (isBin) {
+      // 1) En matrices de varias filas (ej. 3x2 = 6), partir primero por filas
+      if (isMatrixCapable) {
         const shape = getBinarySlotShape(slot);
         if (shape.rows > 1 && effSize > shape.cols) {
           const rowChunks = [];
@@ -7098,7 +8445,7 @@
           x: roundCoord(Math.max(3, Math.min(97, curLeft + w / 2))),
           y: roundCoord(baseY)
         };
-        if (isBin) {
+        if (isMatrixCapable) {
           subSlot.size = cLen;
           subSlot.cols = cLen;
           subSlot.rows = 1;
@@ -7671,6 +9018,8 @@
     if (!els.panelsPopover) return;
     closeHotkeysPopover();
     closeDecGroupsPopover();
+    closeBinGroupsPopover();
+    closeHexGroupsPopover();
     closePresetsPopover();
     hideEditorContextMenu();
     els.inputNewPanelName.value = '';
@@ -7703,7 +9052,25 @@
       if ([1, 2, 3].includes(Number(panel.decimalFreeBlockSize))) {
         payload.decimalFreeBlockSize = Number(panel.decimalFreeBlockSize);
       }
+      if ([1, 2, 3].includes(Number(panel.decimalFreeRows))) {
+        payload.decimalFreeRows = Number(panel.decimalFreeRows);
+      }
+    } else if (disc === 'hex') {
+      if (Number.isInteger(panel.hexLength)) payload.hexLength = panel.hexLength;
+      if ([1, 2, 3].includes(Number(panel.hexFreeBlockSize))) {
+        payload.hexFreeBlockSize = Number(panel.hexFreeBlockSize);
+      }
+      if ([1, 2, 3].includes(Number(panel.hexFreeRows))) {
+        payload.hexFreeRows = Number(panel.hexFreeRows);
+      }
     } else if (disc === 'binaries') {
+      if (Number.isInteger(panel.binaryLength)) payload.binaryLength = panel.binaryLength;
+      if ([1, 2, 3, 4].includes(Number(panel.binaryFreeBlockSize))) {
+        payload.binaryFreeBlockSize = Number(panel.binaryFreeBlockSize);
+      }
+      if ([1, 2, 3].includes(Number(panel.binaryFreeRows))) {
+        payload.binaryFreeRows = Number(panel.binaryFreeRows);
+      }
       if (Number.isInteger(panel.binaryChainCount)) payload.binaryChainCount = panel.binaryChainCount;
     }
     const safeName = sanitizeFilename(panel.name) || 'panel';
@@ -7722,9 +9089,25 @@
     if (disc === 'decimals') {
       if ([1, 2, 3].includes(Number(panel.decimalFreeBlockSize))) {
         config.decimalFreeBlockSize = Number(panel.decimalFreeBlockSize);
+        config.decimalCols = config.decimalFreeBlockSize;
+      }
+      if ([1, 2, 3].includes(Number(panel.decimalFreeRows))) {
+        config.decimalFreeRows = Number(panel.decimalFreeRows);
+        config.decimalRows = config.decimalFreeRows;
       }
       config.decimalLength = getPanelTargetCount(panel, 'decimals');
       syncAllowedDigitsFromCurrentGroups();
+    } else if (disc === 'hex') {
+      if ([1, 2, 3].includes(Number(panel.hexFreeBlockSize))) {
+        config.hexFreeBlockSize = Number(panel.hexFreeBlockSize);
+        config.hexCols = config.hexFreeBlockSize;
+      }
+      if ([1, 2, 3].includes(Number(panel.hexFreeRows))) {
+        config.hexFreeRows = Number(panel.hexFreeRows);
+        config.hexRows = config.hexFreeRows;
+      }
+      config.hexLength = getPanelTargetCount(panel, 'hex');
+      syncAllowedHexFromGroups();
     } else if (disc === 'binaries') {
       if ([1, 2, 3, 4].includes(Number(panel.binaryFreeBlockSize))) {
         config.binaryFreeBlockSize = Number(panel.binaryFreeBlockSize);
@@ -7739,10 +9122,10 @@
       config.binaryLength = getPanelTargetCount(panel, 'binaries');
     }
     if (!config.freeDraftSlotsByDiscipline) {
-      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
     }
     config.freeDraftSlotsByDiscipline[disc] = cloneSlots(panel.slots);
-    config[getActivePanelIdKey()] = panel.id;
+    config[getActivePanelIdKey(disc)] = panel.id;
     runtime.editorDirty = true;
     runtime.editorEnteredFromStandard = false;
     runtime.selectedSlots.clear();
@@ -7771,12 +9154,19 @@
     if (disc === 'decimals') {
       updatedPanel.decimalLength = config.decimalLength;
       updatedPanel.decimalFreeBlockSize = config.decimalFreeBlockSize;
+      updatedPanel.decimalFreeRows = config.decimalFreeRows;
+    } else if (disc === 'hex') {
+      updatedPanel.hexLength = config.hexLength;
+      updatedPanel.hexFreeBlockSize = config.hexFreeBlockSize;
+      updatedPanel.hexFreeRows = config.hexFreeRows;
     } else if (disc === 'binaries') {
-      updatedPanel.binaryChainCount = config.binaryChainCount;
+      updatedPanel.binaryLength = config.binaryLength;
+      updatedPanel.binaryFreeBlockSize = config.binaryFreeBlockSize;
+      updatedPanel.binaryFreeRows = config.binaryFreeRows;
     }
     panels[idx] = updatedPanel;
 
-    config[getActivePanelIdKey()] = panelId;
+    config[getActivePanelIdKey(disc)] = panelId;
     runtime.panelOverwriteMode = false;
     await persistPanels();
     await persistConfig();
@@ -8048,8 +9438,15 @@
       if (disc === 'decimals') {
         existing.decimalLength = config.decimalLength;
         existing.decimalFreeBlockSize = config.decimalFreeBlockSize;
+        existing.decimalFreeRows = config.decimalFreeRows;
+      } else if (disc === 'hex') {
+        existing.hexLength = config.hexLength;
+        existing.hexFreeBlockSize = config.hexFreeBlockSize;
+        existing.hexFreeRows = config.hexFreeRows;
       } else if (disc === 'binaries') {
-        existing.binaryChainCount = config.binaryChainCount;
+        existing.binaryLength = config.binaryLength;
+        existing.binaryFreeBlockSize = config.binaryFreeBlockSize;
+        existing.binaryFreeRows = config.binaryFreeRows;
       }
     } else {
       if (panels.length >= 100) {
@@ -8066,6 +9463,11 @@
       if (disc === 'decimals') {
         newPanel.decimalLength = config.decimalLength;
         newPanel.decimalFreeBlockSize = config.decimalFreeBlockSize;
+        newPanel.decimalFreeRows = config.decimalFreeRows;
+      } else if (disc === 'hex') {
+        newPanel.hexLength = config.hexLength;
+        newPanel.hexFreeBlockSize = config.hexFreeBlockSize;
+        newPanel.hexFreeRows = config.hexFreeRows;
       } else if (disc === 'binaries') {
         newPanel.binaryLength = config.binaryLength;
         newPanel.binaryFreeBlockSize = config.binaryFreeBlockSize;
@@ -8074,9 +9476,9 @@
       panels.push(newPanel);
     }
 
-    config[getActivePanelIdKey()] = savedId;
+    config[getActivePanelIdKey(disc)] = savedId;
     if (!config.freeDraftSlotsByDiscipline) {
-      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+      config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
     }
     config.freeDraftSlotsByDiscipline[disc] = cloneSlots(currentSlots);
     runtime.editorDirty = true;
@@ -8271,8 +9673,8 @@
       return slot;
     };
 
-    const isBinStacked = config.discipline === 'binaries' && getCurrentBinaryRows() > 1;
-    const binRowsPerStack = isBinStacked ? getCurrentBinaryRows() : 1;
+    const isStacked = getCurrentDisciplineRows(config.discipline) > 1;
+    const binRowsPerStack = isStacked ? getCurrentDisciplineRows(config.discipline) : 1;
 
     if (!config.snapToGrid || !els.layoutCanvas) {
       return buildStandardSlots(
@@ -8310,12 +9712,12 @@
     const maxCanvasRows = Math.max(6, Math.floor(86 / stepY));
 
     const hasMixedWidths = colsArr.slice(0, -1).some((c) => c !== colsArr[0]);
-    if (isBinStacked && !hasMixedWidths) {
+    if (isStacked && !hasMixedWidths) {
       return buildStandardSlots(
-        'binaries',
+        config.discipline,
         count,
-        getCurrentBinaryGroupSize(),
-        getBinaryStandardLayout(),
+        getCurrentDisciplineCols(),
+        getStandardLayoutForRows(binRowsPerStack),
         getEditorStandardRefDims()
       ).map(preserveSize);
     }
@@ -8474,15 +9876,16 @@
       const snapBefore = captureEditorSnapshot();
       pushEditorUndoSnapshot(snapBefore);
       const disc = config.discipline;
-      const defBlock = disc === 'decimals' ? config.decimalFreeBlockSize : config.binaryFreeBlockSize;
-      const totalLen = disc === 'decimals' ? config.decimalLength : config.binaryLength;
-      const binRows = disc === 'binaries' ? config.binaryFreeRows || config.binaryRows || 1 : 1;
-      const stdCount = Math.ceil(totalLen / (defBlock * binRows));
+      const defBlock = getCurrentDisciplineCols(disc);
+      const totalLen =
+        disc === 'decimals' ? config.decimalLength : disc === 'hex' ? config.hexLength : config.binaryLength;
+      const rows = getCurrentDisciplineRows(disc);
+      const stdCount = Math.ceil(totalLen / (defBlock * rows));
       const resetSlots = buildStandardSlots(
         disc,
         stdCount,
         defBlock,
-        disc === 'decimals' ? String(defBlock) : getBinaryStandardLayout(),
+        getStandardLayoutForRows(rows),
         getEditorStandardRefDims()
       );
       runtime.editorEnteredFromStandard = true;
@@ -8502,34 +9905,42 @@
   }
 
   function getSampleTextForSlot(idx, slotSizes = null, visibleSlots = null) {
-    if (config.discipline === 'decimals') {
-      if (Array.isArray(slotSizes)) {
-        let offset = 0;
-        for (let i = 0; i < idx; i++) {
-          offset += slotSizes[i] || 0;
-        }
-        const len = slotSizes[idx] || 0;
-        let sample = '';
-        for (let i = 0; i < len; i++) {
-          sample += (offset + i) % 10;
-        }
-        return sample;
-      }
-      const len = config.decimalFreeBlockSize;
-      let sample = '';
-      for (let i = 0; i < len; i++) {
-        sample += (idx * len + i) % 10;
-      }
-      return sample;
-    }
-    const baseCols = getCurrentBinaryGroupSize();
+    const disc = config.discipline;
+    const baseCols = getCurrentDisciplineCols(disc);
     const slotObj = Array.isArray(visibleSlots) ? visibleSlots[idx] : null;
-    const shape = getBinarySlotShape(slotObj, baseCols, getCurrentBinaryRows());
+    const shape = getBinarySlotShape(slotObj, baseCols, getCurrentDisciplineRows(disc));
     const len = Array.isArray(slotSizes) ? slotSizes[idx] || shape.size : shape.size;
     const rowCols = Math.max(1, shape.cols);
-    const mod = 1 << Math.min(rowCols, 12);
-    let out = '';
     const numRows = Math.max(1, Math.ceil(len / rowCols));
+    let out = '';
+
+    if (disc === 'decimals') {
+      let offset = 0;
+      if (Array.isArray(slotSizes)) {
+        for (let i = 0; i < idx; i++) offset += slotSizes[i] || 0;
+      } else {
+        offset = idx * len;
+      }
+      for (let i = 0; i < len; i++) {
+        out += (offset + i) % 10;
+      }
+      return out;
+    }
+
+    if (disc === 'hex') {
+      let offset = 0;
+      if (Array.isArray(slotSizes)) {
+        for (let i = 0; i < idx; i++) offset += slotSizes[i] || 0;
+      } else {
+        offset = idx * len;
+      }
+      for (let i = 0; i < len; i++) {
+        out += HEX_DIGITS[(offset + i) % 16];
+      }
+      return out;
+    }
+
+    const mod = 1 << Math.min(rowCols, 12);
     for (let r = 0; r < numRows; r++) {
       const val = ((idx * Math.max(1, shape.rows) + r) % mod).toString(2).padStart(rowCols, '0');
       out += val.slice(-rowCols);
@@ -8707,11 +10118,15 @@
 
     const slotSizes = getActiveFreeSlotSizes(visibleSlots);
     const baseGroupSize = getCurrentCharsPerItem();
-    const baseBinRows = config.discipline === 'binaries' ? getCurrentBinaryRows() : 1;
-    const legacyFlat =
-      config.discipline === 'binaries' &&
-      isLegacyFlatBinarySlots(visibleSlots, config.binaryLength, baseGroupSize, baseBinRows);
-    const effBinRows = legacyFlat ? 1 : baseBinRows;
+    const baseRows = getCurrentDisciplineRows(config.discipline);
+    const totalLenForDisc =
+      config.discipline === 'decimals'
+        ? config.decimalLength
+        : config.discipline === 'hex'
+          ? config.hexLength
+          : config.binaryLength;
+    const legacyFlat = isLegacyFlatBinarySlots(visibleSlots, totalLenForDisc, baseGroupSize, baseRows);
+    const effBinRows = legacyFlat ? 1 : baseRows;
 
     visibleSlots.forEach((slot, idx) => {
       const sampleText = getSampleTextForSlot(idx, slotSizes, visibleSlots);
@@ -9431,6 +10846,12 @@
     });
   }
 
+  if (els.hexGroupsPopover) {
+    els.hexGroupsPopover.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+  }
+
   document.addEventListener('click', () => {
     if (els.desktopMenuPopover && !els.desktopMenuPopover.classList.contains('hidden')) {
       closeDesktopMenu();
@@ -9443,6 +10864,9 @@
     }
     if (els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
       closeBinGroupsPopover();
+    }
+    if (els.hexGroupsPopover && !els.hexGroupsPopover.classList.contains('hidden')) {
+      closeHexGroupsPopover();
     }
     if (!els.presetsPopover.classList.contains('hidden')) {
       closePresetsPopover();
@@ -9458,6 +10882,8 @@
   els.btnToggleHotkeys.addEventListener('click', (e) => {
     e.stopPropagation();
     closeDecGroupsPopover();
+    closeBinGroupsPopover();
+    closeHexGroupsPopover();
     closePresetsPopover();
     const willOpen = els.hotkeysConfigBody.classList.contains('hidden');
     if (willOpen) {
@@ -9487,6 +10913,8 @@
   function openPresetsPopoverPanel({ focusInput = !isMobileViewport() } = {}) {
     closeHotkeysPopover();
     closeDecGroupsPopover();
+    closeBinGroupsPopover();
+    closeHexGroupsPopover();
     els.inputPresetName.value = '';
     runtime.presetOverwriteMode = false;
     runtime.renamingPresetId = null;
@@ -9610,8 +11038,10 @@
   els.btnDecGroupsAll.addEventListener('click', () => {
     abortTrainingToIdle();
     runtime.lastDecGroupAnchor = null;
-    const size = getCurrentDecimalGroupSize();
-    config.allowedDecimalGroupsBySize[size] = null;
+    const cols = getCurrentDecimalGroupSize();
+    const rows = getCurrentDecimalRows();
+    if (cols * rows > 3) return;
+    setCustomDecimalGroupPool(cols, rows, null);
     syncAllowedDigitsFromCurrentGroups();
     showWarning('');
     persistConfig();
@@ -9623,8 +11053,10 @@
   els.btnDecGroupsNone.addEventListener('click', () => {
     abortTrainingToIdle();
     runtime.lastDecGroupAnchor = null;
-    const size = getCurrentDecimalGroupSize();
-    config.allowedDecimalGroupsBySize[size] = [];
+    const cols = getCurrentDecimalGroupSize();
+    const rows = getCurrentDecimalRows();
+    if (cols * rows > 3) return;
+    setCustomDecimalGroupPool(cols, rows, []);
     syncAllowedDigitsFromCurrentGroups();
     persistConfig();
     renderDecimalPool();
@@ -9643,7 +11075,9 @@
       startY: 0,
       lastX: 0,
       lastY: 0,
-      size: 0,
+      cols: 2,
+      rows: 1,
+      size: 2,
       allGroups: [],
       baseSet: null,
       startIdx: -1,
@@ -9659,8 +11093,8 @@
       }
     }
 
-    function getInitialActiveSet(size, allGroups) {
-      const current = getCustomDecimalGroupPool(size);
+    function getInitialActiveSet(cols, rows, allGroups) {
+      const current = getCustomDecimalGroupPool(cols, rows);
       const digitSet = new Set(config.allowedDecimals);
       const initialList =
         current === null
@@ -9685,15 +11119,20 @@
       delete runtime.savedCustomGroupsByDigit;
       runtime.savedCustomGroupsByDigit = {};
       runtime.lastDecGroupAnchor = {
+        key: getDecimalGroupPoolKey(dragState.cols, dragState.rows),
         size: dragState.size,
         code: dragState.allGroups[endIdx],
         active: dragState.targetActive
       };
 
       if (nextSet.size === dragState.allGroups.length) {
-        config.allowedDecimalGroupsBySize[dragState.size] = null;
+        setCustomDecimalGroupPool(dragState.cols, dragState.rows, null);
       } else {
-        config.allowedDecimalGroupsBySize[dragState.size] = dragState.allGroups.filter((g) => nextSet.has(g));
+        setCustomDecimalGroupPool(
+          dragState.cols,
+          dragState.rows,
+          dragState.allGroups.filter((g) => nextSet.has(g))
+        );
       }
 
       syncAllowedDigitsFromCurrentGroups();
@@ -9782,15 +11221,20 @@
 
         dragState.holdTimer = setTimeout(() => {
           dragState.holdTimer = null;
-          const size = getCurrentDecimalGroupSize();
+          const cols = getCurrentDecimalGroupSize();
+          const rows = getCurrentDecimalRows();
+          const size = cols * rows;
+          if (size > 3) return;
           const allGroups = generateAllDecimalGroups(size);
           const startIdx = allGroups.indexOf(chip.dataset.group);
           if (startIdx === -1) return;
           abortTrainingToIdle();
           dragState.active = true;
+          dragState.cols = cols;
+          dragState.rows = rows;
           dragState.size = size;
           dragState.allGroups = allGroups;
-          dragState.baseSet = getInitialActiveSet(size, allGroups);
+          dragState.baseSet = getInitialActiveSet(cols, rows, allGroups);
           dragState.startIdx = startIdx;
           dragState.lastEndIdx = -1;
           dragState.targetActive = !dragState.baseSet.has(chip.dataset.group);
@@ -10043,6 +11487,218 @@
     });
   })();
 
+  let hexGroupsDragSuppressClickUntil = 0;
+
+  // Selección por pulsación larga + arrastre con auto-scroll en móvil (#hex-groups-grid)
+  (() => {
+    if (!els.hexGroupsGrid) return;
+    const dragState = {
+      holdTimer: null,
+      active: false,
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastY: 0,
+      cols: 2,
+      rows: 1,
+      allGroups: [],
+      baseSet: null,
+      startIdx: -1,
+      lastEndIdx: -1,
+      targetActive: true,
+      scrollRaf: null
+    };
+
+    function clearHoldTimer() {
+      if (dragState.holdTimer) {
+        clearTimeout(dragState.holdTimer);
+        dragState.holdTimer = null;
+      }
+    }
+
+    function getInitialActiveSet(cols, rows, allGroups) {
+      const current = getCustomHexGroupPool(cols, rows);
+      const hexSet = new Set(getActiveHexPool());
+      const initialList =
+        current === null
+          ? hexSet.size === 16
+            ? allGroups
+            : allGroups.filter((g) => g.split('').every((ch) => hexSet.has(ch)))
+          : current;
+      return new Set(initialList);
+    }
+
+    function applyRangeSelection(endIdx) {
+      if (endIdx === -1 || endIdx === dragState.lastEndIdx) return;
+      dragState.lastEndIdx = endIdx;
+      const nextSet = new Set(dragState.baseSet);
+      const from = Math.min(dragState.startIdx, endIdx);
+      const to = Math.max(dragState.startIdx, endIdx);
+      for (let i = from; i <= to; i++) {
+        if (dragState.targetActive) nextSet.add(dragState.allGroups[i]);
+        else nextSet.delete(dragState.allGroups[i]);
+      }
+
+      const key = getHexGroupPoolKey(dragState.cols, dragState.rows);
+      runtime.savedCustomHexGroupsByDigit = {};
+      runtime.lastHexGroupAnchor = {
+        key,
+        code: dragState.allGroups[endIdx],
+        active: dragState.targetActive
+      };
+
+      if (!config.allowedHexGroupsByKey) config.allowedHexGroupsByKey = {};
+      if (nextSet.size === dragState.allGroups.length) {
+        delete config.allowedHexGroupsByKey[key];
+      } else {
+        config.allowedHexGroupsByKey[key] = dragState.allGroups.filter((g) => nextSet.has(g));
+      }
+
+      syncAllowedHexFromGroups(dragState.cols, dragState.rows);
+      showWarning('');
+      renderHexPool();
+      renderIdlePreview();
+
+      els.hexGroupsGrid.querySelectorAll('.dec-group-chip').forEach((chip) => {
+        chip.classList.toggle('active', nextSet.has(chip.dataset.group));
+      });
+      if (els.hexGroupsCount) {
+        els.hexGroupsCount.textContent = `(${nextSet.size}/${dragState.allGroups.length})`;
+      }
+      updateHexGroupsButtonState();
+    }
+
+    function updateAtPoint(clientX, clientY) {
+      const rect = els.hexGroupsGrid.getBoundingClientRect();
+      const probeX = Math.min(rect.right - 6, Math.max(rect.left + 6, clientX));
+      const probeY = Math.min(rect.bottom - 6, Math.max(rect.top + 6, clientY));
+      const hit = document.elementFromPoint(probeX, probeY);
+      const chip = hit ? hit.closest('.dec-group-chip') : null;
+      if (!chip || !els.hexGroupsGrid.contains(chip)) return;
+      const idx = dragState.allGroups.indexOf(chip.dataset.group);
+      if (idx !== -1) applyRangeSelection(idx);
+    }
+
+    function stepAutoScroll() {
+      if (!dragState.active) {
+        dragState.scrollRaf = null;
+        return;
+      }
+      const rect = els.hexGroupsGrid.getBoundingClientRect();
+      const edgeZone = 38;
+      let speed = 0;
+      if (dragState.lastY > rect.bottom - edgeZone) {
+        const ratio = Math.min(1.8, (dragState.lastY - (rect.bottom - edgeZone)) / edgeZone);
+        speed = 3 + ratio * 7;
+      } else if (dragState.lastY < rect.top + edgeZone) {
+        const ratio = Math.min(1.8, (rect.top + edgeZone - dragState.lastY) / edgeZone);
+        speed = -(3 + ratio * 7);
+      }
+
+      if (speed !== 0) {
+        const prevScroll = els.hexGroupsGrid.scrollTop;
+        els.hexGroupsGrid.scrollTop += speed;
+        if (els.hexGroupsGrid.scrollTop !== prevScroll) {
+          updateAtPoint(dragState.lastX, dragState.lastY);
+        }
+        dragState.scrollRaf = requestAnimationFrame(stepAutoScroll);
+      } else {
+        dragState.scrollRaf = null;
+      }
+    }
+
+    function ensureAutoScroll() {
+      if (dragState.active && !dragState.scrollRaf) {
+        dragState.scrollRaf = requestAnimationFrame(stepAutoScroll);
+      }
+    }
+
+    function finishDragSelection() {
+      clearHoldTimer();
+      if (!dragState.active) return;
+      dragState.active = false;
+      if (dragState.scrollRaf) {
+        cancelAnimationFrame(dragState.scrollRaf);
+        dragState.scrollRaf = null;
+      }
+      els.hexGroupsGrid.classList.remove('is-drag-selecting');
+      hexGroupsDragSuppressClickUntil = performance.now() + 400;
+      persistConfig();
+      renderHexGroupsPopover();
+    }
+
+    els.hexGroupsGrid.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!isMobileViewport() || e.touches.length !== 1) return;
+        const chip = e.target.closest('.dec-group-chip');
+        if (!chip) return;
+        const t = e.touches[0];
+        clearHoldTimer();
+        dragState.startX = t.clientX;
+        dragState.startY = t.clientY;
+        dragState.lastX = t.clientX;
+        dragState.lastY = t.clientY;
+
+        dragState.holdTimer = setTimeout(() => {
+          dragState.holdTimer = null;
+          const cols = getCurrentHexGroupSize();
+          const rows = getCurrentHexRows();
+          const totalLen = cols * rows;
+          if (totalLen > 3) return;
+          const allGroups = generateAllHexGroups(totalLen);
+          const startIdx = allGroups.indexOf(chip.dataset.group);
+          if (startIdx === -1) return;
+          abortTrainingToIdle();
+          dragState.active = true;
+          dragState.cols = cols;
+          dragState.rows = rows;
+          dragState.allGroups = allGroups;
+          dragState.baseSet = getInitialActiveSet(cols, rows, allGroups);
+          dragState.startIdx = startIdx;
+          dragState.lastEndIdx = -1;
+          dragState.targetActive = !dragState.baseSet.has(chip.dataset.group);
+          els.hexGroupsGrid.classList.add('is-drag-selecting');
+          if (navigator.vibrate) navigator.vibrate(15);
+          applyRangeSelection(startIdx);
+        }, 260);
+      },
+      { passive: true }
+    );
+
+    els.hexGroupsGrid.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length !== 1) {
+          finishDragSelection();
+          return;
+        }
+        const t = e.touches[0];
+        dragState.lastX = t.clientX;
+        dragState.lastY = t.clientY;
+        if (!dragState.active) {
+          if (
+            dragState.holdTimer &&
+            (Math.abs(t.clientX - dragState.startX) > 10 || Math.abs(t.clientY - dragState.startY) > 10)
+          ) {
+            clearHoldTimer();
+          }
+          return;
+        }
+        e.preventDefault();
+        updateAtPoint(t.clientX, t.clientY);
+        ensureAutoScroll();
+      },
+      { passive: false }
+    );
+
+    els.hexGroupsGrid.addEventListener('touchend', finishDragSelection, { passive: true });
+    els.hexGroupsGrid.addEventListener('touchcancel', finishDragSelection, { passive: true });
+    els.hexGroupsGrid.addEventListener('contextmenu', (e) => {
+      if (isMobileViewport()) e.preventDefault();
+    });
+  })();
+
   els.triggerBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       abortTrainingToIdle();
@@ -10063,47 +11719,61 @@
     syncUI();
   });
 
+  function switchNumberSystem(nextDisc) {
+    if (!NUMBER_SYSTEMS.includes(nextDisc) || nextDisc === config.discipline) return;
+    abortTrainingToIdle();
+    closeDecGroupsPopover();
+    closeBinGroupsPopover();
+    closeHexGroupsPopover();
+
+    saveCurrentIntoActiveTimeSlot(config.discipline);
+
+    config.discipline = nextDisc;
+    runtime.draftSlots = null;
+    runtime.editorClipboard = null;
+    runtime.presetOverwriteMode = false;
+    runtime.renamingPresetId = null;
+    els.inputPresetName.value = '';
+    showWarning('');
+
+    const lockedMode = config.mode;
+    const nextSlot = getActiveTimeSlot(nextDisc);
+    const savedNextProfile = config.timeProfiles?.[nextDisc]?.[nextSlot];
+    if (savedNextProfile) {
+      applyDisciplineProfile(savedNextProfile, nextDisc);
+      if (nextSlot === '1') config.duration = 1;
+      else if (nextSlot === '4') config.duration = 4;
+    } else {
+      config.zenAnchor = { x: 50, y: 50 };
+    }
+    config.mode = lockedMode;
+
+    persistConfig();
+
+    if (runtime.phase !== 'IDLE') {
+      goToIdle();
+    } else {
+      syncUI();
+    }
+
+    if (!els.presetsPopover.classList.contains('hidden')) {
+      renderPresetsPopover();
+    }
+  }
+
   els.tabs.forEach((btn) => {
     btn.addEventListener('click', () => {
       closeMobileDrawers();
-      abortTrainingToIdle();
-      const nextDisc = btn.dataset.discipline;
-      if (nextDisc === config.discipline) return;
-
-      saveCurrentIntoActiveTimeSlot(config.discipline);
-
-      config.discipline = nextDisc;
-      runtime.draftSlots = null;
-      runtime.editorClipboard = null;
-      runtime.presetOverwriteMode = false;
-      runtime.renamingPresetId = null;
-      els.inputPresetName.value = '';
-      showWarning('');
-
-      const nextSlot = getActiveTimeSlot(nextDisc);
-      const savedNextProfile = config.timeProfiles?.[nextDisc]?.[nextSlot];
-      if (savedNextProfile) {
-        applyDisciplineProfile(savedNextProfile, nextDisc);
-        if (nextSlot === '1') config.duration = 1;
-        else if (nextSlot === '4') config.duration = 4;
-      } else {
-        config.zenAnchor = { x: 50, y: 50 };
-      }
-
-      persistConfig();
-
-      // Al cambiar de disciplina siempre vuelve a la pantalla principal (cierra el editor si estaba abierto)
-      if (runtime.phase !== 'IDLE') {
-        goToIdle();
-      } else {
-        syncUI();
-      }
-
-      if (!els.presetsPopover.classList.contains('hidden')) {
-        renderPresetsPopover();
-      }
     });
   });
+
+  if (els.numSysBtns) {
+    els.numSysBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchNumberSystem(btn.dataset.numSys);
+      });
+    });
+  }
 
   if (els.btnToggleTheme) {
     els.btnToggleTheme.addEventListener('click', () => {
@@ -10270,7 +11940,9 @@
       if (document.querySelector('.modal-backdrop:not(.hidden)')) return false;
       if (
         target &&
-        target.closest('input:not(.recall-slot-input[readonly]), textarea, select, [contenteditable="true"], #dec-groups-grid')
+        target.closest(
+          'input:not(.recall-slot-input[readonly]), textarea, select, [contenteditable="true"], #dec-groups-grid, #bin-groups-grid, #hex-groups-grid'
+        )
       ) {
         return false;
       }
@@ -10661,23 +12333,14 @@
     if (runtime.phase !== 'EDITOR' || !runtime.editorEnteredFromStandard || runtime.editorDirty) {
       return;
     }
-    const disc = config.discipline;
-    if (disc === 'decimals') {
-      const blk = config.decimalFreeBlockSize || 2;
-      const cnt = getSlotCountForCurrentConfig();
-      setEditorTargetSlots(buildCompactRowSlots(cnt, blk, getEditorStandardRefDims(cnt)), {
-        markDirty: false
-      });
-    } else {
-      const cols = config.binaryFreeBlockSize || config.binaryCols || 3;
-      const rows = config.binaryFreeRows || config.binaryRows || 1;
-      const cnt = Math.ceil(config.binaryLength / (cols * rows));
-      const layout = rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
-      setEditorTargetSlots(
-        buildStandardSlots('binaries', cnt, cols, layout, getEditorStandardRefDims(cnt)),
-        { markDirty: false }
-      );
-    }
+    const cols = getCurrentDisciplineCols();
+    const rows = getCurrentDisciplineRows();
+    const cnt = getSlotCountForCurrentConfig();
+    const layout = getStandardLayoutForRows(rows);
+    setEditorTargetSlots(
+      buildStandardSlots(config.discipline, cnt, cols, layout, getEditorStandardRefDims(cnt)),
+      { markDirty: false }
+    );
   }
 
   // Decimales
@@ -10717,20 +12380,23 @@
     syncUI();
   });
 
-  els.decGroupBtns.forEach((btn) => {
+  els.decColsBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       abortTrainingToIdle();
-      const nextSize = Number(btn.dataset.group);
+      const nextCols = Number(btn.dataset.cols);
+      config.decimalCols = nextCols;
       if (runtime.phase === 'EDITOR') {
-        if (config.decimalFreeBlockSize !== nextSize) {
+        if (config.decimalFreeBlockSize !== nextCols) {
           pushEditorUndoSnapshot(captureEditorSnapshot());
-          config.decimalFreeBlockSize = nextSize;
+          config.decimalFreeBlockSize = nextCols;
+          const rows = config.decimalFreeRows || config.decimalRows || 1;
           if (runtime.editorEnteredFromStandard && !runtime.editorDirty) {
-            runtime.editorStandardBaseline = btn.dataset.group;
+            runtime.editorStandardBaseline = String(nextCols);
           }
-          const newCount = getSlotCountForCurrentConfig();
+          const newCount = Math.ceil(config.decimalLength / (nextCols * rows));
+          const layout = getStandardLayoutForRows(rows);
           setEditorTargetSlots(
-            buildCompactRowSlots(newCount, nextSize, getEditorStandardRefDims(newCount)),
+            buildStandardSlots('decimals', newCount, nextCols, layout, getEditorStandardRefDims(newCount)),
             {
               markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
             }
@@ -10738,7 +12404,7 @@
           runtime.selectedSlots.clear();
         }
       } else {
-        config.decimalGrouping = btn.dataset.group;
+        config.decimalGrouping = String(nextCols);
       }
       runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
       syncAllowedDigitsFromCurrentGroups();
@@ -10748,25 +12414,31 @@
     });
   });
 
-  els.decBlockBtns.forEach((btn) => {
+  els.decRowsBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       abortTrainingToIdle();
-      const newBlockSize = Number(btn.dataset.block);
-      if (config.decimalFreeBlockSize === newBlockSize) return;
-
+      const nextRows = Number(btn.dataset.rows);
+      config.decimalRows = nextRows;
       if (runtime.phase === 'EDITOR') {
         pushEditorUndoSnapshot(captureEditorSnapshot());
+        config.decimalFreeRows = nextRows;
+        const cols = getCurrentDecimalGroupSize();
+        const newCount = Math.ceil(config.decimalLength / (cols * nextRows));
+        const layout = getStandardLayoutForRows(nextRows);
+        setEditorTargetSlots(
+          buildStandardSlots('decimals', newCount, cols, layout, getEditorStandardRefDims(newCount)),
+          {
+            markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+          }
+        );
+        runtime.selectedSlots.clear();
+      } else {
+        config.decimalGrouping = String(getCurrentDecimalGroupSize());
       }
-
-      config.decimalFreeBlockSize = newBlockSize;
       runtime.decGroupsRenderLimit = GROUPS_RENDER_BATCH;
       syncAllowedDigitsFromCurrentGroups();
-
-      const newCount = getSlotCountForCurrentConfig();
-      const freshSlots = buildCompactRowSlots(newCount, newBlockSize);
-      setEditorTargetSlots(freshSlots);
-
-      runtime.selectedSlots.clear();
+      showWarning('');
+      persistConfig();
       syncUI();
     });
   });
@@ -10780,6 +12452,7 @@
     VALID_GROUP_SIZES.forEach((size) => {
       config.allowedDecimalGroupsBySize[size] = null;
     });
+    config.allowedDecimalGroupsByKey = {};
     showWarning('');
     persistConfig();
     syncUI();
@@ -10794,6 +12467,7 @@
     VALID_GROUP_SIZES.forEach((size) => {
       config.allowedDecimalGroupsBySize[size] = null;
     });
+    config.allowedDecimalGroupsByKey = {};
     persistConfig();
     syncUI();
   });
@@ -10838,6 +12512,8 @@
   function changeActiveDisciplineCount(delta) {
     if (config.discipline === 'decimals') {
       changeDecimalLength(delta);
+    } else if (config.discipline === 'hex') {
+      changeHexLength(delta);
     } else {
       changeBinaryLength(delta);
     }
@@ -10861,13 +12537,23 @@
           pushEditorUndoSnapshot(captureEditorSnapshot());
         }
         config.decimalLength = nextVal;
+        refreshUntouchedEditorMatrixIfNeeded();
         syncActivePanelMatch('decimals');
+      } else if (config.discipline === 'hex') {
+        const nextVal = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 12;
+        if (runtime.phase === 'EDITOR' && nextVal !== config.hexLength) {
+          pushEditorUndoSnapshot(captureEditorSnapshot());
+        }
+        config.hexLength = nextVal;
+        refreshUntouchedEditorMatrixIfNeeded();
+        syncActivePanelMatch('hex');
       } else {
         const nextVal = Number.isFinite(val) ? Math.min(504, Math.max(1, val)) : 12;
         if (runtime.phase === 'EDITOR' && nextVal !== config.binaryLength) {
           pushEditorUndoSnapshot(captureEditorSnapshot());
         }
         config.binaryLength = nextVal;
+        refreshUntouchedEditorMatrixIfNeeded();
         syncActivePanelMatch('binaries');
       }
       persistConfig();
@@ -10998,9 +12684,12 @@
       e.stopPropagation();
       closeHotkeysPopover();
       closePresetsPopover();
+      closeDecGroupsPopover();
+      closeHexGroupsPopover();
       const willOpen = els.binGroupsPopover.classList.contains('hidden');
       if (willOpen) {
         runtime.binGroupsRenderLimit = GROUPS_RENDER_BATCH;
+        if (els.inputBinGroupsSearch) els.inputBinGroupsSearch.value = '';
         els.binGroupsPopover.classList.remove('hidden');
         renderBinGroupsPopover();
         if (els.inputBinGroupsSearch && !isMobileViewport()) {
@@ -11064,6 +12753,215 @@
       persistConfig();
       renderBinaryPool();
       renderBinGroupsPopover();
+      renderIdlePreview();
+    });
+  }
+
+  // Hexadecimal
+  function changeHexLength(delta) {
+    abortTrainingToIdle();
+    const nextVal = Math.min(200, Math.max(1, config.hexLength + delta));
+    if (nextVal === config.hexLength) return;
+    if (runtime.phase === 'EDITOR') {
+      pushEditorUndoSnapshot(captureEditorSnapshot());
+    }
+    config.hexLength = nextVal;
+    refreshUntouchedEditorMatrixIfNeeded();
+    syncActivePanelMatch('hex');
+    persistConfig();
+    syncUI();
+  }
+
+  if (els.btnHexLenDec && els.btnHexLenInc && els.inputHexLength) {
+    bindHoldStepperButton(els.btnHexLenDec, () => changeHexLength(-1));
+    bindHoldStepperButton(els.btnHexLenInc, () => changeHexLength(1));
+    setupNumberInputControls(els.inputHexLength, (delta) => changeHexLength(delta));
+
+    els.inputHexLength.addEventListener('input', () => {
+      if (isTrainingPhase()) abortTrainingToIdle();
+    });
+
+    els.inputHexLength.addEventListener('change', () => {
+      abortTrainingToIdle();
+      const val = parseInt(els.inputHexLength.value, 10);
+      const nextVal = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 12;
+      if (runtime.phase === 'EDITOR' && nextVal !== config.hexLength) {
+        pushEditorUndoSnapshot(captureEditorSnapshot());
+      }
+      config.hexLength = nextVal;
+      refreshUntouchedEditorMatrixIfNeeded();
+      syncActivePanelMatch('hex');
+      persistConfig();
+      syncUI();
+    });
+  }
+
+  els.hexColsBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      abortTrainingToIdle();
+      const nextCols = Number(btn.dataset.cols);
+      config.hexCols = nextCols;
+      if (runtime.phase === 'EDITOR') {
+        if (config.hexFreeBlockSize !== nextCols) {
+          pushEditorUndoSnapshot(captureEditorSnapshot());
+          config.hexFreeBlockSize = nextCols;
+          const rows = config.hexFreeRows || config.hexRows || 1;
+          if (runtime.editorEnteredFromStandard && !runtime.editorDirty) {
+            runtime.editorStandardBaseline = 'grid';
+          }
+          const newCount = Math.ceil(config.hexLength / (nextCols * rows));
+          const layout = getStandardLayoutForRows(rows);
+          setEditorTargetSlots(
+            buildStandardSlots('hex', newCount, nextCols, layout, getEditorStandardRefDims(newCount)),
+            {
+              markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+            }
+          );
+          runtime.selectedSlots.clear();
+        }
+      } else {
+        config.hexGrouping = 'grid';
+      }
+      runtime.hexGroupsRenderLimit = GROUPS_RENDER_BATCH;
+      syncAllowedHexFromGroups();
+      showWarning('');
+      persistConfig();
+      syncUI();
+    });
+  });
+
+  els.hexRowsBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      abortTrainingToIdle();
+      const nextRows = Number(btn.dataset.rows);
+      config.hexRows = nextRows;
+      if (runtime.phase === 'EDITOR') {
+        pushEditorUndoSnapshot(captureEditorSnapshot());
+        config.hexFreeRows = nextRows;
+        const cols = getCurrentHexGroupSize();
+        const newCount = Math.ceil(config.hexLength / (cols * nextRows));
+        const layout = getStandardLayoutForRows(nextRows);
+        setEditorTargetSlots(
+          buildStandardSlots('hex', newCount, cols, layout, getEditorStandardRefDims(newCount)),
+          {
+            markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
+          }
+        );
+        runtime.selectedSlots.clear();
+      } else {
+        config.hexGrouping = 'grid';
+      }
+      runtime.hexGroupsRenderLimit = GROUPS_RENDER_BATCH;
+      syncAllowedHexFromGroups();
+      showWarning('');
+      persistConfig();
+      syncUI();
+    });
+  });
+
+  if (els.btnHexPoolAll) {
+    els.btnHexPoolAll.addEventListener('click', (e) => {
+      e.stopPropagation();
+      abortTrainingToIdle();
+      runtime.lastHexGroupAnchor = null;
+      runtime.savedCustomHexGroupsByDigit = {};
+      config.allowedHex = [...HEX_DIGITS];
+      config.allowedHexGroupsByKey = {};
+      showWarning('');
+      persistConfig();
+      syncUI();
+    });
+  }
+
+  if (els.btnHexPoolNone) {
+    els.btnHexPoolNone.addEventListener('click', (e) => {
+      e.stopPropagation();
+      abortTrainingToIdle();
+      runtime.lastHexGroupAnchor = null;
+      runtime.savedCustomHexGroupsByDigit = {};
+      config.allowedHex = [];
+      config.allowedHexGroupsByKey = {};
+      persistConfig();
+      syncUI();
+    });
+  }
+
+  if (els.btnHexGroupsSettings && els.hexGroupsPopover) {
+    els.btnHexGroupsSettings.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeHotkeysPopover();
+      closePresetsPopover();
+      closeDecGroupsPopover();
+      closeBinGroupsPopover();
+      const willOpen = els.hexGroupsPopover.classList.contains('hidden');
+      if (willOpen) {
+        runtime.hexGroupsRenderLimit = GROUPS_RENDER_BATCH;
+        if (els.inputHexGroupsSearch) els.inputHexGroupsSearch.value = '';
+        els.hexGroupsPopover.classList.remove('hidden');
+        renderHexGroupsPopover();
+        if (els.inputHexGroupsSearch && !isMobileViewport()) {
+          els.inputHexGroupsSearch.focus();
+        }
+      } else {
+        closeHexGroupsPopover();
+      }
+    });
+  }
+
+  if (els.btnCloseHexGroups) {
+    els.btnCloseHexGroups.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeHexGroupsPopover();
+    });
+  }
+
+  if (els.inputHexGroupsSearch) {
+    els.inputHexGroupsSearch.addEventListener('input', () => {
+      runtime.hexGroupsRenderLimit = GROUPS_RENDER_BATCH;
+      renderHexGroupsPopover();
+    });
+  }
+
+  if (els.btnHexGroupsMore) {
+    els.btnHexGroupsMore.addEventListener('click', () => {
+      runtime.hexGroupsRenderLimit += GROUPS_RENDER_BATCH;
+      renderHexGroupsPopover();
+    });
+  }
+
+  if (els.btnHexGroupsAll) {
+    els.btnHexGroupsAll.addEventListener('click', () => {
+      abortTrainingToIdle();
+      runtime.lastHexGroupAnchor = null;
+      const cols = getCurrentHexGroupSize();
+      const rows = getCurrentHexRows();
+      if (cols * rows > 3) return;
+      const key = getHexGroupPoolKey(cols, rows);
+      if (!config.allowedHexGroupsByKey) config.allowedHexGroupsByKey = {};
+      delete config.allowedHexGroupsByKey[key];
+      syncAllowedHexFromGroups(cols, rows);
+      showWarning('');
+      persistConfig();
+      renderHexPool();
+      renderHexGroupsPopover();
+      renderIdlePreview();
+    });
+  }
+
+  if (els.btnHexGroupsNone) {
+    els.btnHexGroupsNone.addEventListener('click', () => {
+      abortTrainingToIdle();
+      runtime.lastHexGroupAnchor = null;
+      const cols = getCurrentHexGroupSize();
+      const rows = getCurrentHexRows();
+      if (cols * rows > 3) return;
+      const key = getHexGroupPoolKey(cols, rows);
+      if (!config.allowedHexGroupsByKey) config.allowedHexGroupsByKey = {};
+      config.allowedHexGroupsByKey[key] = [];
+      syncAllowedHexFromGroups(cols, rows);
+      persistConfig();
+      renderHexPool();
+      renderHexGroupsPopover();
       renderIdlePreview();
     });
   }
@@ -11165,7 +13063,7 @@
     const keyLower = e.key.toLowerCase();
     const lookup = window.CasilleroManager.getHotkeyLookup(
       config.discipline,
-      config.binaryBitLength
+      getCurrentDisciplineCols()
     );
     const lookupKeys = Object.keys(lookup);
     const isPrefixOfLonger = (seq) =>
@@ -11222,8 +13120,17 @@
     // 2) Procesar la tecla actual
     const mapped = lookup[keyLower];
     const isDirectDigit =
-      config.discipline === 'binaries' ? /^[01]$/.test(e.key) : /^[0-9]$/.test(e.key);
-    const toInsert = mapped ?? (isDirectDigit ? e.key : null);
+      config.discipline === 'binaries'
+        ? /^[01]$/.test(e.key)
+        : config.discipline === 'hex'
+          ? /^[0-9a-fA-F]$/.test(e.key)
+          : /^[0-9]$/.test(e.key);
+    const directChar = isDirectDigit
+      ? config.discipline === 'hex'
+        ? e.key.toUpperCase()
+        : e.key
+      : null;
+    const toInsert = mapped ?? directChar;
     const canExtend = isPrefixOfLonger(keyLower);
 
     if (!toInsert && !canExtend) {
@@ -11255,21 +13162,33 @@
         runtime.editorEnteredFromStandard = true;
         runtime.editorDirty = false;
         runtime.editorStandardBaseline = config.decimalGrouping;
-        config.decimalFreeBlockSize = Number(config.decimalGrouping) || 2;
+        config.decimalFreeBlockSize = config.decimalCols || Number(config.decimalGrouping) || 2;
+        config.decimalFreeRows = config.decimalRows || 1;
         config.decimalGrouping = 'free';
         config.activeDecimalPanelId = null;
         if (!config.freeDraftSlotsByDiscipline) {
-          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
         }
-        const count = getSlotCountForCurrentConfig();
+        const cols = config.decimalFreeBlockSize || 2;
+        const rows = config.decimalFreeRows || 1;
+        const count = Math.ceil(config.decimalLength / (cols * rows));
+        const layout = getStandardLayoutForRows(rows);
         config.freeDraftSlotsByDiscipline.decimals = cloneSlots(
-          buildCompactRowSlots(count, config.decimalFreeBlockSize, getEditorStandardRefDims())
+          buildStandardSlots('decimals', count, cols, layout, getEditorStandardRefDims())
         );
         persistConfig();
+        syncUI();
       } else {
         runtime.editorEnteredFromStandard = false;
         runtime.editorDirty = true;
         runtime.editorStandardBaseline = null;
+        if ([1, 2, 3].includes(Number(config.decimalFreeBlockSize))) {
+          config.decimalCols = Number(config.decimalFreeBlockSize);
+        }
+        if ([1, 2, 3].includes(Number(config.decimalFreeRows))) {
+          config.decimalRows = Number(config.decimalFreeRows);
+        }
+        syncUI();
       }
       openEditor();
     });
@@ -11289,12 +13208,12 @@
         config.binaryGrouping = 'free';
         config.activeBinaryPanelId = null;
         if (!config.freeDraftSlotsByDiscipline) {
-          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
         }
         const cols = config.binaryFreeBlockSize || 3;
         const rows = config.binaryFreeRows || 1;
         const count = Math.ceil(config.binaryLength / (cols * rows));
-        const layout = rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
+        const layout = getStandardLayoutForRows(rows);
         config.freeDraftSlotsByDiscipline.binaries = cloneSlots(
           buildStandardSlots('binaries', count, cols, layout, getEditorStandardRefDims())
         );
@@ -11309,6 +13228,47 @@
         }
         if ([1, 2, 3].includes(Number(config.binaryFreeRows))) {
           config.binaryRows = Number(config.binaryFreeRows);
+        }
+        syncUI();
+      }
+      openEditor();
+    });
+  }
+  if (els.btnOpenHexEditor) {
+    els.btnOpenHexEditor.addEventListener('click', () => {
+      if (runtime.phase === 'EDITOR') {
+        toggleEditor();
+        return;
+      }
+      if (config.hexGrouping !== 'free') {
+        runtime.editorEnteredFromStandard = true;
+        runtime.editorDirty = false;
+        runtime.editorStandardBaseline = 'grid';
+        config.hexFreeBlockSize = config.hexCols || 2;
+        config.hexFreeRows = config.hexRows || 1;
+        config.hexGrouping = 'free';
+        config.activeHexPanelId = null;
+        if (!config.freeDraftSlotsByDiscipline) {
+          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
+        }
+        const cols = config.hexFreeBlockSize || 2;
+        const rows = config.hexFreeRows || 1;
+        const count = Math.ceil(config.hexLength / (cols * rows));
+        const layout = getStandardLayoutForRows(rows);
+        config.freeDraftSlotsByDiscipline.hex = cloneSlots(
+          buildStandardSlots('hex', count, cols, layout, getEditorStandardRefDims())
+        );
+        persistConfig();
+        syncUI();
+      } else {
+        runtime.editorEnteredFromStandard = false;
+        runtime.editorDirty = true;
+        runtime.editorStandardBaseline = null;
+        if ([1, 2, 3].includes(Number(config.hexFreeBlockSize))) {
+          config.hexCols = Number(config.hexFreeBlockSize);
+        }
+        if ([1, 2, 3].includes(Number(config.hexFreeRows))) {
+          config.hexRows = Number(config.hexFreeRows);
         }
         syncUI();
       }
@@ -11450,6 +13410,23 @@
           if ([1, 2, 3].includes(impBlk)) {
             importedPanelMeta.decimalFreeBlockSize = impBlk;
           }
+          const impDecRows = Number(rawMeta.decimalFreeRows);
+          if ([1, 2, 3].includes(impDecRows)) {
+            importedPanelMeta.decimalFreeRows = impDecRows;
+          }
+        } else if (disc === 'hex') {
+          const impHexLen = Number(rawMeta.hexLength);
+          if (Number.isInteger(impHexLen) && impHexLen >= 1 && impHexLen <= 200) {
+            importedPanelMeta.hexLength = impHexLen;
+          }
+          const impHexBlk = Number(rawMeta.hexFreeBlockSize);
+          if ([1, 2, 3].includes(impHexBlk)) {
+            importedPanelMeta.hexFreeBlockSize = impHexBlk;
+          }
+          const impHexRows = Number(rawMeta.hexFreeRows);
+          if ([1, 2, 3].includes(impHexRows)) {
+            importedPanelMeta.hexFreeRows = impHexRows;
+          }
         } else if (disc === 'binaries') {
           const impBinCount = Number(rawMeta.binaryChainCount);
           if (Number.isInteger(impBinCount) && impBinCount >= 1 && impBinCount <= 80) {
@@ -11485,15 +13462,31 @@
         if (disc === 'decimals') {
           if ([1, 2, 3].includes(Number(importedPanelRef.decimalFreeBlockSize))) {
             config.decimalFreeBlockSize = Number(importedPanelRef.decimalFreeBlockSize);
+            config.decimalCols = Number(importedPanelRef.decimalFreeBlockSize);
+          }
+          if ([1, 2, 3].includes(Number(importedPanelRef.decimalFreeRows))) {
+            config.decimalFreeRows = Number(importedPanelRef.decimalFreeRows);
+            config.decimalRows = Number(importedPanelRef.decimalFreeRows);
           }
           config.decimalLength = getPanelTargetCount(importedPanelRef, 'decimals');
           syncAllowedDigitsFromCurrentGroups();
+        } else if (disc === 'hex') {
+          if ([1, 2, 3].includes(Number(importedPanelRef.hexFreeBlockSize))) {
+            config.hexFreeBlockSize = Number(importedPanelRef.hexFreeBlockSize);
+            config.hexCols = Number(importedPanelRef.hexFreeBlockSize);
+          }
+          if ([1, 2, 3].includes(Number(importedPanelRef.hexFreeRows))) {
+            config.hexFreeRows = Number(importedPanelRef.hexFreeRows);
+            config.hexRows = Number(importedPanelRef.hexFreeRows);
+          }
+          config.hexLength = getPanelTargetCount(importedPanelRef, 'hex');
+          syncAllowedHexFromGroups();
         } else if (disc === 'binaries') {
           config.binaryChainCount = getPanelTargetCount(importedPanelRef, 'binaries');
         }
 
         if (!config.freeDraftSlotsByDiscipline) {
-          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null };
+          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
         }
         config.freeDraftSlotsByDiscipline[disc] = cloneSlots(cleanSlots);
         config[getActivePanelIdKey()] = savedId;
@@ -11538,10 +13531,7 @@
     for (let i = 0; i < limit; i++) {
       const node = els.layoutCanvas.querySelector(`.draggable-slot[data-slot-idx="${i}"]`);
       const half = getSlotHalfSizePct(node);
-      const slotRows =
-        config.discipline === 'binaries'
-          ? getBinarySlotShape(next[i]).rows
-          : 1;
+      const slotRows = getBinarySlotShape(next[i]).rows;
       items.push({
         idx: i,
         origX: next[i].x,
@@ -11815,7 +13805,9 @@
   }
 
   function applyTargetedDrill({ discipline, granularity, codes }) {
-    if ((discipline !== 'decimals' && discipline !== 'binaries') || !Array.isArray(codes) || codes.length === 0) return;
+    if (!['decimals', 'binaries', 'hex'].includes(discipline) || !Array.isArray(codes) || codes.length === 0) {
+      return;
+    }
     abortTrainingToIdle();
 
     if (discipline === 'binaries') {
@@ -11824,7 +13816,9 @@
       const validCodes = Array.from(new Set(codes.filter((c) => typeof c === 'string' && binRegex.test(c)))).sort();
       if (validCodes.length === 0) return;
       config.discipline = 'binaries';
-      config.binaryGrouping = String(bits);
+      config.binaryCols = bits;
+      config.binaryRows = 1;
+      config.binaryGrouping = 'grid';
       config.allowedBinariesByBits[bits] = validCodes;
       config.mode = 'slow';
       persistConfig();
@@ -11835,7 +13829,48 @@
       return;
     }
 
+    if (discipline === 'hex') {
+      const size = [1, 2, 3].includes(Number(granularity)) ? Number(granularity) : 2;
+      config.discipline = 'hex';
+      if (size === 1) {
+        const hexChars = sanitizeAllowedHex(codes);
+        if (hexChars.length === 0) return;
+        config.allowedHex = hexChars;
+        config.allowedHexGroupsByKey = {};
+        [1, 2, 3].forEach((sz) => {
+          const allG = generateAllHexGroups(sz);
+          const hSet = new Set(hexChars);
+          const filtered = allG.filter((g) => g.split('').every((ch) => hSet.has(ch)));
+          if (filtered.length < allG.length) {
+            config.allowedHexGroupsByKey[`${sz}x1`] = filtered;
+          }
+        });
+      } else {
+        const hexRx = new RegExp(`^[0-9A-F]{${size}}$`);
+        const validCodes = Array.from(
+          new Set(codes.map((c) => String(c || '').trim().toUpperCase()).filter((c) => hexRx.test(c)))
+        ).sort();
+        if (validCodes.length === 0) return;
+        config.hexCols = size;
+        config.hexRows = 1;
+        config.hexFreeBlockSize = size;
+        config.hexFreeRows = 1;
+        config.hexGrouping = 'grid';
+        if (!config.allowedHexGroupsByKey) config.allowedHexGroupsByKey = {};
+        config.allowedHexGroupsByKey[`${size}x1`] = validCodes;
+        syncAllowedHexFromGroups(size, 1);
+      }
+      config.mode = 'slow';
+      persistConfig();
+      goToIdle();
+      showWarning(
+        `Entrenamiento enfocado activo: ${codes.length} ${codes.length === 1 ? 'elemento seleccionado' : 'elementos seleccionados'} desde Estadísticas.`
+      );
+      return;
+    }
+
     const size = [1, 2, 3].includes(Number(granularity)) ? Number(granularity) : 2;
+    config.discipline = 'decimals';
 
     if (size === 1) {
       const digits = Array.from(
@@ -11854,8 +13889,11 @@
         new Set(codes.filter((c) => typeof c === 'string' && c.length === size && /^\d+$/.test(c)))
       ).sort();
       if (validCodes.length === 0) return;
+      config.decimalCols = size;
+      config.decimalRows = 1;
       if (config.decimalGrouping === 'free') {
         config.decimalFreeBlockSize = size;
+        config.decimalFreeRows = 1;
       } else {
         config.decimalGrouping = String(size);
       }
@@ -11941,6 +13979,8 @@
   window.addEventListener('speed-memory-casillero-updated', () => {
     if (config.discipline === 'binaries') {
       renderBinaryPool();
+    } else if (config.discipline === 'hex') {
+      renderHexPool();
     }
     if (runtime.phase === 'RECALL') {
       applyMobileRecallInputMode();
@@ -12007,6 +14047,7 @@
     if (!els.hotkeysConfigBody.classList.contains('hidden')) return true;
     if (!els.decGroupsPopover.classList.contains('hidden')) return true;
     if (els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) return true;
+    if (els.hexGroupsPopover && !els.hexGroupsPopover.classList.contains('hidden')) return true;
     if (!els.presetsPopover.classList.contains('hidden')) return true;
     if (els.panelsPopover && !els.panelsPopover.classList.contains('hidden')) return true;
     if (hasOpenMobileDrawer()) return true;
@@ -12054,6 +14095,10 @@
     }
     if (els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
       closeBinGroupsPopover();
+      return;
+    }
+    if (els.hexGroupsPopover && !els.hexGroupsPopover.classList.contains('hidden')) {
+      closeHexGroupsPopover();
       return;
     }
     if (!els.presetsPopover.classList.contains('hidden')) {
@@ -12290,6 +14335,11 @@
         closeBinGroupsPopover();
         return;
       }
+      if (els.hexGroupsPopover && !els.hexGroupsPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        closeHexGroupsPopover();
+        return;
+      }
       if (!els.presetsPopover.classList.contains('hidden')) {
         e.preventDefault();
         if (runtime.presetOverwriteMode) {
@@ -12521,7 +14571,12 @@
       } else if (normKey === (hk.panel || 'p')) {
         if (config.mode !== 'casillero') {
           e.preventDefault();
-          const btn = config.discipline === 'decimals' ? els.btnOpenDecEditor : els.btnOpenBinEditor;
+          const btn =
+            config.discipline === 'decimals'
+              ? els.btnOpenDecEditor
+              : config.discipline === 'hex'
+                ? els.btnOpenHexEditor
+                : els.btnOpenBinEditor;
           if (btn) btn.click();
         }
       } else if (normKey === hk.casillero) {
@@ -12543,10 +14598,10 @@
         switchTimeSlot('4');
       } else if (e.key === '+' || e.key === 'ArrowUp') {
         e.preventDefault();
-        config.discipline === 'decimals' ? changeDecimalLength(1) : changeBinaryLength(1);
+        changeActiveDisciplineCount(1);
       } else if (e.key === '-' || e.key === 'ArrowDown') {
         e.preventDefault();
-        config.discipline === 'decimals' ? changeDecimalLength(-1) : changeBinaryLength(-1);
+        changeActiveDisciplineCount(-1);
       }
     }
   });
@@ -12621,7 +14676,11 @@
 
   function hasMeaningfulLocalData() {
     if (panels.length > 0) return true;
-    if ((internalPresets.decimals?.length || 0) > 0 || (internalPresets.binaries?.length || 0) > 0) {
+    if (
+      (internalPresets.decimals?.length || 0) > 0 ||
+      (internalPresets.binaries?.length || 0) > 0 ||
+      (internalPresets.hex?.length || 0) > 0
+    ) {
       return true;
     }
     if ((window.StatsManager?.getData?.()?.length || 0) > 0) {
@@ -12640,7 +14699,7 @@
   }
 
   function startCasilleroDrillForCodes({ discipline, format, codes }) {
-    if ((discipline !== 'decimals' && discipline !== 'binaries') || !Array.isArray(codes) || codes.length === 0) {
+    if (!['decimals', 'binaries', 'hex'].includes(discipline) || !Array.isArray(codes) || codes.length === 0) {
       return;
     }
     abortTrainingToIdle();
@@ -12668,19 +14727,50 @@
           config.allowedBinariesByBits[cols] = valid;
         }
       }
-    } else {
-      const size = [1, 2, 3].includes(Number(format)) ? Number(format) : getCurrentDecimalGroupSize();
-      if (size === 2 || size === 3) {
-        config.decimalGrouping = String(size);
+    } else if (discipline === 'hex') {
+      const m = /^([1-3])x([1-3])$/.exec(String(format || ''));
+      const legacyCols = [1, 2, 3].includes(Number(format)) ? Number(format) : null;
+      const cols = m ? Number(m[1]) : legacyCols || getCurrentHexGroupSize();
+      const rows = m ? Number(m[2]) : 1;
+      config.hexCols = cols;
+      config.hexRows = rows;
+      config.hexGrouping = 'grid';
+      if (cols * rows <= 3) {
+        const totalLen = cols * rows;
+        if (totalLen === 1) {
+          const valid = sanitizeAllowedHex(codes);
+          if (valid.length > 0) {
+            config.allowedHex = valid;
+            if (config.allowedHexGroupsByKey) delete config.allowedHexGroupsByKey['1x1'];
+          }
+        } else {
+          const valid = sanitizeHexGroupsForSize(codes, totalLen);
+          if (valid && valid.length > 0) {
+            if (!config.allowedHexGroupsByKey) config.allowedHexGroupsByKey = {};
+            config.allowedHexGroupsByKey[getHexGroupPoolKey(cols, rows)] = valid;
+            syncAllowedHexFromGroups(cols, rows);
+          }
+        }
       }
-      if (size === 1) {
-        const valid = sanitizeAllowedDecimals(codes.map(Number));
-        if (valid.length > 0) config.allowedDecimals = valid;
-      } else {
-        const valid = sanitizeDecimalGroupsForSize(codes, size);
-        if (valid && valid.length > 0) {
-          config.allowedDecimalGroupsBySize[size] = valid;
-          syncAllowedDigitsFromCurrentGroups();
+    } else {
+      const m = /^([1-3])x([1-3])$/.exec(String(format || ''));
+      const legacySize = [1, 2, 3].includes(Number(format)) ? Number(format) : null;
+      const cols = m ? Number(m[1]) : legacySize || getCurrentDecimalGroupSize();
+      const rows = m ? Number(m[2]) : 1;
+      config.decimalCols = cols;
+      config.decimalRows = rows;
+      config.decimalGrouping = String(cols);
+      if (cols * rows <= 3) {
+        const totalLen = cols * rows;
+        if (totalLen === 1) {
+          const valid = sanitizeAllowedDecimals(codes.map(Number));
+          if (valid.length > 0) config.allowedDecimals = valid;
+        } else {
+          const valid = sanitizeDecimalGroupsForSize(codes, totalLen);
+          if (valid && valid.length > 0) {
+            setCustomDecimalGroupPool(cols, rows, valid);
+            syncAllowedDigitsFromCurrentGroups();
+          }
         }
       }
     }
