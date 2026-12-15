@@ -1,8 +1,8 @@
-const CACHE_NAME = 'speed-memory-pro-v181';
+const CACHE_NAME = 'speed-memory-pro-v182';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './css/styles.css?v=125',
+  './css/styles.css?v=126',
   './js/db.js',
   './js/casillero.js?v=86',
   './js/stats.js?v=84',

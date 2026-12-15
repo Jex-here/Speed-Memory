@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=125" />
+  <link rel="stylesheet" href="css/styles.css?v=126" />
   <script>
     (function () {
       try {
@@ -1106,27 +1106,24 @@
   <!-- VENTANA MODAL DE ESTADÍSTICAS (MODO LENTO / CON RESPUESTA) -->
   <div id="stats-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="stats-modal-title">
     <div class="stats-modal">
-      <div class="modal-header">
-        <div>
-          <h2 id="stats-modal-title" class="modal-title">Estadísticas</h2>
+      <div class="modal-header cas-modal-header">
+        <h2 id="stats-modal-title" class="modal-title">Estadísticas</h2>
+
+        <div class="discipline-tabs cas-header-tabs">
+          <button type="button" class="stats-disc-btn active" data-stats-disc-group="numbers">Números</button>
+          <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
+          <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
+          <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
         </div>
+
         <button id="btn-close-stats" class="secondary-btn compact-btn" type="button">Cerrar <kbd>Esc</kbd></button>
       </div>
 
       <div class="cas-top-bar stats-top-bar">
-        <div class="stats-top-left">
-          <div class="discipline-tabs">
-            <button type="button" class="stats-disc-btn active" data-stats-disc-group="numbers">Números</button>
-            <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
-            <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
-            <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
-          </div>
-
-          <div id="stats-num-sys-bar" class="segmented compact-seg">
-            <button type="button" class="stats-num-sys-btn" data-stats-disc="binaries">Binario</button>
-            <button type="button" class="stats-num-sys-btn active" data-stats-disc="decimals">Decimal</button>
-            <button type="button" class="stats-num-sys-btn" data-stats-disc="hex">Hex</button>
-          </div>
+        <div id="stats-num-sys-bar" class="segmented compact-seg">
+          <button type="button" class="stats-num-sys-btn" data-stats-disc="binaries">Binario</button>
+          <button type="button" class="stats-num-sys-btn active" data-stats-disc="decimals">Decimal</button>
+          <button type="button" class="stats-num-sys-btn" data-stats-disc="hex">Hex</button>
         </div>
 
         <div class="discipline-tabs stats-view-tabs" role="tablist" aria-label="Secciones de estadísticas">

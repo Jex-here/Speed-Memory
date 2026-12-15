@@ -1743,7 +1743,8 @@ kbd {
   justify-self: center;
 }
 
-.cas-modal-header #btn-close-casillero {
+.cas-modal-header #btn-close-casillero,
+.cas-modal-header #btn-close-stats {
   justify-self: end;
 }
 
@@ -4313,7 +4314,7 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   }
 
   .cas-header-tabs .cas-disc-btn,
-  .stats-top-left .stats-disc-btn {
+  .cas-header-tabs .stats-disc-btn {
     flex: 1 1 0;
     padding: 5px 4px;
     font-size: 0.74rem;
