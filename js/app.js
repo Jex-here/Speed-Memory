@@ -48,7 +48,7 @@
 
   const CARD_SUIT_SVG_PATHS = {
     S: 'M12 2.2C9.4 6.1 4.4 9.5 4.4 13.7c0 2.4 1.8 4.1 4 4.1 1.3 0 2.4-.6 3.1-1.5-.2 2.1-.9 3.6-2.6 4.7h6.2c-1.7-1.1-2.4-2.6-2.6-4.7.7.9 1.8 1.5 3.1 1.5 2.2 0 4-1.7 4-4.1 0-4.2-5-7.6-7.6-11.5z',
-    H: 'M12 20.6C6.8 16.4 3 13 3 8.7 3 5.7 5.3 3.5 8.1 3.5c1.6 0 3.1.8 3.9 2.1.8-1.3 2.3-2.1 3.9-2.1 2.8 0 5.1 2.2 5.1 5.2 0 4.3-3.8 7.7-9 11.9z',
+    H: 'M12 21s-8.8-5.6-8.8-12.1C3.2 5.7 5.6 3.4 8.5 3.4c1.6 0 3 .8 3.5 2 .5-1.2 1.9-2 3.5-2 2.9 0 5.3 2.3 5.3 5.5C20.8 15.4 12 21 12 21z',
     D: 'M12 2.2L19.2 12 12 21.8 4.8 12 12 2.2z',
     C: 'M12 2.8c-2 0-3.6 1.6-3.6 3.6 0 .8.3 1.5.7 2.1-.4-.1-.8-.2-1.2-.2-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.3 0 2.4-.6 3.1-1.6-.2 2.1-.9 3.6-2.5 4.7h7c-1.6-1.1-2.3-2.6-2.5-4.7.7 1 1.8 1.6 3.1 1.6 2.1 0 3.8-1.7 3.8-3.8s-1.7-3.8-3.8-3.8c-.4 0-.8.1-1.2.2.4-.6.7-1.3.7-2.1 0-2-1.6-3.6-3.6-3.6z'
   };
@@ -57,7 +57,7 @@
     const suit = CARD_SUITS.find((s) => s.id === suitId);
     const path = CARD_SUIT_SVG_PATHS[suitId];
     const icon = path
-      ? `<svg class="card-suit-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`
+      ? `<svg class="card-suit-svg" viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true"><path d="${path}"/></svg>`
       : escapeHtml(suit ? suit.symbol : suitId);
     return `<span class="card-suit ${getCardSuitColorCls(suitId, colorMode)}" aria-label="${suit ? suit.name : escapeHtml(suitId)}">${icon}</span>`;
   }
