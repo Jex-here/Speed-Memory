@@ -861,12 +861,18 @@
     state.modalOpen = true;
     els.modal.classList.remove('hidden');
     renderModal();
+    if (window.SpeedMemoryApp && typeof window.SpeedMemoryApp.syncMobileBackGuard === 'function') {
+      setTimeout(window.SpeedMemoryApp.syncMobileBackGuard, 0);
+    }
   }
 
   function closeModal() {
     if (!els.modal || !state.modalOpen) return;
     state.modalOpen = false;
     els.modal.classList.add('hidden');
+    if (window.SpeedMemoryApp && typeof window.SpeedMemoryApp.syncMobileBackGuard === 'function') {
+      setTimeout(window.SpeedMemoryApp.syncMobileBackGuard, 0);
+    }
   }
 
   function isModalOpen() {

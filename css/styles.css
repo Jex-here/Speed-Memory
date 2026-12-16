@@ -7693,9 +7693,17 @@ html[data-theme="light"] .stats-cas-tile {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 14px 18px;
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.groups-view-grid-wrap.is-drag-selecting {
+  touch-action: none;
+  overflow-y: hidden;
 }
 
 .groups-view-grid-wrap::-webkit-scrollbar {
@@ -7758,6 +7766,8 @@ html[data-theme="light"] .stats-cas-tile {
   cursor: pointer;
   transition: 0.1s;
   font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-touch-callout: none;
   min-width: 0;
 }
@@ -7880,8 +7890,12 @@ html[data-theme="light"] .groups-view-grid-wrap {
   }
 
   .groups-view-toolbar {
-    padding: 8px 12px;
-    gap: 6px;
+    padding: 6px 12px;
+    gap: 5px;
+  }
+
+  .groups-saved-empty {
+    display: none;
   }
 
   .groups-toolbar-toggles {
@@ -8108,14 +8122,30 @@ html[data-theme="light"] .card-suit-dark {
   gap: 5px;
 }
 
+.cards-suit-toggle,
+.cards-rank-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0;
+  line-height: 1;
+}
+
 .cards-suit-toggle {
   font-size: 1.08rem;
-  padding: 6px 0;
+}
+
+.cards-suit-toggle .card-suit {
+  line-height: 1;
+}
+
+.cards-suit-toggle .card-suit-svg {
+  display: block;
 }
 
 .cards-rank-toggle {
   font-size: 0.84rem;
-  padding: 5px 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -8852,6 +8882,12 @@ html[data-theme="light"] .cards-recall-cluster {
 
   .groups-view-header {
     flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .groups-view-title-group {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .groups-count-badge {
@@ -8859,15 +8895,18 @@ html[data-theme="light"] .cards-recall-cluster {
   }
 
   .groups-header-right {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 6px;
+    display: contents;
   }
 
   .groups-size-switcher {
+    order: 2;
+    flex: 1 0 100%;
     max-width: 100%;
     overflow-x: auto;
+  }
+
+  .groups-size-switcher.hidden {
+    display: none !important;
   }
 
   .groups-size-opt {
@@ -8876,6 +8915,7 @@ html[data-theme="light"] .cards-recall-cluster {
   }
 
   #btn-close-groups-view {
+    order: 1;
     margin-left: auto;
   }
 

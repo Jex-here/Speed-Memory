@@ -4598,11 +4598,17 @@
     const ctx = getGroupsViewContext();
     const sysLabel = DISCPLINE_LABEL_SHORT(ctx.disc);
 
-    if (els.groupsViewTitle) {
-      els.groupsViewTitle.textContent =
-        ctx.disc === 'cards'
-          ? `Cartas · ${ctx.title}`
-          : `Agrupaciones · ${sysLabel} ${ctx.cols}×${ctx.rows}`;
+    if (ctx.disc === 'cards') {
+      const subTitle = ctx.title === 'Cartas' ? 'Baraja' : ctx.title;
+      if (els.groupsViewTitle) {
+        els.groupsViewTitle.textContent = `Cartas · ${subTitle}`;
+      }
+    } else if (els.groupsViewTitle) {
+      els.groupsViewTitle.textContent = `Agrupaciones · ${sysLabel} ${ctx.cols}×${ctx.rows}`;
+    }
+    if (els.inputGroupsSearch) {
+      els.inputGroupsSearch.placeholder =
+        ctx.disc === 'cards' ? 'Ej: ♥, J-K, roca...' : 'Ej: 20-2F, roca...';
     }
     renderGroupsSizeSwitcher(ctx);
     if (els.groupsNumbersToggleWrap) {
@@ -7403,6 +7409,14 @@
 
   // --- MOTOR DE ENTRENAMIENTO ---
   function validateBeforeStart() {
+    if (config.mode === 'casillero') {
+      if (getCasDrillPool().length === 0) {
+        showWarning('Selecciona al menos un elemento permitido antes de empezar.');
+        return false;
+      }
+      showWarning('');
+      return true;
+    }
     if (isFreeModeActive() && !getWorkingFreeSlots()) {
       showWarning(
         'No hay ninguna configuración personalizada de panel. Crea y guarda una en el editor antes de empezar.'
@@ -13171,6 +13185,7 @@
 
       rangeDrag = { ctx, chips, baseSet, anchorIdx, targetActive, currentSet: baseSet };
       els.groupsViewGrid.classList.add('is-drag-selecting');
+      if (els.groupsViewGridWrap) els.groupsViewGridWrap.classList.add('is-drag-selecting');
       groupsViewDragSuppressClickUntil = performance.now() + 500;
       applyRangePreview(touchIdx);
     };
@@ -13181,10 +13196,17 @@
       const finished = rangeDrag;
       rangeDrag = null;
       els.groupsViewGrid.classList.remove('is-drag-selecting');
+      if (els.groupsViewGridWrap) els.groupsViewGridWrap.classList.remove('is-drag-selecting');
       groupsViewDragSuppressClickUntil = performance.now() + 350;
       applyActiveGroupSetForContext(finished.ctx, finished.currentSet);
       renderGroupsView();
     };
+
+    els.groupsViewGrid.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('.groups-stage-chip')) {
+        e.preventDefault();
+      }
+    });
 
     els.groupsViewGrid.addEventListener(
       'touchstart',
@@ -14156,6 +14178,9 @@
     abortTrainingToIdle();
     if (window.CloudSync && typeof window.CloudSync.openModal === 'function') {
       window.CloudSync.openModal();
+      if (typeof syncMobileBackGuard === 'function') {
+        setTimeout(syncMobileBackGuard, 0);
+      }
     }
   }
 
@@ -17437,6 +17462,7 @@
     applyTargetedDrill,
     startCasilleroDrillForCodes,
     closeMobileDrawers,
+    syncMobileBackGuard,
     getCardColorMode: () => (Number(config.cardColorMode) === 2 ? 2 : 4)
   };
 
