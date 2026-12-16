@@ -7941,8 +7941,22 @@ html[data-theme="light"] .groups-view-grid-wrap {
    ========================================================= */
 
 .card-suit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-family: "Segoe UI Symbol", "Apple Color Emoji", "Noto Sans Symbols", var(--sans);
-  line-height: 1;
+  line-height: 1.2;
+}
+
+.card-suit-svg {
+  width: 0.94em;
+  height: 0.94em;
+  display: block;
+  flex-shrink: 0;
+}
+
+.card-token .card-suit-svg {
+  transform: translateY(0.08em);
 }
 
 .card-suit-red {

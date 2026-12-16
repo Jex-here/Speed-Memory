@@ -2101,20 +2101,34 @@
     return 'card-suit-dark';
   }
 
+  const CARD_SUIT_SVG_PATHS = {
+    S: 'M12 2.2C9.1 5.9 4 10.1 4 14.3c0 2.6 2 4.5 4.4 4.5 1.3 0 2.4-.6 3.1-1.5-.2 1.6-.9 3.1-2.1 4.1h5.2c-1.2-1-1.9-2.5-2.1-4.1.7.9 1.8 1.5 3.1 1.5 2.4 0 4.4-1.9 4.4-4.5C20 10.1 14.9 5.9 12 2.2z',
+    H: 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
+    D: 'M12 2.2L19.5 12 12 21.8 4.5 12 12 2.2z',
+    C: 'M12 2.6a4.1 4.1 0 0 0-4.1 4.1c0 1.2.5 2.3 1.3 3a4.2 4.2 0 0 0-6.2 3.7A4.2 4.2 0 0 0 7.2 17.6c1.4 0 2.6-.7 3.4-1.7-.2 1.8-.9 3.4-2.1 4.5h7c-1.2-1.1-1.9-2.7-2.1-4.5.8 1 2 1.7 3.4 1.7a4.2 4.2 0 0 0 4.2-4.2 4.2 4.2 0 0 0-6.2-3.7c.8-.7 1.3-1.8 1.3-3A4.1 4.1 0 0 0 12 2.6z'
+  };
+
+  function formatSuitTokenHTML(sid) {
+    const sObj = CARD_SUITS.find((s) => s.id === sid);
+    const path = CARD_SUIT_SVG_PATHS[sid];
+    const inner = path
+      ? `<svg class="card-suit-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`
+      : sObj
+        ? sObj.symbol
+        : sid;
+    return `<span class="card-suit ${getCardSuitColorCls(sid)}">${inner}</span>`;
+  }
+
   function formatCardBadgeHTML(cardId) {
     const sid = cardId.slice(-1);
     const rank = cardId.slice(0, -1);
-    const sObj = CARD_SUITS.find((s) => s.id === sid);
-    return `<span class="card-token"><span class="card-rank">${rank}</span><span class="card-suit ${getCardSuitColorCls(sid)}">${sObj ? sObj.symbol : sid}</span></span>`;
+    return `<span class="card-token"><span class="card-rank">${rank}</span>${formatSuitTokenHTML(sid)}</span>`;
   }
 
   function formatCardSuitSeqHTML(seqStr) {
     return `<span class="cas-cards-suit-seq">${seqStr
       .split('')
-      .map((sid) => {
-        const sObj = CARD_SUITS.find((s) => s.id === sid);
-        return `<span class="card-suit ${getCardSuitColorCls(sid)}">${sObj ? sObj.symbol : sid}</span>`;
-      })
+      .map((sid) => formatSuitTokenHTML(sid))
       .join('')}</span>`;
   }
 
@@ -2477,7 +2491,7 @@
           <span class="sub-label">Bits por palo</span>
           <div class="cas-derive-bits-row">
             ${orderedSuits.map((s) => `<label class="cas-derive-bit-chip${bitConflicts.conflictCodes.has(suitBits[s.id]) ? ' conflict' : ''}">
-              <span class="card-suit ${getCardSuitColorCls(s.id)}">${s.symbol}</span>
+              ${formatSuitTokenHTML(s.id)}
               <input type="text" maxlength="2" data-dbit="${s.id}" value="${suitBits[s.id]}" />
             </label>`).join('')}
           </div>
@@ -2700,7 +2714,7 @@
         sec.className = 'cas-cards-section';
         const head = document.createElement('div');
         head.className = 'cas-cards-sec-head';
-        head.innerHTML = `<span class="card-suit ${getCardSuitColorCls(s.id)}">${s.symbol}</span><span>${s.name}</span>`;
+        head.innerHTML = `${formatSuitTokenHTML(s.id)}<span>${s.name}</span>`;
         sec.appendChild(head);
 
         const grid = document.createElement('div');
@@ -2736,7 +2750,7 @@
         sec.className = 'cas-cards-section';
         const head = document.createElement('div');
         head.className = 'cas-cards-sec-head';
-        head.innerHTML = `<span class="card-suit ${getCardSuitColorCls(s.id)}">${s.symbol}</span><span>${s.name}</span>`;
+        head.innerHTML = `${formatSuitTokenHTML(s.id)}<span>${s.name}</span>`;
         sec.appendChild(head);
 
         const grid = document.createElement('div');
@@ -2851,7 +2865,7 @@
           card.className = `cas-simple-card${bitConflicts.conflictCodes.has(curBits) ? ' conflict' : ''}`;
           const badge = document.createElement('div');
           badge.className = 'cas-digit-badge';
-          badge.innerHTML = `<span class="card-suit ${getCardSuitColorCls(s.id)}">${s.symbol}</span>`;
+          badge.innerHTML = formatSuitTokenHTML(s.id);
           const inp = document.createElement('input');
           inp.type = 'text';
           inp.className = 'cas-simple-input';
