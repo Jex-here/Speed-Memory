@@ -38,7 +38,7 @@
     { id: 'review', label: 'Revisar resultado' },
     { id: 'casFail', label: 'Fallo (Estudio)' },
     { id: 'panel', label: 'Panel' },
-    { id: 'groups', label: 'Ajustes de cadenas' },
+    { id: 'groups', label: 'Ajustes de dígitos' },
     { id: 'zen', label: 'Modo Zen' },
     { id: 'casillero', label: 'Casillero' },
     { id: 'stats', label: 'Estadísticas' },
@@ -3166,7 +3166,7 @@
     if (!els.btnDecGroupsSettings) return;
     const isOpen = runtime.phase === 'GROUPS' && config.discipline === 'decimals';
     const hasCustomFilter = getCustomDecimalGroupPool() !== null;
-    els.btnDecGroupsSettings.textContent = isOpen ? 'Cerrar ajustes' : 'Ajustes';
+    els.btnDecGroupsSettings.textContent = 'Ajustes';
     els.btnDecGroupsSettings.classList.toggle('active', isOpen);
     els.btnDecGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
     els.btnDecGroupsSettings.title = hasCustomFilter
@@ -3392,7 +3392,7 @@
     if (!els.btnHexGroupsSettings) return;
     const isOpen = runtime.phase === 'GROUPS' && config.discipline === 'hex';
     const hasCustomFilter = getCustomHexGroupPool() !== null;
-    els.btnHexGroupsSettings.textContent = isOpen ? 'Cerrar ajustes' : 'Ajustes';
+    els.btnHexGroupsSettings.textContent = 'Ajustes';
     els.btnHexGroupsSettings.classList.toggle('active', isOpen);
     els.btnHexGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
     els.btnHexGroupsSettings.title = hasCustomFilter
@@ -3599,7 +3599,7 @@
     if (!els.btnBinGroupsSettings) return;
     const isOpen = runtime.phase === 'GROUPS' && config.discipline === 'binaries';
     const hasCustomFilter = getCustomBinaryGroupPool() !== null;
-    els.btnBinGroupsSettings.textContent = isOpen ? 'Cerrar ajustes' : 'Ajustes';
+    els.btnBinGroupsSettings.textContent = 'Ajustes';
     els.btnBinGroupsSettings.classList.toggle('active', isOpen);
     els.btnBinGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
     els.btnBinGroupsSettings.title = hasCustomFilter
