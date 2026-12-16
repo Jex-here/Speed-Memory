@@ -1547,6 +1547,99 @@
     return list;
   }
 
+  function parseCasRangeEndpoint(disc, bits, str) {
+    const clean = String(str || '').trim().toUpperCase();
+    if (!clean) return null;
+    if (disc === 'hex' || (disc === 'binaries' && bits === 4)) {
+      if (!/^[0-9A-F]+$/.test(clean)) return null;
+      return parseInt(clean, 16);
+    }
+    if (disc === 'decimals') {
+      if (!/^\d+$/.test(clean)) return null;
+      return parseInt(clean, 10);
+    }
+    if (!/^\d+$/.test(clean)) return null;
+    const radix = 1 << bits;
+    let acc = 0;
+    for (let i = 0; i < clean.length; i++) {
+      const d = Number(clean[i]);
+      if (d >= radix) return null;
+      acc = acc * radix + d;
+    }
+    return acc;
+  }
+
+  function getBinaryAssociatedForCasSearch(code, bits) {
+    const numMap = data.binaries?.simpleNumbersByBits?.[bits] || {};
+    const chunks = [];
+    for (let i = 0; i < code.length; i += bits) {
+      chunks.push(code.slice(i, i + bits));
+    }
+    const hexCode = chunks
+      .map((c) => parseInt(c, 2).toString(bits === 4 ? 16 : 10).toUpperCase())
+      .join('');
+    const mappedParts = chunks.map((c) => parseBinaryNumberList(numMap[c] || '')[0] || '');
+    const numCode = mappedParts.every((p) => p.length > 0) ? mappedParts.join('') : '';
+    return { hexCode, numCode };
+  }
+
+  function matchesCasilleroSearch(code, word, rawQuery) {
+    const query = String(rawQuery || '').trim();
+    if (!query) return true;
+
+    const disc = ui.discipline;
+    const bits = ui.binaryBits;
+    const normWord = normalizeLettersRaw(word);
+    const assoc =
+      disc === 'binaries'
+        ? getBinaryAssociatedForCasSearch(code, bits)
+        : { hexCode: code.toUpperCase(), numCode: '' };
+    const hexVal = parseCasRangeEndpoint(disc, bits, assoc.hexCode);
+    const numVal = assoc.numCode ? parseCasRangeEndpoint(disc, bits, assoc.numCode) : null;
+
+    const parts = query
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return true;
+
+    return parts.some((part) => {
+      const rangeMatch = /^([0-9a-fA-F]+)\s*(?:-|\.\.)\s*([0-9a-fA-F]+)$/.exec(part);
+      if (rangeMatch) {
+        const aHex = parseCasRangeEndpoint(disc, bits, rangeMatch[1]);
+        const bHex = parseCasRangeEndpoint(disc, bits, rangeMatch[2]);
+        if (aHex !== null && bHex !== null && hexVal !== null) {
+          const lo = Math.min(aHex, bHex);
+          const hi = Math.max(aHex, bHex);
+          if (hexVal >= lo && hexVal <= hi) return true;
+        }
+        if (
+          numVal !== null &&
+          /^[0-9a-fA-F]+$/.test(rangeMatch[1]) &&
+          /^[0-9a-fA-F]+$/.test(rangeMatch[2])
+        ) {
+          const aNum = parseCasRangeEndpoint(disc, bits, rangeMatch[1]);
+          const bNum = parseCasRangeEndpoint(disc, bits, rangeMatch[2]);
+          if (aNum !== null && bNum !== null) {
+            const lo = Math.min(aNum, bNum);
+            const hi = Math.max(aNum, bNum);
+            if (numVal >= lo && numVal <= hi) return true;
+          }
+        }
+        return false;
+      }
+
+      const qUp = part.toUpperCase();
+      const qNorm = normalizeLettersRaw(part);
+      return (
+        code.toUpperCase().includes(qUp) ||
+        assoc.hexCode.includes(qUp) ||
+        (assoc.numCode && assoc.numCode.toUpperCase().includes(qUp)) ||
+        (qNorm && normWord.includes(qNorm))
+      );
+    });
+  }
+
   function renderAdvancedView() {
     renderAdvancedSubtabs();
     updateSearchClearButton();
@@ -1565,17 +1658,13 @@
         : data.binaries.wordsByBits[ui.binaryBits];
     const codes = getCodesForAdvancedView();
     const query = normalizeLettersRaw(ui.search).trim();
-    const codeQuery = isHex ? ui.search.trim().toUpperCase() : query;
     const isWideCode = isBin || (isDec && ui.decimalSubview === '3') || (isHex && ui.hexSubview === '3');
 
     const filtered = codes.filter((code) => {
       const word = (wordsMap[code] || '').trim();
       if (ui.filter === 'filled' && !word) return false;
       if (ui.filter === 'empty' && word) return false;
-      if (query) {
-        const normWord = normalizeLettersRaw(word);
-        if (!code.includes(codeQuery) && !normWord.includes(query)) return false;
-      }
+      if (query && !matchesCasilleroSearch(code, word, ui.search)) return false;
       return true;
     });
 

@@ -22,6 +22,7 @@
     review: 'r',
     casFail: 'x',
     panel: 'p',
+    groups: 'a',
     zen: 'z',
     casillero: 'c',
     stats: 'e',
@@ -37,6 +38,7 @@
     { id: 'review', label: 'Revisar resultado' },
     { id: 'casFail', label: 'Fallo (Estudio)' },
     { id: 'panel', label: 'Panel' },
+    { id: 'groups', label: 'Ajustes de cadenas' },
     { id: 'zen', label: 'Modo Zen' },
     { id: 'casillero', label: 'Casillero' },
     { id: 'stats', label: 'Estadísticas' },
@@ -4083,9 +4085,6 @@
     updateAllGroupsSettingsButtons();
     updateZenState();
     renderGroupsView();
-    if (els.inputGroupsSearch && !isMobileViewport() && !els.inputGroupsSearch.disabled) {
-      requestAnimationFrame(() => els.inputGroupsSearch.focus());
-    }
   }
 
   function closeGroupsView() {
@@ -15321,6 +15320,23 @@
 
     if (e.repeat) return;
 
+    // 4b. Dentro del panel de agrupaciones permitidas
+    if (runtime.phase === 'GROUPS') {
+      if (isTypingInOtherInput) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (normKey === (hk.groups || 'a')) {
+        e.preventDefault();
+        closeGroupsView();
+      } else if (normKey === hk.casillero) {
+        e.preventDefault();
+        openCasilleroFromAnyPhase();
+      } else if (normKey === (hk.stats || 'e')) {
+        e.preventDefault();
+        openStatsFromAnyPhase();
+      }
+      return;
+    }
+
     // 5. Durante un intento en curso (PREWAIT, MEMORIZE, RECALL)
     if (isTrainingPhase()) {
       if (e.defaultPrevented) return;
@@ -15373,6 +15389,9 @@
       } else if (normKey === (hk.stats || 'e')) {
         e.preventDefault();
         openStatsFromAnyPhase();
+      } else if (normKey === (hk.groups || 'a')) {
+        e.preventDefault();
+        openGroupsView();
       }
       return;
     }
@@ -15418,6 +15437,9 @@
                 : els.btnOpenBinEditor;
           if (btn) btn.click();
         }
+      } else if (normKey === (hk.groups || 'a')) {
+        e.preventDefault();
+        toggleGroupsView();
       } else if (normKey === hk.casillero) {
         e.preventDefault();
         openCasilleroFromAnyPhase();
