@@ -390,6 +390,7 @@
   const DEFAULT_CONFIG = {
     discipline: 'decimals',
     mode: 'slow',
+    casDrillBlocks: 1,
     duration: 1,
     countdown: 1,
     fontSize: DEFAULT_FONT_SIZE,
@@ -817,6 +818,9 @@
     btnNextRound: document.getElementById('btn-next-round'),
 
     // Reconocimiento Flash de Casillero
+    btnCasBlocksDec: document.getElementById('btn-cas-blocks-dec'),
+    btnCasBlocksInc: document.getElementById('btn-cas-blocks-inc'),
+    inputCasBlocks: document.getElementById('input-cas-blocks'),
     casDrillMeta: document.getElementById('cas-drill-meta'),
     casDrillCard: document.getElementById('cas-drill-card'),
     casDrillCode: document.getElementById('cas-drill-code'),
@@ -1710,6 +1714,7 @@
     const scalarKeys = [
       'discipline',
       'mode',
+      'casDrillBlocks',
       'duration',
       'countdown',
       'fontSize',
@@ -2383,6 +2388,11 @@
 
     merged.discipline = NUMBER_SYSTEMS.includes(saved.discipline) ? saved.discipline : 'decimals';
     merged.mode = ['slow', 'fast', 'casillero'].includes(saved.mode) ? saved.mode : 'slow';
+
+    const casBlocksVal = parseInt(saved.casDrillBlocks, 10);
+    merged.casDrillBlocks = Number.isFinite(casBlocksVal)
+      ? Math.min(8, Math.max(1, casBlocksVal))
+      : DEFAULT_CONFIG.casDrillBlocks;
 
     const durVal = Number(saved.duration);
     merged.duration = Number.isFinite(durVal)
@@ -5894,6 +5904,7 @@
     }
 
     // Decimales
+    if (els.inputCasBlocks) els.inputCasBlocks.value = config.casDrillBlocks || 1;
     els.inputDecLength.value = config.decimalLength;
     const decColsVal = getCurrentDecimalGroupSize();
     const decRowsVal = getCurrentDecimalRows();
@@ -6603,38 +6614,94 @@
     saveCasDrillSrs(srsMap);
   }
 
+  function pickWeightedCasDrillCodes(pool, recentCodes, srsMap, count) {
+    if (pool.length === 0) return [];
+    const target = Math.max(1, Math.min(count || 1, pool.length));
+    if (target === 1) {
+      const one = pickWeightedCasDrillCode(pool, recentCodes, srsMap);
+      return one ? [one] : [];
+    }
+    const chosen = [];
+    const chosenSet = new Set();
+    const virtualRecent = [...recentCodes];
+    for (let i = 0; i < target; i++) {
+      const remaining = pool.filter((c) => !chosenSet.has(c));
+      if (remaining.length === 0) break;
+      const picked = pickWeightedCasDrillCode(remaining, virtualRecent, srsMap);
+      if (!picked) break;
+      chosen.push(picked);
+      chosenSet.add(picked);
+      virtualRecent.push(picked);
+    }
+    return chosen;
+  }
+
   function updateCasDrillMetaUI() {
     if (!els.casDrillMeta || !runtime.casDrill) return;
     const d = runtime.casDrill;
     const avgTxt =
       d.count > 0 ? ` · Media: ${(d.totalMs / d.count / 1000).toFixed(2)} s` : '';
-    els.casDrillMeta.textContent = `${d.count} flashes${avgTxt} · Grupo: ${d.pool.length}`;
+    const blocksTxt =
+      d.currentCodes && d.currentCodes.length > 1 ? ` · ${d.currentCodes.length} bloques` : '';
+    els.casDrillMeta.textContent = `${d.count} flashes${avgTxt} · Grupo: ${d.pool.length}${blocksTxt}`;
   }
 
   function showNextCasDrillStimulus() {
     const d = runtime.casDrill;
     if (!d) return;
     const srsMap = loadCasDrillSrs();
-    const code = pickWeightedCasDrillCode(d.pool, d.recent, srsMap);
-    if (!code) return;
+    const desiredBlocks = Math.max(1, Math.min(8, Number(config.casDrillBlocks) || 1));
+    const codes = pickWeightedCasDrillCodes(d.pool, d.recent, srsMap, desiredBlocks);
+    if (codes.length === 0) return;
 
-    d.currentCode = code;
+    d.currentCodes = codes;
+    d.currentCode = codes[0];
     d.stage = 'STIMULUS';
     d.startTime = performance.now();
     d.lastElapsedMs = 0;
-    d.recent.push(code);
-    if (d.recent.length > 12) d.recent.shift();
+    const maxRecent = Math.max(12, desiredBlocks * 4);
+    codes.forEach((c) => d.recent.push(c));
+    while (d.recent.length > maxRecent) d.recent.shift();
+
+    const isMulti = codes.length > 1;
+    const shell = els.casDrillCard?.closest('.cas-drill-shell');
+    if (shell) {
+      shell.classList.toggle('is-multi', isMulti);
+      shell.dataset.blocks = String(codes.length);
+    }
+    if (els.casDrillCard) {
+      els.casDrillCard.classList.toggle('is-multi', isMulti);
+      els.casDrillCard.dataset.blocks = String(codes.length);
+    }
 
     if (els.casDrillCode) {
       els.casDrillCode.innerHTML = '';
       els.casDrillCode.classList.remove('hidden');
+      els.casDrillCode.classList.toggle('is-multi', isMulti);
+      els.casDrillCode.dataset.blocks = String(codes.length);
       const cols = getCurrentDisciplineCols();
       const rows = getCurrentDisciplineRows();
-      if (rows > 1) {
-        const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
-        els.casDrillCode.innerHTML = mat.html;
+      if (!isMulti) {
+        if (rows > 1) {
+          const mat = formatSlotContentHTML(codes[0], 0, config.discipline, cols, rows);
+          els.casDrillCode.innerHTML = mat.html;
+        } else {
+          els.casDrillCode.textContent = codes[0];
+        }
       } else {
-        els.casDrillCode.textContent = code;
+        const frag = document.createDocumentFragment();
+        codes.forEach((code) => {
+          const blockEl = document.createElement('div');
+          blockEl.className = 'cas-drill-multi-block';
+          if (rows > 1) {
+            const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
+            blockEl.innerHTML = mat.html;
+          } else {
+            blockEl.textContent = code;
+          }
+          frag.appendChild(blockEl);
+        });
+        els.casDrillCode.appendChild(frag);
       }
     }
 
@@ -6650,30 +6717,87 @@
     d.lastElapsedMs = elapsedMs;
     d.stage = 'REVEAL';
 
+    const codes =
+      Array.isArray(d.currentCodes) && d.currentCodes.length > 0
+        ? d.currentCodes
+        : d.currentCode
+          ? [d.currentCode]
+          : [];
+    const isMulti = codes.length > 1;
     const cols = getCurrentDisciplineCols();
     const rows = getCurrentDisciplineRows();
-    const word =
-      window.CasilleroManager?.getWordForDrill?.(config.discipline, d.currentCode, cols, rows) || '';
 
     if (els.casDrillCode) els.casDrillCode.classList.add('hidden');
-    if (els.casDrillWord) {
-      els.casDrillWord.textContent = word || 'Sin palabra en casillero';
-      els.casDrillWord.classList.toggle('is-empty', !word);
-    }
-    if (els.casDrillRevCode) {
-      if (rows > 1) {
-        const mat = formatSlotContentHTML(d.currentCode, 0, config.discipline, cols, rows);
-        els.casDrillRevCode.innerHTML = mat.html;
-      } else {
-        els.casDrillRevCode.textContent = d.currentCode;
+
+    if (!isMulti) {
+      const code = codes[0] || '';
+      const word =
+        window.CasilleroManager?.getWordForDrill?.(config.discipline, code, cols, rows) || '';
+      if (els.casDrillWord) {
+        els.casDrillWord.classList.remove('is-multi');
+        els.casDrillWord.textContent = word || 'Sin palabra en casillero';
+        els.casDrillWord.classList.toggle('is-empty', !word);
+      }
+      if (els.casDrillRevCode) {
+        els.casDrillRevCode.classList.remove('hidden');
+        if (rows > 1) {
+          const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
+          els.casDrillRevCode.innerHTML = mat.html;
+        } else {
+          els.casDrillRevCode.textContent = code;
+        }
+      }
+      if (els.casDrillTime) {
+        els.casDrillTime.textContent = `${(elapsedMs / 1000).toFixed(2)} s`;
+        els.casDrillTime.classList.remove('is-fast', 'is-slow');
+        if (elapsedMs < 800) els.casDrillTime.classList.add('is-fast');
+        else if (elapsedMs > 1500) els.casDrillTime.classList.add('is-slow');
+      }
+    } else {
+      if (els.casDrillWord) {
+        els.casDrillWord.innerHTML = '';
+        els.casDrillWord.classList.remove('is-empty');
+        els.casDrillWord.classList.add('is-multi');
+        els.casDrillWord.dataset.blocks = String(codes.length);
+        const frag = document.createDocumentFragment();
+        codes.forEach((code) => {
+          const word =
+            window.CasilleroManager?.getWordForDrill?.(config.discipline, code, cols, rows) || '';
+          const item = document.createElement('div');
+          item.className = 'cas-drill-reveal-item';
+
+          const wordEl = document.createElement('div');
+          wordEl.className = `cas-drill-reveal-word${word ? '' : ' is-empty'}`;
+          wordEl.textContent = word || '—';
+
+          const codeEl = document.createElement('div');
+          codeEl.className = 'cas-drill-reveal-code';
+          if (rows > 1) {
+            const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
+            codeEl.innerHTML = mat.html;
+          } else {
+            codeEl.textContent = code;
+          }
+
+          item.appendChild(wordEl);
+          item.appendChild(codeEl);
+          frag.appendChild(item);
+        });
+        els.casDrillWord.appendChild(frag);
+      }
+      if (els.casDrillRevCode) {
+        els.casDrillRevCode.textContent = '';
+        els.casDrillRevCode.classList.add('hidden');
+      }
+      if (els.casDrillTime) {
+        const perBlockMs = elapsedMs / codes.length;
+        els.casDrillTime.textContent = `${(elapsedMs / 1000).toFixed(2)} s · ${(perBlockMs / 1000).toFixed(2)} s/bloque`;
+        els.casDrillTime.classList.remove('is-fast', 'is-slow');
+        if (perBlockMs < 800) els.casDrillTime.classList.add('is-fast');
+        else if (perBlockMs > 1500) els.casDrillTime.classList.add('is-slow');
       }
     }
-    if (els.casDrillTime) {
-      els.casDrillTime.textContent = `${(elapsedMs / 1000).toFixed(2)} s`;
-      els.casDrillTime.classList.remove('is-fast', 'is-slow');
-      if (elapsedMs < 800) els.casDrillTime.classList.add('is-fast');
-      else if (elapsedMs > 1500) els.casDrillTime.classList.add('is-slow');
-    }
+
     if (els.casDrillReveal) els.casDrillReveal.classList.remove('hidden');
     if (els.casDrillActions) els.casDrillActions.classList.remove('hidden');
   }
@@ -6681,8 +6805,16 @@
   function advanceCasilleroDrill(isError = false) {
     const d = runtime.casDrill;
     if (!d || d.stage !== 'REVEAL') return;
-    const effectiveMs = isError ? Math.max(d.lastElapsedMs, 3000) : d.lastElapsedMs;
-    recordCasDrillOutcome(d.currentCode, d.lastElapsedMs, isError);
+    const codes =
+      Array.isArray(d.currentCodes) && d.currentCodes.length > 0
+        ? d.currentCodes
+        : d.currentCode
+          ? [d.currentCode]
+          : [];
+    const n = Math.max(1, codes.length);
+    const perBlockMs = Math.max(50, Math.round(d.lastElapsedMs / n));
+    codes.forEach((code) => recordCasDrillOutcome(code, perBlockMs, isError));
+    const effectiveMs = isError ? Math.max(d.lastElapsedMs, 3000 * n) : d.lastElapsedMs;
     d.count += 1;
     d.totalMs += effectiveMs;
     showNextCasDrillStimulus();
@@ -6704,6 +6836,7 @@
       pool,
       recent: [],
       currentCode: '',
+      currentCodes: [],
       stage: 'STIMULUS',
       startTime: 0,
       lastElapsedMs: 0,
@@ -13198,6 +13331,34 @@
     syncActivePanelMatch('decimals');
     persistConfig();
     syncUI();
+  }
+
+  function changeCasDrillBlocks(delta) {
+    abortTrainingToIdle();
+    const nextVal = Math.min(8, Math.max(1, (config.casDrillBlocks || 1) + delta));
+    if (nextVal === config.casDrillBlocks) return;
+    config.casDrillBlocks = nextVal;
+    persistConfig();
+    syncUI();
+  }
+
+  if (els.btnCasBlocksDec && els.btnCasBlocksInc && els.inputCasBlocks) {
+    bindHoldStepperButton(els.btnCasBlocksDec, () => changeCasDrillBlocks(-1));
+    bindHoldStepperButton(els.btnCasBlocksInc, () => changeCasDrillBlocks(1));
+    setupNumberInputControls(els.inputCasBlocks, (delta) => changeCasDrillBlocks(delta));
+
+    els.inputCasBlocks.addEventListener('input', () => {
+      if (isTrainingPhase()) abortTrainingToIdle();
+    });
+
+    els.inputCasBlocks.addEventListener('change', () => {
+      abortTrainingToIdle();
+      const val = parseInt(els.inputCasBlocks.value, 10);
+      const nextVal = Number.isFinite(val) ? Math.min(8, Math.max(1, val)) : 1;
+      config.casDrillBlocks = nextVal;
+      persistConfig();
+      syncUI();
+    });
   }
 
   bindHoldStepperButton(els.btnDecLenDec, () => changeDecimalLength(-1));
