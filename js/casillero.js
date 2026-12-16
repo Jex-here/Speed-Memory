@@ -17,6 +17,94 @@
   };
   const DECIMAL_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
   const HEX_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'];
+  const CARD_SUITS = [
+    { id: 'S', symbol: '\u2660', name: 'Picas' },
+    { id: 'H', symbol: '\u2665', name: 'Corazones' },
+    { id: 'D', symbol: '\u2666', name: 'Diamantes' },
+    { id: 'C', symbol: '\u2663', name: 'Tréboles' }
+  ];
+  const CARD_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  const ALL_CARDS_52 = [];
+  CARD_SUITS.forEach((s) => CARD_RANKS.forEach((r) => ALL_CARDS_52.push(r + s.id)));
+  const ALL_CARD_RANK_PAIRS = [];
+  CARD_RANKS.forEach((r1) => CARD_RANKS.forEach((r2) => ALL_CARD_RANK_PAIRS.push(`${r1}|${r2}`)));
+  const ALL_CARD_SUIT_PAIRS = [];
+  CARD_SUITS.forEach((a) => CARD_SUITS.forEach((b) => ALL_CARD_SUIT_PAIRS.push(a.id + b.id)));
+  const ALL_CARD_SUIT_TRIPLES = [];
+  CARD_SUITS.forEach((a) =>
+    CARD_SUITS.forEach((b) =>
+      CARD_SUITS.forEach((c) => ALL_CARD_SUIT_TRIPLES.push(a.id + b.id + c.id))
+    )
+  );
+  const ALL_CARD_SUIT_QUADS = [];
+  CARD_SUITS.forEach((a) =>
+    CARD_SUITS.forEach((b) =>
+      CARD_SUITS.forEach((c) => CARD_SUITS.forEach((d) => ALL_CARD_SUIT_QUADS.push(a.id + b.id + c.id + d.id)))
+    )
+  );
+  const DEFAULT_CARD_RANK_MAP = {
+    A: '1',
+    '2': '2',
+    '3': '3',
+    '4': '4',
+    '5': '5',
+    '6': '6',
+    '7': '7',
+    '8': '8',
+    '9': '9',
+    '10': '0',
+    J: '10',
+    Q: '11',
+    K: '12'
+  };
+  const CARD_RANK_MAP_PRESETS = {
+    ten0: { ...DEFAULT_CARD_RANK_MAP },
+    ten0_11: {
+      A: '1',
+      '2': '2',
+      '3': '3',
+      '4': '4',
+      '5': '5',
+      '6': '6',
+      '7': '7',
+      '8': '8',
+      '9': '9',
+      '10': '0',
+      J: '11',
+      Q: '12',
+      K: '13'
+    },
+    oneBased: {
+      A: '1',
+      '2': '2',
+      '3': '3',
+      '4': '4',
+      '5': '5',
+      '6': '6',
+      '7': '7',
+      '8': '8',
+      '9': '9',
+      '10': '10',
+      J: '11',
+      Q: '12',
+      K: '13'
+    },
+    zeroBased: {
+      A: '0',
+      '2': '1',
+      '3': '2',
+      '4': '3',
+      '5': '4',
+      '6': '5',
+      '7': '6',
+      '8': '7',
+      '9': '8',
+      '10': '9',
+      J: '10',
+      Q: '11',
+      K: '12'
+    }
+  };
 
   function isPlainObject(val) {
     if (val === null || typeof val !== 'object' || Array.isArray(val)) return false;
@@ -97,12 +185,27 @@
     };
   }
 
+  function createDefaultCards() {
+    return {
+      words: {},
+      pao: {},
+      rankWords: {},
+      rankPairWords: {},
+      rankMap: { ...DEFAULT_CARD_RANK_MAP },
+      suitBits: { S: '00', H: '01', D: '10', C: '11' },
+      suitPairConsonants: {},
+      suitTripleWords: {},
+      suitQuadWords: {}
+    };
+  }
+
   function createDefaultData() {
     return {
       version: CASILLERO_VERSION,
       decimals: createDefaultDecimals(),
       binaries: createDefaultBinaries(),
-      hex: createDefaultHex()
+      hex: createDefaultHex(),
+      cards: createDefaultCards()
     };
   }
 
@@ -408,6 +511,61 @@
     };
   }
 
+  function sanitizeCardsWordMap(rawMap, validKeySet, maxLen = 60) {
+    const out = {};
+    if (!isPlainObject(rawMap)) return out;
+    Object.entries(rawMap).forEach(([k, v]) => {
+      if (validKeySet.has(k) && typeof v === 'string' && v.trim()) {
+        out[k] = v.trim().slice(0, maxLen);
+      }
+    });
+    return out;
+  }
+
+  const VALID_CARDS_SET = new Set(ALL_CARDS_52);
+  const VALID_CARD_RANKS_SET = new Set(CARD_RANKS);
+  const VALID_CARD_RANK_PAIRS_SET = new Set(ALL_CARD_RANK_PAIRS);
+  const VALID_CARD_SUIT_PAIRS_SET = new Set(ALL_CARD_SUIT_PAIRS);
+  const VALID_CARD_SUIT_TRIPLES_SET = new Set(ALL_CARD_SUIT_TRIPLES);
+  const VALID_CARD_SUIT_QUADS_SET = new Set(ALL_CARD_SUIT_QUADS);
+
+  function validateCardsPayload(raw) {
+    if (!isPlainObject(raw) || hasDangerousKeys(raw)) return null;
+    const res = createDefaultCards();
+    res.words = sanitizeCardsWordMap(raw.words, VALID_CARDS_SET);
+    res.rankWords = sanitizeCardsWordMap(raw.rankWords, VALID_CARD_RANKS_SET);
+    res.rankPairWords = sanitizeCardsWordMap(raw.rankPairWords, VALID_CARD_RANK_PAIRS_SET);
+    if (isPlainObject(raw.rankMap)) {
+      CARD_RANKS.forEach((r) => {
+        if (typeof raw.rankMap[r] === 'string') {
+          const clean = raw.rankMap[r].trim().toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 4);
+          res.rankMap[r] = clean;
+        }
+      });
+    }
+    res.suitPairConsonants = sanitizeCardsWordMap(raw.suitPairConsonants, VALID_CARD_SUIT_PAIRS_SET, 12);
+    res.suitTripleWords = sanitizeCardsWordMap(raw.suitTripleWords, VALID_CARD_SUIT_TRIPLES_SET);
+    res.suitQuadWords = sanitizeCardsWordMap(raw.suitQuadWords, VALID_CARD_SUIT_QUADS_SET);
+    if (isPlainObject(raw.suitBits)) {
+      CARD_SUITS.forEach((s) => {
+        const v = raw.suitBits[s.id];
+        if (typeof v === 'string' && /^[01]{2}$/.test(v.trim())) {
+          res.suitBits[s.id] = v.trim();
+        }
+      });
+    }
+    if (isPlainObject(raw.pao)) {
+      Object.entries(raw.pao).forEach(([cid, entry]) => {
+        if (!VALID_CARDS_SET.has(cid) || !isPlainObject(entry)) return;
+        const p = typeof entry.p === 'string' ? entry.p.trim().slice(0, 40) : '';
+        const a = typeof entry.a === 'string' ? entry.a.trim().slice(0, 40) : '';
+        const o = typeof entry.o === 'string' ? entry.o.trim().slice(0, 40) : '';
+        if (p || a || o) res.pao[cid] = { p, a, o };
+      });
+    }
+    return res;
+  }
+
   // Valida el objeto completo de casillero dentro de una copia de seguridad general
   function validateFullCasillero(raw) {
     if (!isPlainObject(raw) || hasDangerousKeys(raw)) return null;
@@ -424,11 +582,15 @@
     const hex = raw.hex !== undefined ? validateHexPayload(raw.hex) : createDefaultHex();
     if (!hex) return null;
 
+    const cards = raw.cards !== undefined ? validateCardsPayload(raw.cards) : createDefaultCards();
+    if (!cards) return null;
+
     return {
       version: CASILLERO_VERSION,
       decimals,
       binaries,
-      hex
+      hex,
+      cards
     };
   }
 
@@ -497,15 +659,71 @@
     return Object.keys(out).length > 0 ? out : null;
   }
 
+  function compactCardsForExport(cards) {
+    if (!cards || typeof cards !== 'object') return null;
+    const out = {};
+    const copyNonEmpty = (src) => {
+      const m = {};
+      Object.entries(src || {}).forEach(([k, v]) => {
+        if (typeof v === 'string' && v.trim()) m[k] = v.trim();
+      });
+      return m;
+    };
+    const words = copyNonEmpty(cards.words);
+    if (Object.keys(words).length > 0) out.words = words;
+    const rankWords = copyNonEmpty(cards.rankWords);
+    if (Object.keys(rankWords).length > 0) out.rankWords = rankWords;
+    const rankPairWords = copyNonEmpty(cards.rankPairWords);
+    if (Object.keys(rankPairWords).length > 0) out.rankPairWords = rankPairWords;
+    const suitPairConsonants = copyNonEmpty(cards.suitPairConsonants);
+    if (Object.keys(suitPairConsonants).length > 0) out.suitPairConsonants = suitPairConsonants;
+    const suitTripleWords = copyNonEmpty(cards.suitTripleWords);
+    if (Object.keys(suitTripleWords).length > 0) out.suitTripleWords = suitTripleWords;
+    const suitQuadWords = copyNonEmpty(cards.suitQuadWords);
+    if (Object.keys(suitQuadWords).length > 0) out.suitQuadWords = suitQuadWords;
+
+    const rankMapDiff = {};
+    CARD_RANKS.forEach((r) => {
+      if (cards.rankMap && r in cards.rankMap && cards.rankMap[r] !== DEFAULT_CARD_RANK_MAP[r]) {
+        rankMapDiff[r] = cards.rankMap[r];
+      }
+    });
+    if (Object.keys(rankMapDiff).length > 0) out.rankMap = rankMapDiff;
+
+    const defBits = { S: '00', H: '01', D: '10', C: '11' };
+    const bitsDiff = {};
+    CARD_SUITS.forEach((s) => {
+      if (cards.suitBits?.[s.id] && cards.suitBits[s.id] !== defBits[s.id]) {
+        bitsDiff[s.id] = cards.suitBits[s.id];
+      }
+    });
+    if (Object.keys(bitsDiff).length > 0) out.suitBits = bitsDiff;
+
+    const paoOut = {};
+    Object.entries(cards.pao || {}).forEach(([cid, e]) => {
+      if (!e || typeof e !== 'object') return;
+      const item = {};
+      if (typeof e.p === 'string' && e.p.trim()) item.p = e.p.trim();
+      if (typeof e.a === 'string' && e.a.trim()) item.a = e.a.trim();
+      if (typeof e.o === 'string' && e.o.trim()) item.o = e.o.trim();
+      if (Object.keys(item).length > 0) paoOut[cid] = item;
+    });
+    if (Object.keys(paoOut).length > 0) out.pao = paoOut;
+
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
   function getExportData() {
     const out = { version: CASILLERO_VERSION };
     const dec = compactDecimalsForExport(data.decimals);
     const bin = compactBinariesForExport(data.binaries);
     const hex = compactDecimalsForExport(data.hex);
+    const cards = compactCardsForExport(data.cards);
     if (dec) out.decimals = dec;
     if (bin) out.binaries = bin;
     if (hex) out.hex = hex;
-    return dec || bin || hex ? out : null;
+    if (cards) out.cards = cards;
+    return dec || bin || hex || cards ? out : null;
   }
 
   // Migración solo para datos locales propios guardados en IndexedDB
@@ -622,6 +840,10 @@
           });
         }
       }
+      if (isPlainObject(saved.cards)) {
+        const validCards = validateCardsPayload(saved.cards);
+        if (validCards) base.cards = validCards;
+      }
       return base;
     }
 
@@ -646,7 +868,18 @@
     search: '',
     editingChipDigit: null,
     confirmClearAll: false,
-    importError: ''
+    importError: '',
+    cardsTab: 'cards', // 'cards' | 'pao' | 'ranks' | 'suits'
+    cardsRankMode: '13', // '13' | '169'
+    cardsRankFilter: 'A',
+    cardsSuitMode: '256', // '4' | '16' | '64' | '256'
+    cardsQuadFilter: '',
+    cardsSearch: '',
+    cardsDeriveOpen: false,
+    cardsDeriveSource: 'bin4x2',
+    cardsDeriveOverwrite: 'empty',
+    cardsDeriveMsg: '',
+    cardsConfirmClear: false
   };
 
   const els = {
@@ -680,7 +913,20 @@
     filterBtns: document.querySelectorAll('.cas-filter-btn'),
     derivedBar: document.getElementById('cas-derived-bar'),
     advWarning: document.getElementById('cas-adv-warning'),
-    advancedGrid: document.getElementById('cas-advanced-grid')
+    advancedGrid: document.getElementById('cas-advanced-grid'),
+
+    // Vista Cartas
+    cardsSubbar: document.getElementById('cas-cards-subbar'),
+    cardsTabBtns: document.querySelectorAll('.cas-cards-tab-btn'),
+    cardsSubmode: document.getElementById('cas-cards-submode'),
+    viewCards: document.getElementById('cas-view-cards'),
+    cardsSearchInput: document.getElementById('cas-cards-search'),
+    btnCardsSearchClear: document.getElementById('btn-cas-cards-search-clear'),
+    cardsStatus: document.getElementById('cas-cards-status'),
+    btnCardsClear: document.getElementById('btn-cas-cards-clear'),
+    btnCardsDerive: document.getElementById('btn-cas-cards-derive'),
+    cardsDeriveDrawer: document.getElementById('cas-cards-derive-drawer'),
+    cardsContent: document.getElementById('cas-cards-content')
   };
 
   function scheduleSave() {
@@ -987,6 +1233,7 @@
   function renderTopBar() {
     const mode = getCurrentMode(ui.discipline);
     const isNumbersGroup = ['decimals', 'binaries', 'hex'].includes(ui.discipline);
+    const isCards = ui.discipline === 'cards';
 
     els.discBtns.forEach((btn) => {
       const isActive =
@@ -999,6 +1246,8 @@
     els.numSysBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.disc === ui.discipline);
     });
+    const modeTabsEl = els.modeBtns[0]?.closest('.cas-mode-tabs');
+    if (modeTabsEl) modeTabsEl.classList.toggle('hidden', isCards);
     els.modeBtns.forEach((btn) => {
       const isActive = btn.dataset.casMode === mode;
       btn.classList.toggle('active', isActive);
@@ -1024,10 +1273,12 @@
       btn.classList.toggle('active', Number(btn.dataset.bits) === ui.binaryBits);
     });
 
-    els.viewSimple.classList.toggle('hidden', mode !== 'simple');
-    els.viewAdvanced.classList.toggle('hidden', mode !== 'advanced');
+    if (els.cardsSubbar) els.cardsSubbar.classList.toggle('hidden', !isCards);
+    els.viewSimple.classList.toggle('hidden', isCards || mode !== 'simple');
+    els.viewAdvanced.classList.toggle('hidden', isCards || mode !== 'advanced');
+    if (els.viewCards) els.viewCards.classList.toggle('hidden', !isCards);
     if (els.subviewTabs) {
-      els.subviewTabs.classList.toggle('hidden', mode !== 'advanced');
+      els.subviewTabs.classList.toggle('hidden', isCards || mode !== 'advanced');
     }
   }
 
@@ -1825,8 +2076,913 @@
     updateAdvancedDerivedAndConflicts();
   }
 
+  function getActiveCardColorMode() {
+    if (window.SpeedMemoryApp && typeof window.SpeedMemoryApp.getCardColorMode === 'function') {
+      return Number(window.SpeedMemoryApp.getCardColorMode()) === 2 ? 2 : 4;
+    }
+    try {
+      const raw = localStorage.getItem('speed_memory_boot_cache_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Number(parsed?.config?.cardColorMode) === 2) return 2;
+      }
+    } catch {}
+    return 4;
+  }
+
+  function getCardSuitColorCls(suitId) {
+    if (getActiveCardColorMode() === 4) {
+      if (suitId === 'H') return 'card-suit-red';
+      if (suitId === 'D') return 'card-suit-blue';
+      if (suitId === 'C') return 'card-suit-green';
+      return 'card-suit-dark';
+    }
+    if (suitId === 'H' || suitId === 'D') return 'card-suit-red';
+    return 'card-suit-dark';
+  }
+
+  function formatCardBadgeHTML(cardId) {
+    const sid = cardId.slice(-1);
+    const rank = cardId.slice(0, -1);
+    const sObj = CARD_SUITS.find((s) => s.id === sid);
+    return `<span class="card-token"><span class="card-rank">${rank}</span><span class="card-suit ${getCardSuitColorCls(sid)}">${sObj ? sObj.symbol : sid}</span></span>`;
+  }
+
+  function formatCardSuitSeqHTML(seqStr) {
+    return `<span class="cas-cards-suit-seq">${seqStr
+      .split('')
+      .map((sid) => {
+        const sObj = CARD_SUITS.find((s) => s.id === sid);
+        return `<span class="card-suit ${getCardSuitColorCls(sid)}">${sObj ? sObj.symbol : sid}</span>`;
+      })
+      .join('')}</span>`;
+  }
+
+  function getCardsSuitBitsMap() {
+    return data.cards?.suitBits || { S: '00', H: '01', D: '10', C: '11' };
+  }
+
+  function getCardSuitBitConflicts(suitBits = getCardsSuitBitsMap()) {
+    const byBits = new Map();
+    getOrderedCardSuits().forEach((s) => {
+      const b = suitBits[s.id] || '00';
+      if (!byBits.has(b)) byBits.set(b, []);
+      byBits.get(b).push(s);
+    });
+    const conflictCodes = new Set();
+    const parts = [];
+    byBits.forEach((suits, b) => {
+      if (suits.length > 1) {
+        conflictCodes.add(b);
+        const names = suits.map((s) => s.symbol).join(' y ');
+        parts.push(`${names} comparten «${b}»`);
+      }
+    });
+    return {
+      conflictCodes,
+      hasConflict: conflictCodes.size > 0,
+      message:
+        parts.length > 0
+          ? `Código repetido: ${parts.join(' · ')}. Cada palo debe tener un valor distinto (00, 01, 10, 11) para no colisionar al agrupar.`
+          : ''
+    };
+  }
+
+  function getOrderedCardSuits() {
+    const bits = getCardsSuitBitsMap();
+    return [...CARD_SUITS].sort((a, b) => {
+      const va = parseInt(bits[a.id] || '00', 2);
+      const vb = parseInt(bits[b.id] || '00', 2);
+      if (va !== vb) return va - vb;
+      return CARD_SUITS.indexOf(a) - CARD_SUITS.indexOf(b);
+    });
+  }
+
+  function getOrderedSuitPairs() {
+    const suits = getOrderedCardSuits();
+    const out = [];
+    suits.forEach((a) => suits.forEach((b) => out.push(a.id + b.id)));
+    return out;
+  }
+
+  function getOrderedSuitTriples() {
+    const suits = getOrderedCardSuits();
+    const out = [];
+    suits.forEach((a) => suits.forEach((b) => suits.forEach((c) => out.push(a.id + b.id + c.id))));
+    return out;
+  }
+
+  function getOrderedSuitQuads() {
+    const suits = getOrderedCardSuits();
+    const out = [];
+    suits.forEach((a) =>
+      suits.forEach((b) => suits.forEach((c) => suits.forEach((d) => out.push(a.id + b.id + c.id + d.id))))
+    );
+    return out;
+  }
+
+  function getOrderedCards52() {
+    const suits = getOrderedCardSuits();
+    const out = [];
+    suits.forEach((s) => CARD_RANKS.forEach((r) => out.push(r + s.id)));
+    return out;
+  }
+
+  function getCardQuadBits(seq) {
+    const bits = getCardsSuitBitsMap();
+    return seq
+      .split('')
+      .map((sid) => bits[sid] || '00')
+      .join('');
+  }
+
+  function getCardsRankMap() {
+    const saved = data.cards?.rankMap || {};
+    const out = {};
+    CARD_RANKS.forEach((r) => {
+      out[r] = typeof saved[r] === 'string' ? saved[r] : DEFAULT_CARD_RANK_MAP[r];
+    });
+    return out;
+  }
+
+  function detectRankMapPreset(rankMap) {
+    for (const [presetKey, presetObj] of Object.entries(CARD_RANK_MAP_PRESETS)) {
+      if (CARD_RANKS.every((r) => String(rankMap[r] ?? '') === String(presetObj[r] ?? ''))) {
+        return presetKey;
+      }
+    }
+    return 'custom';
+  }
+
+  function resolveBinaryCodeForRankVal(rawVal) {
+    const clean = String(rawVal || '').trim().toUpperCase();
+    if (!clean) return '';
+    if (/^[01]{4}$/.test(clean)) return clean;
+    let n = -1;
+    if (/^\d+$/.test(clean)) n = parseInt(clean, 10);
+    else if (/^[A-F]$/.test(clean)) n = parseInt(clean, 16);
+    if (n < 0 || n > 15) return '';
+    const map4 = data.binaries?.simpleNumbersByBits?.[4] || {};
+    const candidates = [String(n), n.toString(16).toUpperCase()];
+    for (const [binCode, numStr] of Object.entries(map4)) {
+      const tokens = String(numStr || '')
+        .split(',')
+        .map((t) => t.trim().toUpperCase())
+        .filter(Boolean);
+      if (tokens.some((t) => candidates.includes(t))) {
+        return binCode;
+      }
+    }
+    return n.toString(2).padStart(4, '0');
+  }
+
+  function resolveRankToSourceCode(rank, src, rankMap) {
+    const raw = String(rankMap[rank] ?? '').trim().toUpperCase();
+    if (!raw) return '';
+    if (src === 'bin4x1_words' || src === 'bin4x2') {
+      return resolveBinaryCodeForRankVal(raw);
+    }
+    if (src === 'hex1' || src === 'hex2') {
+      if (/^[0-9A-F]$/.test(raw)) return raw;
+      if (/^\d+$/.test(raw)) {
+        const n = parseInt(raw, 10);
+        if (n >= 0 && n <= 15) return n.toString(16).toUpperCase();
+      }
+      return '';
+    }
+    if (src === 'dec1' || src === 'dec2') {
+      if (/^\d$/.test(raw)) return raw;
+      return '';
+    }
+    return '';
+  }
+
+  function getCardsDeriveSources() {
+    if (ui.cardsTab === 'suits') {
+      if (ui.cardsSuitMode === '16') {
+        return [
+          { id: 'bin4x1_cons', label: 'Binario 4 bits · Consonantes (16)' },
+          { id: 'bin4x1_words', label: 'Binario 4 bits · Palabras (16)' },
+          { id: 'hex1', label: 'Hex 1 dígito (16)' }
+        ];
+      }
+      if (ui.cardsSuitMode === '64') {
+        return [
+          { id: 'bin3x2', label: 'Binario 3×2 (64)' },
+          { id: 'bin2x3', label: 'Binario 2×3 (64)' },
+          { id: 'dec2_64', label: 'Decimal 2 dígitos (00–63)' }
+        ];
+      }
+      if (ui.cardsSuitMode === '256') {
+        return [
+          { id: 'bin4x2', label: 'Binario 4×2 (256)' },
+          { id: 'hex2', label: 'Hex 2 dígitos (256)' }
+        ];
+      }
+      return [];
+    }
+    if (ui.cardsTab === 'ranks') {
+      if (ui.cardsRankMode === '13') {
+        return [
+          { id: 'bin4x1_words', label: 'Binario 4 bits (16)' },
+          { id: 'hex1', label: 'Hex 1 dígito (16)' },
+          { id: 'dec1', label: 'Decimal 1 dígito (0–9)' }
+        ];
+      }
+      return [
+        { id: 'bin4x2', label: 'Binario 4×2 (256)' },
+        { id: 'hex2', label: 'Hex 2 dígitos (256)' },
+        { id: 'dec2', label: 'Decimal 2 dígitos (00–99)' }
+      ];
+    }
+    if (ui.cardsTab === 'cards') {
+      return [
+        { id: 'bin4x2', label: 'Binario 4×2 (primeras 52)' },
+        { id: 'dec2', label: 'Decimal 2 dígitos (01–52)' }
+      ];
+    }
+    return [];
+  }
+
+  function getSourceWordForCardsDerive(sourceId, codeKey) {
+    if (sourceId === 'bin4x2') return (data.binaries?.wordsByBits?.[4]?.[codeKey] || '').trim();
+    if (sourceId === 'bin3x2') return (data.binaries?.wordsByBits?.[3]?.[codeKey] || '').trim();
+    if (sourceId === 'bin2x3') return (data.binaries?.wordsByBits?.[2]?.[codeKey] || '').trim();
+    if (sourceId === 'hex2' || sourceId === 'hex1') return (data.hex?.words?.[codeKey] || '').trim();
+    if (sourceId === 'dec2' || sourceId === 'dec1' || sourceId === 'dec2_64') {
+      return (data.decimals?.words?.[codeKey] || '').trim();
+    }
+    if (sourceId === 'bin4x1_words') return (data.binaries?.wordsByBits?.[4]?.[codeKey] || '').trim();
+    if (sourceId === 'bin4x1_cons') {
+      return (data.binaries?.simpleLettersByBits?.[4]?.[codeKey] || '').trim();
+    }
+    return '';
+  }
+
+  function computeCardsDerivationEntries() {
+    const entries = [];
+    const src = ui.cardsDeriveSource;
+    const rankMap = getCardsRankMap();
+    const cardsData = data.cards || createDefaultCards();
+
+    if (ui.cardsTab === 'suits' && ui.cardsSuitMode === '16') {
+      getOrderedSuitPairs().forEach((pid) => {
+        const b4 = getCardQuadBits(pid);
+        const hx = parseInt(b4, 2).toString(16).toUpperCase();
+        const codeKey = src === 'hex1' ? hx : b4;
+        entries.push({
+          key: pid,
+          labelHtml: formatCardSuitSeqHTML(pid),
+          srcCode: codeKey,
+          val: getSourceWordForCardsDerive(src, codeKey),
+          current: cardsData.suitPairConsonants[pid] || ''
+        });
+      });
+    } else if (ui.cardsTab === 'suits' && ui.cardsSuitMode === '64') {
+      getOrderedSuitTriples().forEach((tr) => {
+        const b6 = getCardQuadBits(tr);
+        const dec2 = String(parseInt(b6, 2)).padStart(2, '0');
+        const codeKey = src === 'dec2_64' ? dec2 : b6;
+        entries.push({
+          key: tr,
+          labelHtml: formatCardSuitSeqHTML(tr),
+          srcCode:
+            src === 'bin3x2'
+              ? `${b6.slice(0, 3)}/${b6.slice(3)}`
+              : src === 'bin2x3'
+                ? `${b6.slice(0, 2)}/${b6.slice(2, 4)}/${b6.slice(4)}`
+                : dec2,
+          val: getSourceWordForCardsDerive(src, codeKey),
+          current: cardsData.suitTripleWords[tr] || ''
+        });
+      });
+    } else if (ui.cardsTab === 'suits' && ui.cardsSuitMode === '256') {
+      getOrderedSuitQuads().forEach((q) => {
+        const b8 = getCardQuadBits(q);
+        const h2 = parseInt(b8, 2).toString(16).toUpperCase().padStart(2, '0');
+        const codeKey = src === 'hex2' ? h2 : b8;
+        entries.push({
+          key: q,
+          labelHtml: formatCardSuitSeqHTML(q),
+          srcCode: src === 'hex2' ? h2 : `${b8.slice(0, 4)}/${b8.slice(4)}`,
+          val: getSourceWordForCardsDerive(src, codeKey),
+          current: cardsData.suitQuadWords[q] || ''
+        });
+      });
+    } else if (ui.cardsTab === 'ranks' && ui.cardsRankMode === '13') {
+      CARD_RANKS.forEach((r) => {
+        const codeKey = resolveRankToSourceCode(r, src, rankMap);
+        entries.push({
+          key: r,
+          labelHtml: `<strong>${r}</strong>`,
+          srcCode: codeKey || '—',
+          val: codeKey ? getSourceWordForCardsDerive(src, codeKey) : '',
+          current: cardsData.rankWords[r] || ''
+        });
+      });
+    } else if (ui.cardsTab === 'ranks' && ui.cardsRankMode === '169') {
+      ALL_CARD_RANK_PAIRS.forEach((key) => {
+        const [r1, r2] = key.split('|');
+        const c1 = resolveRankToSourceCode(r1, src, rankMap);
+        const c2 = resolveRankToSourceCode(r2, src, rankMap);
+        let codeKey = '';
+        let dispCode = '—';
+        if (c1 && c2) {
+          codeKey = c1 + c2;
+          dispCode = src === 'bin4x2' ? `${c1}/${c2}` : codeKey;
+        }
+        entries.push({
+          key,
+          labelHtml: `<strong>${r1}·${r2}</strong>`,
+          srcCode: dispCode,
+          val: codeKey ? getSourceWordForCardsDerive(src, codeKey) : '',
+          current: cardsData.rankPairWords[key] || ''
+        });
+      });
+    } else if (ui.cardsTab === 'cards') {
+      getOrderedCards52().forEach((cid, idx) => {
+        const codeKey =
+          src === 'bin4x2' ? idx.toString(2).padStart(8, '0') : String(idx + 1).padStart(2, '0');
+        entries.push({
+          key: cid,
+          labelHtml: formatCardBadgeHTML(cid),
+          srcCode: src === 'bin4x2' ? `${codeKey.slice(0, 4)}/${codeKey.slice(4)}` : codeKey,
+          val: getSourceWordForCardsDerive(src, codeKey),
+          current: cardsData.words[cid] || ''
+        });
+      });
+    }
+    return entries;
+  }
+
+  function renderCardsDeriveDrawer(canDerive) {
+    if (!els.cardsDeriveDrawer) return;
+    if (!canDerive || !ui.cardsDeriveOpen) {
+      els.cardsDeriveDrawer.classList.add('hidden');
+      els.cardsDeriveDrawer.innerHTML = '';
+      return;
+    }
+    const opts = getCardsDeriveSources();
+    if (!opts.some((o) => o.id === ui.cardsDeriveSource)) {
+      ui.cardsDeriveSource = opts[0]?.id || '';
+    }
+    const allEntries = computeCardsDerivationEntries();
+    const availableCount = allEntries.filter((e) => e.val).length;
+    const preview = allEntries.filter((e) => e.val).slice(0, 3);
+    const suitBits = getCardsSuitBitsMap();
+    const orderedSuits = getOrderedCardSuits();
+    const bitConflicts = getCardSuitBitConflicts(suitBits);
+    const rankMap = getCardsRankMap();
+    const activePreset = detectRankMapPreset(rankMap);
+    const showRankRule = ui.cardsTab === 'ranks';
+    const showSuitBits = ui.cardsTab === 'suits';
+
+    const renderDeriveFootHtml = (entries) => {
+      const avail = entries.filter((e) => e.val).length;
+      const prev = entries.filter((e) => e.val).slice(0, 3);
+      return `
+        <div class="cas-derive-examples">
+          ${prev.length > 0
+            ? prev.map((p) => `<span class="cas-derive-ex">${p.labelHtml} → ${p.srcCode} → <strong>${p.val.replace(/</g, '&lt;')}</strong></span>`).join('')
+            : '<span class="subtle">No hay palabras rellenas todavía en el casillero de origen elegido.</span>'}
+        </div>
+        <button type="button" id="btn-cas-derive-apply" class="primary-btn compact-btn"${avail === 0 ? ' disabled' : ''}>Aplicar (${avail})</button>
+      `;
+    };
+
+    els.cardsDeriveDrawer.classList.remove('hidden');
+    els.cardsDeriveDrawer.innerHTML = `
+      <div class="cas-derive-head">
+        <span class="cas-derive-title">Traer palabras desde otro casillero</span>
+        <button type="button" id="btn-cas-derive-close" class="zoom-mini-btn" title="Cerrar">✕</button>
+      </div>
+      <div class="cas-derive-grid">
+        <label class="cas-derive-field">
+          <span class="sub-label">Origen</span>
+          <select id="sel-cas-derive-src" class="select-input compact-select">
+            ${opts.map((o) => `<option value="${o.id}"${ui.cardsDeriveSource === o.id ? ' selected' : ''}>${o.label}</option>`).join('')}
+          </select>
+        </label>
+        ${showRankRule ? `<label class="cas-derive-field">
+          <span class="sub-label">Correspondencia rápida</span>
+          <select id="sel-cas-derive-rule" class="select-input compact-select">
+            <option value="custom"${activePreset === 'custom' ? ' selected' : ''}>Personalizada</option>
+            <option value="ten0"${activePreset === 'ten0' ? ' selected' : ''}>10=0, A-9=1-9, J/Q/K=10-12</option>
+            <option value="ten0_11"${activePreset === 'ten0_11' ? ' selected' : ''}>10=0, A-9=1-9, J/Q/K=11-13</option>
+            <option value="oneBased"${activePreset === 'oneBased' ? ' selected' : ''}>A-K = 1-13</option>
+            <option value="zeroBased"${activePreset === 'zeroBased' ? ' selected' : ''}>A-K = 0-12</option>
+          </select>
+        </label>` : ''}
+        ${showSuitBits ? `<div class="cas-derive-field">
+          <span class="sub-label">Bits por palo</span>
+          <div class="cas-derive-bits-row">
+            ${orderedSuits.map((s) => `<label class="cas-derive-bit-chip${bitConflicts.conflictCodes.has(suitBits[s.id]) ? ' conflict' : ''}">
+              <span class="card-suit ${getCardSuitColorCls(s.id)}">${s.symbol}</span>
+              <input type="text" maxlength="2" data-dbit="${s.id}" value="${suitBits[s.id]}" />
+            </label>`).join('')}
+          </div>
+        </div>` : ''}
+        <div class="cas-derive-field">
+          <span class="sub-label">Si ya hay palabra</span>
+          <div class="segmented compact-seg">
+            <button type="button" class="cas-dow-btn${ui.cardsDeriveOverwrite === 'empty' ? ' active' : ''}" data-dow="empty">Solo vacíos</button>
+            <button type="button" class="cas-dow-btn${ui.cardsDeriveOverwrite === 'all' ? ' active' : ''}" data-dow="all">Sobrescribir</button>
+          </div>
+        </div>
+      </div>
+      ${showRankRule ? `<div class="cas-derive-ranks-wrap">
+        <span class="sub-label">Correspondencia por número (número, hex 0-F o 4 bits; vacío = omitir)</span>
+        <div class="cas-derive-ranks-row">
+          ${CARD_RANKS.map((r) => `<label class="cas-derive-rank-chip">
+            <span>${r}</span>
+            <input type="text" maxlength="4" data-drank="${r}" value="${rankMap[r] ?? ''}" placeholder="—" />
+          </label>`).join('')}
+        </div>
+      </div>` : ''}
+      <div class="cas-derive-foot" id="cas-derive-foot">
+        ${renderDeriveFootHtml(allEntries)}
+      </div>
+    `;
+
+    const bindApplyButton = () => {
+      els.cardsDeriveDrawer.querySelector('#btn-cas-derive-apply')?.addEventListener('click', () => {
+        if (!data.cards) data.cards = createDefaultCards();
+        const latestEntries = computeCardsDerivationEntries();
+        const overwrite = ui.cardsDeriveOverwrite === 'all';
+        let applied = 0;
+        latestEntries.forEach((item) => {
+          if (!item.val) return;
+          if (!overwrite && item.current && item.current.trim()) return;
+          if (ui.cardsTab === 'suits' && ui.cardsSuitMode === '16') {
+            data.cards.suitPairConsonants[item.key] = item.val;
+          } else if (ui.cardsTab === 'suits' && ui.cardsSuitMode === '64') {
+            data.cards.suitTripleWords[item.key] = item.val;
+          } else if (ui.cardsTab === 'suits' && ui.cardsSuitMode === '256') {
+            data.cards.suitQuadWords[item.key] = item.val;
+          } else if (ui.cardsTab === 'ranks' && ui.cardsRankMode === '13') {
+            data.cards.rankWords[item.key] = item.val;
+          } else if (ui.cardsTab === 'ranks' && ui.cardsRankMode === '169') {
+            data.cards.rankPairWords[item.key] = item.val;
+          } else if (ui.cardsTab === 'cards') {
+            data.cards.words[item.key] = item.val;
+          }
+          applied++;
+        });
+        ui.cardsDeriveMsg = `${applied} aplicadas`;
+        scheduleSave();
+        renderCardsCasilleroView();
+      });
+    };
+
+    bindApplyButton();
+
+    els.cardsDeriveDrawer.querySelector('#btn-cas-derive-close')?.addEventListener('click', () => {
+      ui.cardsDeriveOpen = false;
+      renderCardsCasilleroView();
+    });
+    els.cardsDeriveDrawer.querySelector('#sel-cas-derive-src')?.addEventListener('change', (e) => {
+      ui.cardsDeriveSource = e.target.value;
+      renderCardsDeriveDrawer(true);
+    });
+    els.cardsDeriveDrawer.querySelector('#sel-cas-derive-rule')?.addEventListener('change', (e) => {
+      const preset = CARD_RANK_MAP_PRESETS[e.target.value];
+      if (preset) {
+        if (!data.cards) data.cards = createDefaultCards();
+        data.cards.rankMap = { ...preset };
+        scheduleSave();
+        renderCardsDeriveDrawer(true);
+      }
+    });
+    els.cardsDeriveDrawer.querySelectorAll('.cas-derive-rank-chip input').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const clean = inp.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 4);
+        if (inp.value !== clean) inp.value = clean;
+        if (!data.cards) data.cards = createDefaultCards();
+        if (!data.cards.rankMap) data.cards.rankMap = { ...DEFAULT_CARD_RANK_MAP };
+        data.cards.rankMap[inp.dataset.drank] = clean;
+        scheduleSave();
+        const ruleSel = els.cardsDeriveDrawer.querySelector('#sel-cas-derive-rule');
+        if (ruleSel) ruleSel.value = detectRankMapPreset(data.cards.rankMap);
+        const foot = els.cardsDeriveDrawer.querySelector('#cas-derive-foot');
+        if (foot) {
+          foot.innerHTML = renderDeriveFootHtml(computeCardsDerivationEntries());
+          bindApplyButton();
+        }
+      });
+    });
+    els.cardsDeriveDrawer.querySelectorAll('.cas-dow-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        ui.cardsDeriveOverwrite = b.dataset.dow;
+        renderCardsDeriveDrawer(true);
+      });
+    });
+    els.cardsDeriveDrawer.querySelectorAll('.cas-derive-bit-chip input').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const clean = inp.value.replace(/[^01]/g, '').slice(0, 2);
+        if (clean.length === 2) {
+          if (!data.cards) data.cards = createDefaultCards();
+          data.cards.suitBits[inp.dataset.dbit] = clean;
+          ui.cardsQuadFilter = '';
+          scheduleSave();
+        }
+        renderCardsCasilleroView();
+      });
+    });
+  }
+
+  function renderCardsCasilleroView() {
+    if (!els.cardsContent) return;
+    if (!data.cards) data.cards = createDefaultCards();
+    const cardsData = data.cards;
+
+    els.cardsTabBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.cardsTab === ui.cardsTab);
+    });
+
+    if (els.cardsSubmode) {
+      if (ui.cardsTab === 'ranks') {
+        els.cardsSubmode.classList.remove('hidden');
+        els.cardsSubmode.innerHTML = `
+          <button type="button" class="cas-subview-btn${ui.cardsRankMode === '13' ? ' active' : ''}" data-crankmode="13">1 núm.</button>
+          <button type="button" class="cas-subview-btn${ui.cardsRankMode === '169' ? ' active' : ''}" data-crankmode="169">Pares</button>
+        `;
+        els.cardsSubmode.querySelectorAll('[data-crankmode]').forEach((b) => {
+          b.addEventListener('click', () => {
+            ui.cardsRankMode = b.dataset.crankmode;
+            ui.cardsDeriveMsg = '';
+            ui.cardsConfirmClear = false;
+            renderCardsCasilleroView();
+          });
+        });
+      } else if (ui.cardsTab === 'suits') {
+        els.cardsSubmode.classList.remove('hidden');
+        els.cardsSubmode.innerHTML = `
+          <button type="button" class="cas-subview-btn${ui.cardsSuitMode === '4' ? ' active' : ''}" data-csuitmode="4">1 palo</button>
+          <button type="button" class="cas-subview-btn${ui.cardsSuitMode === '16' ? ' active' : ''}" data-csuitmode="16">Pares</button>
+          <button type="button" class="cas-subview-btn${ui.cardsSuitMode === '64' ? ' active' : ''}" data-csuitmode="64">Tríos</button>
+          <button type="button" class="cas-subview-btn${ui.cardsSuitMode === '256' ? ' active' : ''}" data-csuitmode="256">Cuartetos</button>
+        `;
+        els.cardsSubmode.querySelectorAll('[data-csuitmode]').forEach((b) => {
+          b.addEventListener('click', () => {
+            ui.cardsSuitMode = b.dataset.csuitmode;
+            ui.cardsDeriveMsg = '';
+            ui.cardsConfirmClear = false;
+            renderCardsCasilleroView();
+          });
+        });
+      } else {
+        els.cardsSubmode.classList.add('hidden');
+        els.cardsSubmode.innerHTML = '';
+      }
+    }
+
+    const canDerive =
+      ui.cardsTab === 'cards' ||
+      ui.cardsTab === 'ranks' ||
+      (ui.cardsTab === 'suits' && ['16', '64', '256'].includes(ui.cardsSuitMode));
+    const canClear = ui.cardsTab !== 'suits' || ui.cardsSuitMode !== '4';
+
+    if (els.btnCardsDerive) {
+      els.btnCardsDerive.classList.toggle('hidden', !canDerive);
+      els.btnCardsDerive.classList.toggle('active', canDerive && ui.cardsDeriveOpen);
+    }
+    if (els.btnCardsClear) {
+      els.btnCardsClear.classList.toggle('hidden', !canClear);
+      els.btnCardsClear.classList.toggle('confirming', ui.cardsConfirmClear);
+      els.btnCardsClear.textContent = ui.cardsConfirmClear ? '¿Confirmar?' : 'Vaciar';
+    }
+    if (els.cardsStatus) {
+      els.cardsStatus.textContent = ui.cardsDeriveMsg || '';
+      els.cardsStatus.classList.toggle('hidden', !ui.cardsDeriveMsg);
+    }
+    if (els.btnCardsSearchClear) {
+      els.btnCardsSearchClear.classList.toggle('hidden', !ui.cardsSearch);
+    }
+
+    renderCardsDeriveDrawer(canDerive);
+
+    const q = normalizeLettersRaw(ui.cardsSearch).trim();
+    els.cardsContent.innerHTML = '';
+    const frag = document.createDocumentFragment();
+
+    const makeTileInput = (value, placeholder, onInput) => {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'cas-tile-input';
+      inp.autocomplete = 'off';
+      inp.spellcheck = false;
+      inp.placeholder = placeholder || '—';
+      inp.value = value || '';
+      inp.addEventListener('input', () => {
+        ui.cardsDeriveMsg = '';
+        ui.cardsConfirmClear = false;
+        onInput(inp.value);
+        scheduleSave();
+      });
+      return inp;
+    };
+
+    const orderedSuits = getOrderedCardSuits();
+    const orderedPairs = getOrderedSuitPairs();
+    const orderedTriples = getOrderedSuitTriples();
+
+    if (ui.cardsTab === 'cards') {
+      orderedSuits.forEach((s) => {
+        const list = CARD_RANKS.map((r) => r + s.id).filter((cid) => {
+          if (!q) return true;
+          const w = normalizeLettersRaw(cardsData.words[cid] || '');
+          const codeTxt = normalizeLettersRaw(`${cid} ${cid.slice(0, -1)}${s.symbol} ${s.name}`);
+          return w.includes(q) || codeTxt.includes(q);
+        });
+        if (list.length === 0) return;
+
+        const sec = document.createElement('div');
+        sec.className = 'cas-cards-section';
+        const head = document.createElement('div');
+        head.className = 'cas-cards-sec-head';
+        head.innerHTML = `<span class="card-suit ${getCardSuitColorCls(s.id)}">${s.symbol}</span><span>${s.name}</span>`;
+        sec.appendChild(head);
+
+        const grid = document.createElement('div');
+        grid.className = 'cas-cards-grid';
+        list.forEach((cid) => {
+          const tile = document.createElement('div');
+          tile.className = 'cas-tile';
+          const codeEl = document.createElement('span');
+          codeEl.className = 'cas-tile-code';
+          codeEl.innerHTML = formatCardBadgeHTML(cid);
+          const inp = makeTileInput(cardsData.words[cid], '—', (val) => {
+            if (val.trim()) cardsData.words[cid] = val.trim().slice(0, 60);
+            else delete cardsData.words[cid];
+          });
+          tile.appendChild(codeEl);
+          tile.appendChild(inp);
+          grid.appendChild(tile);
+        });
+        sec.appendChild(grid);
+        frag.appendChild(sec);
+      });
+    } else if (ui.cardsTab === 'pao') {
+      orderedSuits.forEach((s) => {
+        const list = CARD_RANKS.map((r) => r + s.id).filter((cid) => {
+          if (!q) return true;
+          const e = cardsData.pao[cid] || {};
+          const txt = normalizeLettersRaw(`${cid} ${s.name} ${e.p || ''} ${e.a || ''} ${e.o || ''}`);
+          return txt.includes(q);
+        });
+        if (list.length === 0) return;
+
+        const sec = document.createElement('div');
+        sec.className = 'cas-cards-section';
+        const head = document.createElement('div');
+        head.className = 'cas-cards-sec-head';
+        head.innerHTML = `<span class="card-suit ${getCardSuitColorCls(s.id)}">${s.symbol}</span><span>${s.name}</span>`;
+        sec.appendChild(head);
+
+        const grid = document.createElement('div');
+        grid.className = 'cas-pao-grid';
+        list.forEach((cid) => {
+          const entry = cardsData.pao[cid] || { p: '', a: '', o: '' };
+          const row = document.createElement('div');
+          row.className = 'cas-pao-row';
+          const badge = document.createElement('span');
+          badge.className = 'cas-tile-code';
+          badge.innerHTML = formatCardBadgeHTML(cid);
+          row.appendChild(badge);
+          [
+            ['p', 'Persona'],
+            ['a', 'Acción'],
+            ['o', 'Objeto']
+          ].forEach(([field, ph]) => {
+            const inp = makeTileInput(entry[field], ph, (val) => {
+              if (!cardsData.pao[cid]) cardsData.pao[cid] = { p: '', a: '', o: '' };
+              cardsData.pao[cid][field] = val.trim().slice(0, 40);
+              const eNow = cardsData.pao[cid];
+              if (!eNow.p && !eNow.a && !eNow.o) delete cardsData.pao[cid];
+            });
+            row.appendChild(inp);
+          });
+          grid.appendChild(row);
+        });
+        sec.appendChild(grid);
+        frag.appendChild(sec);
+      });
+    } else if (ui.cardsTab === 'ranks') {
+      if (ui.cardsRankMode === '13') {
+        const grid = document.createElement('div');
+        grid.className = 'cas-cards-grid';
+        CARD_RANKS.filter((r) => {
+          if (!q) return true;
+          return normalizeLettersRaw(`${r} ${cardsData.rankWords[r] || ''}`).includes(q);
+        }).forEach((r) => {
+          const tile = document.createElement('div');
+          tile.className = 'cas-tile';
+          const codeEl = document.createElement('span');
+          codeEl.className = 'cas-tile-code';
+          codeEl.textContent = r;
+          const inp = makeTileInput(cardsData.rankWords[r], '—', (val) => {
+            if (val.trim()) cardsData.rankWords[r] = val.trim().slice(0, 60);
+            else delete cardsData.rankWords[r];
+          });
+          tile.appendChild(codeEl);
+          tile.appendChild(inp);
+          grid.appendChild(tile);
+        });
+        frag.appendChild(grid);
+      } else {
+        if (!q) {
+          const filterBar = document.createElement('div');
+          filterBar.className = 'cas-rank-filter-row';
+          CARD_RANKS.forEach((r1) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `auto-btn${ui.cardsRankFilter === r1 ? ' active' : ''}`;
+            btn.textContent = `${r1}-*`;
+            btn.addEventListener('click', () => {
+              ui.cardsRankFilter = r1;
+              renderCardsCasilleroView();
+            });
+            filterBar.appendChild(btn);
+          });
+          frag.appendChild(filterBar);
+        }
+
+        const pairKeys = q
+          ? ALL_CARD_RANK_PAIRS.filter((k) => {
+              const [a, b] = k.split('|');
+              return normalizeLettersRaw(`${a}${b} ${a}·${b} ${cardsData.rankPairWords[k] || ''}`).includes(q);
+            })
+          : CARD_RANKS.map((r2) => `${ui.cardsRankFilter}|${r2}`);
+
+        const grid = document.createElement('div');
+        grid.className = 'cas-cards-grid';
+        pairKeys.forEach((key) => {
+          const [a, b] = key.split('|');
+          const tile = document.createElement('div');
+          tile.className = 'cas-tile';
+          const codeEl = document.createElement('span');
+          codeEl.className = 'cas-tile-code';
+          codeEl.textContent = `${a}·${b}`;
+          const inp = makeTileInput(cardsData.rankPairWords[key], '—', (val) => {
+            if (val.trim()) cardsData.rankPairWords[key] = val.trim().slice(0, 60);
+            else delete cardsData.rankPairWords[key];
+          });
+          tile.appendChild(codeEl);
+          tile.appendChild(inp);
+          grid.appendChild(tile);
+        });
+        frag.appendChild(grid);
+      }
+    } else if (ui.cardsTab === 'suits') {
+      const suitBits = getCardsSuitBitsMap();
+      const bitConflicts = getCardSuitBitConflicts(suitBits);
+      if (bitConflicts.hasConflict) {
+        const warnEl = document.createElement('div');
+        warnEl.className = 'cas-warning';
+        warnEl.textContent = bitConflicts.message;
+        frag.appendChild(warnEl);
+      }
+      if (ui.cardsSuitMode === '4') {
+        const grid = document.createElement('div');
+        grid.className = 'cas-simple-grid';
+        orderedSuits.forEach((s) => {
+          const curBits = suitBits[s.id] || '00';
+          const card = document.createElement('div');
+          card.className = `cas-simple-card${bitConflicts.conflictCodes.has(curBits) ? ' conflict' : ''}`;
+          const badge = document.createElement('div');
+          badge.className = 'cas-digit-badge';
+          badge.innerHTML = `<span class="card-suit ${getCardSuitColorCls(s.id)}">${s.symbol}</span>`;
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'cas-simple-input';
+          inp.maxLength = 2;
+          inp.placeholder = '00–11';
+          inp.value = curBits;
+          inp.addEventListener('change', () => {
+            const clean = inp.value.replace(/[^01]/g, '').slice(0, 2);
+            if (clean.length === 2) {
+              cardsData.suitBits[s.id] = clean;
+              ui.cardsQuadFilter = '';
+              scheduleSave();
+            }
+            renderCardsCasilleroView();
+          });
+          card.appendChild(badge);
+          card.appendChild(inp);
+          grid.appendChild(card);
+        });
+        frag.appendChild(grid);
+      } else if (ui.cardsSuitMode === '16') {
+        const grid = document.createElement('div');
+        grid.className = 'cas-cards-grid cas-cards-grid-4col';
+        orderedPairs.filter((pid) => {
+          if (!q) return true;
+          const syms = pid.split('').map((id) => CARD_SUITS.find((s) => s.id === id)?.symbol || '').join('');
+          const b4 = getCardQuadBits(pid);
+          return normalizeLettersRaw(`${pid} ${syms} ${b4} ${cardsData.suitPairConsonants[pid] || ''}`).includes(q);
+        }).forEach((pid) => {
+          const b4 = getCardQuadBits(pid);
+          const tile = document.createElement('div');
+          tile.className = 'cas-tile is-stacked-tile';
+          const codeEl = document.createElement('span');
+          codeEl.className = 'cas-tile-code is-stacked';
+          codeEl.innerHTML = `${formatCardSuitSeqHTML(pid)}<span class="cas-bin-line">${b4}</span>`;
+          const inp = makeTileInput(cardsData.suitPairConsonants[pid], 'Cons.', (val) => {
+            if (val.trim()) cardsData.suitPairConsonants[pid] = val.trim().slice(0, 12);
+            else delete cardsData.suitPairConsonants[pid];
+          });
+          tile.appendChild(codeEl);
+          tile.appendChild(inp);
+          grid.appendChild(tile);
+        });
+        frag.appendChild(grid);
+      } else if (ui.cardsSuitMode === '64') {
+        const grid = document.createElement('div');
+        grid.className = 'cas-cards-grid cas-cards-grid-4col';
+        orderedTriples.filter((tr) => {
+          if (!q) return true;
+          const syms = tr.split('').map((id) => CARD_SUITS.find((s) => s.id === id)?.symbol || '').join('');
+          const b6 = getCardQuadBits(tr);
+          return normalizeLettersRaw(`${tr} ${syms} ${b6} ${cardsData.suitTripleWords[tr] || ''}`).includes(q);
+        }).forEach((tr) => {
+          const b6 = getCardQuadBits(tr);
+          const tile = document.createElement('div');
+          tile.className = 'cas-tile is-stacked-tile';
+          const codeEl = document.createElement('span');
+          codeEl.className = 'cas-tile-code is-stacked';
+          codeEl.innerHTML = `${formatCardSuitSeqHTML(tr)}<span class="cas-bin-line">${b6.slice(0, 3)}/${b6.slice(3)}</span>`;
+          const inp = makeTileInput(cardsData.suitTripleWords[tr], '—', (val) => {
+            if (val.trim()) cardsData.suitTripleWords[tr] = val.trim().slice(0, 60);
+            else delete cardsData.suitTripleWords[tr];
+          });
+          tile.appendChild(codeEl);
+          tile.appendChild(inp);
+          grid.appendChild(tile);
+        });
+        frag.appendChild(grid);
+      } else {
+        if (!ui.cardsQuadFilter || !orderedPairs.includes(ui.cardsQuadFilter)) {
+          ui.cardsQuadFilter = orderedPairs[0];
+        }
+        if (!q) {
+          const filterBar = document.createElement('div');
+          filterBar.className = 'cas-rank-filter-row';
+          orderedPairs.forEach((pid) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `auto-btn${ui.cardsQuadFilter === pid ? ' active' : ''}`;
+            btn.innerHTML = formatCardSuitSeqHTML(pid);
+            btn.addEventListener('click', () => {
+              ui.cardsQuadFilter = pid;
+              renderCardsCasilleroView();
+            });
+            filterBar.appendChild(btn);
+          });
+          frag.appendChild(filterBar);
+        }
+        const quads = q
+          ? getOrderedSuitQuads().filter((qd) => {
+              const syms = qd.split('').map((id) => CARD_SUITS.find((s) => s.id === id)?.symbol || '').join('');
+              const b8 = getCardQuadBits(qd);
+              return normalizeLettersRaw(`${qd} ${syms} ${b8} ${cardsData.suitQuadWords[qd] || ''}`).includes(q);
+            })
+          : orderedPairs.map((p2) => ui.cardsQuadFilter + p2);
+
+        const grid = document.createElement('div');
+        grid.className = 'cas-cards-grid cas-cards-grid-4col';
+        quads.forEach((qd) => {
+          const b8 = getCardQuadBits(qd);
+          const tile = document.createElement('div');
+          tile.className = 'cas-tile is-stacked-tile';
+          const codeEl = document.createElement('span');
+          codeEl.className = 'cas-tile-code is-stacked';
+          codeEl.innerHTML = `${formatCardSuitSeqHTML(qd)}<span class="cas-bin-line">${b8.slice(0, 4)}/${b8.slice(4)}</span>`;
+          const inp = makeTileInput(cardsData.suitQuadWords[qd], '—', (val) => {
+            if (val.trim()) cardsData.suitQuadWords[qd] = val.trim().slice(0, 60);
+            else delete cardsData.suitQuadWords[qd];
+          });
+          tile.appendChild(codeEl);
+          tile.appendChild(inp);
+          grid.appendChild(tile);
+        });
+        frag.appendChild(grid);
+      }
+    }
+
+    if (frag.childElementCount === 0) {
+      els.cardsContent.innerHTML =
+        '<div class="cas-empty-msg">No hay casillas que coincidan con el filtro actual.</div>';
+      return;
+    }
+    els.cardsContent.appendChild(frag);
+  }
+
   function renderAll() {
     renderTopBar();
+    if (ui.discipline === 'cards') {
+      renderCardsCasilleroView();
+      return;
+    }
     if (getCurrentMode(ui.discipline) === 'simple') {
       renderSimpleView();
     } else {
@@ -2198,6 +3354,69 @@
     });
   });
 
+  els.cardsTabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextTab = btn.dataset.cardsTab;
+      if (!nextTab || nextTab === ui.cardsTab) return;
+      ui.cardsTab = nextTab;
+      ui.cardsDeriveMsg = '';
+      ui.cardsConfirmClear = false;
+      renderCardsCasilleroView();
+    });
+  });
+
+  if (els.cardsSearchInput) {
+    els.cardsSearchInput.addEventListener('input', () => {
+      ui.cardsSearch = els.cardsSearchInput.value;
+      renderCardsCasilleroView();
+    });
+  }
+
+  if (els.btnCardsSearchClear) {
+    els.btnCardsSearchClear.addEventListener('click', () => {
+      ui.cardsSearch = '';
+      if (els.cardsSearchInput) {
+        els.cardsSearchInput.value = '';
+        els.cardsSearchInput.focus();
+      }
+      renderCardsCasilleroView();
+    });
+  }
+
+  if (els.btnCardsDerive) {
+    els.btnCardsDerive.addEventListener('click', () => {
+      ui.cardsDeriveOpen = !ui.cardsDeriveOpen;
+      ui.cardsDeriveMsg = '';
+      ui.cardsConfirmClear = false;
+      renderCardsCasilleroView();
+    });
+  }
+
+  if (els.btnCardsClear) {
+    els.btnCardsClear.addEventListener('click', () => {
+      if (!ui.cardsConfirmClear) {
+        ui.cardsConfirmClear = true;
+        renderCardsCasilleroView();
+        return;
+      }
+      ui.cardsConfirmClear = false;
+      if (!data.cards) data.cards = createDefaultCards();
+      if (ui.cardsTab === 'cards') data.cards.words = {};
+      else if (ui.cardsTab === 'pao') data.cards.pao = {};
+      else if (ui.cardsTab === 'ranks') {
+        if (ui.cardsRankMode === '13') data.cards.rankWords = {};
+        else data.cards.rankPairWords = {};
+      } else if (ui.cardsTab === 'suits') {
+        if (ui.cardsSuitMode === '16') data.cards.suitPairConsonants = {};
+        else if (ui.cardsSuitMode === '64') data.cards.suitTripleWords = {};
+        else if (ui.cardsSuitMode === '256') data.cards.suitQuadWords = {};
+      }
+      ui.cardsDeriveMsg = 'Vaciado';
+      scheduleSave();
+      renderCardsCasilleroView();
+    });
+  }
+
   // --- API PÚBLICA CONSUMIDA POR app.js ---
   async function loadFromDB() {
     const saved = await window.SpeedMemoryDB.get('casillero', null);
@@ -2221,7 +3440,9 @@
   }
 
   function open(discipline = 'decimals', binaryBits = 3) {
-    ui.discipline = ['binaries', 'decimals', 'hex'].includes(discipline) ? discipline : 'decimals';
+    ui.discipline = ['binaries', 'decimals', 'hex', 'cards'].includes(discipline)
+      ? discipline
+      : 'decimals';
     ui.binaryBits = [2, 3, 4].includes(Number(binaryBits)) ? Number(binaryBits) : 3;
     ui.binaryRenderLimit = 256;
     ui.hexRenderLimit = 256;
@@ -2230,17 +3451,22 @@
     resetClearAllConfirm();
     ui.search = '';
     els.searchInput.value = '';
+    ui.cardsSearch = '';
+    if (els.cardsSearchInput) els.cardsSearchInput.value = '';
+    ui.cardsDeriveMsg = '';
+    ui.cardsConfirmClear = false;
     updateSearchClearButton();
     ui.open = true;
     els.modal.classList.remove('hidden');
     renderAll();
     if (
+      ui.discipline !== 'cards' &&
       els.searchInput &&
       getCurrentMode(ui.discipline) === 'advanced' &&
       !window.matchMedia('(max-width: 960px)').matches
     ) {
       requestAnimationFrame(() => {
-        if (ui.open && getCurrentMode(ui.discipline) === 'advanced') {
+        if (ui.open && ui.discipline !== 'cards' && getCurrentMode(ui.discipline) === 'advanced') {
           els.searchInput.focus();
         }
       });
@@ -2263,6 +3489,26 @@
 
   function handleEscape() {
     if (!ui.open) return;
+    if (ui.discipline === 'cards') {
+      if (ui.cardsConfirmClear) {
+        ui.cardsConfirmClear = false;
+        renderCardsCasilleroView();
+        return;
+      }
+      if (ui.cardsDeriveOpen) {
+        ui.cardsDeriveOpen = false;
+        renderCardsCasilleroView();
+        return;
+      }
+      if (ui.cardsSearch.length > 0) {
+        ui.cardsSearch = '';
+        if (els.cardsSearchInput) els.cardsSearchInput.value = '';
+        renderCardsCasilleroView();
+        return;
+      }
+      close();
+      return;
+    }
     if (ui.confirmClearAll) {
       resetClearAllConfirm();
       updateAdvancedDerivedAndConflicts();
@@ -2329,6 +3575,27 @@
   }
 
   function getWordForDrill(discipline, code, binaryBits = 3, binaryRows = 1) {
+    if (discipline === 'cards') {
+      const cData = data.cards || {};
+      const key = String(code || '').trim();
+      const ctx = String(binaryBits || 'cards52');
+      if (ctx === 'ranks13') return (cData.rankWords?.[key] || '').trim();
+      if (ctx === 'ranks169') return (cData.rankPairWords?.[key] || '').trim();
+      if (ctx === 'suits4') {
+        const s = CARD_SUITS.find((x) => x.id === key);
+        const bits = cData.suitBits?.[key] || '';
+        return s ? `${s.name} (${bits})` : '';
+      }
+      if (ctx === 'suits16') {
+        const cons = (cData.suitPairConsonants?.[key] || '').trim();
+        return cons ? cons.toUpperCase() : '';
+      }
+      if (ctx === 'suits64') {
+        return (cData.suitTripleWords?.[key] || '').trim();
+      }
+      if (ctx === 'suits256') return (cData.suitQuadWords?.[key] || '').trim();
+      return (cData.words?.[key] || '').trim();
+    }
     if (discipline === 'decimals') {
       const codeStr = String(code || '').trim();
       const word = (data.decimals?.words?.[codeStr] || '').trim();
@@ -2367,6 +3634,9 @@
   window.CasilleroManager = {
     init,
     reload,
+    refresh: () => {
+      if (ui.open) renderAll();
+    },
     getData,
     getExportData,
     createDefaultData,
@@ -2381,6 +3651,8 @@
     hasBinaryNumberMap,
     getBinaryPrimaryNumber,
     getBinaryDisplayWord,
-    getWordForDrill
+    getWordForDrill,
+    getCardSuitBits: getCardsSuitBitsMap,
+    getCardPao: (cardId) => data.cards?.pao?.[cardId] || null
   };
 })();

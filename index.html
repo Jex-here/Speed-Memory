@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=137" />
+  <link rel="stylesheet" href="css/styles.css?v=139" />
   <script>
     (function () {
       try {
@@ -86,7 +86,7 @@
       <button class="tab-btn active" data-discipline="numbers">Números</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Figuras</button>
       <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Matrices</button>
-      <button class="tab-btn disabled" disabled title="Próximamente en Fase 2">Cartas</button>
+      <button class="tab-btn" data-discipline="cards">Cartas</button>
     </nav>
 
     <div class="top-actions">
@@ -188,7 +188,7 @@
         <button type="button" class="tab-btn active" data-discipline="numbers">Números</button>
         <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Figuras</button>
         <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Matrices</button>
-        <button type="button" class="tab-btn disabled" disabled title="Próximamente en Fase 2">Cartas</button>
+        <button type="button" class="tab-btn" data-discipline="cards">Cartas</button>
       </div>
     </div>
 
@@ -250,7 +250,7 @@
         </div>
       </section>
 
-      <section class="control-group">
+      <section id="section-number-system" class="control-group">
         <label class="group-label">Sistema numérico</label>
         <div class="segmented">
           <button type="button" class="num-sys-btn" data-num-sys="binaries">Binario</button>
@@ -258,6 +258,31 @@
           <button type="button" class="num-sys-btn" data-num-sys="hex">Hex</button>
         </div>
       </section>
+
+      <div id="section-cards-top" class="discipline-section hidden">
+        <section class="control-group">
+          <div class="label-row">
+            <label class="group-label">Baraja</label>
+            <div class="segmented compact-seg cards-color-seg" role="group" aria-label="Colores de palo">
+              <button type="button" class="card-color-btn" data-card-colors="2">2 col</button>
+              <button type="button" class="card-color-btn active" data-card-colors="4">4 col</button>
+            </div>
+          </div>
+          <div class="segmented">
+            <button type="button" class="card-deck-btn active" data-card-deck="french52">Francesa (52)</button>
+            <button type="button" class="card-deck-btn" disabled title="Próximamente">Española</button>
+          </div>
+        </section>
+
+        <section class="control-group show-in-casillero">
+          <label class="group-label">Qué practicar</label>
+          <div class="segmented">
+            <button type="button" class="card-study-btn active" data-card-study="cards">Cartas</button>
+            <button type="button" class="card-study-btn" data-card-study="ranks">Números</button>
+            <button type="button" class="card-study-btn" data-card-study="suits">Palos</button>
+          </div>
+        </section>
+      </div>
 
       <section class="control-group show-in-casillero">
         <label class="group-label">Bloques por flash</label>
@@ -567,6 +592,60 @@
         </section>
       </div>
 
+      <!-- CONTROLES DE CARTAS -->
+      <div id="section-cards" class="discipline-section hidden">
+        <section class="control-group hide-in-casillero">
+          <div class="label-row">
+            <label class="group-label">Cantidad de cartas</label>
+            <label class="cards-norepeat-toggle" title="No repetir ninguna carta en el mismo intento (máx. según cartas activas)">
+              <input type="checkbox" id="chk-cards-norepeat" checked />
+              <span>Sin repetir</span>
+            </label>
+          </div>
+          <div class="stepper">
+            <button id="btn-cards-len-dec" class="step-btn" type="button">−</button>
+            <input type="number" id="input-cards-length" inputmode="numeric" min="1" max="52" step="1" value="12" />
+            <button id="btn-cards-len-inc" class="step-btn" type="button">+</button>
+          </div>
+        </section>
+
+        <section class="control-group hide-in-casillero">
+          <label class="group-label">Agrupación visual</label>
+          <div class="segmented">
+            <button type="button" class="cards-group-btn" data-card-group="1">1</button>
+            <button type="button" class="cards-group-btn active" data-card-group="2">2</button>
+            <button type="button" class="cards-group-btn" data-card-group="3">3</button>
+            <button type="button" class="cards-group-btn" data-card-group="4">4</button>
+          </div>
+        </section>
+
+        <section class="control-group">
+          <div class="label-row">
+            <label id="cards-pool-title" class="group-label cards-pool-title">Cartas permitidas</label>
+            <div class="mini-actions">
+              <button type="button" id="btn-cards-all">Todos</button>
+              <button type="button" id="btn-cards-none">Ninguno</button>
+              <button
+                type="button"
+                id="btn-cards-groups-settings"
+                class="pool-settings-btn groups-settings-btn"
+                title="Elegir combinaciones concretas"
+              >Ajustes</button>
+            </div>
+          </div>
+
+          <div id="cards-side-suits-wrap" class="cards-side-group">
+            <span id="cards-side-suits-label" class="sub-label">Palos</span>
+            <div id="cards-suits-pool" class="cards-suits-grid"></div>
+          </div>
+
+          <div id="cards-side-ranks-wrap" class="cards-side-group">
+            <span id="cards-side-ranks-label" class="sub-label">Números</span>
+            <div id="cards-ranks-pool" class="cards-ranks-grid"></div>
+          </div>
+        </section>
+      </div>
+
       <!-- CONTROLES COMUNES -->
       <section class="control-group hide-in-casillero">
         <label class="group-label">Espera previa</label>
@@ -675,9 +754,12 @@
               <h2 id="groups-view-title" class="stage-title">Agrupaciones permitidas</h2>
               <span id="groups-view-badge" class="groups-count-badge"></span>
             </div>
-            <button id="btn-close-groups-view" class="primary-btn compact-btn" type="button">
-              Listo <kbd>Esc</kbd>
-            </button>
+            <div class="groups-header-right">
+              <div id="groups-size-switcher" class="segmented compact-seg groups-size-switcher hidden"></div>
+              <button id="btn-close-groups-view" class="primary-btn compact-btn" type="button">
+                Listo <kbd>Esc</kbd>
+              </button>
+            </div>
           </div>
 
           <div class="groups-view-toolbar">
@@ -907,6 +989,18 @@
           <button type="button" class="bin-input-mode-btn active" data-bin-input-mode="bits">0 / 1</button>
           <button type="button" class="bin-input-mode-btn" data-bin-input-mode="casillero">Casillero (0–9)</button>
         </div>
+        <div id="cards-recall-wrap" class="cards-recall-wrap hidden" aria-label="Entrada de cartas">
+          <div id="cards-recall-slots" class="cards-recall-slots"></div>
+          <div class="cards-recall-pad">
+            <div class="cards-recall-pad-head">
+              <span>1. Elige valor <span id="cards-pending-rank" class="cards-pending-rank hidden"></span></span>
+              <button type="button" id="btn-cards-recall-undo" class="auto-btn">Borrar última</button>
+            </div>
+            <div id="cards-recall-ranks" class="cards-recall-ranks"></div>
+            <span class="cards-recall-suits-hint">2. Pulsa el palo (teclas P · C · D · T)</span>
+            <div id="cards-recall-suits" class="cards-recall-suits"></div>
+          </div>
+        </div>
         <button type="button" id="btn-mobile-show-numpad" class="mobile-keyboard-switch-btn hidden">
           Volver a botones numéricos
         </button>
@@ -986,7 +1080,7 @@
           <button type="button" class="cas-disc-btn active" data-disc-group="numbers">Números</button>
           <button type="button" class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
           <button type="button" class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
-          <button type="button" class="cas-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
+          <button type="button" class="cas-disc-btn" data-disc-group="cards" data-disc="cards">Cartas</button>
         </div>
 
         <button id="btn-close-casillero" class="secondary-btn compact-btn" type="button">Cerrar <kbd>Esc</kbd></button>
@@ -1011,6 +1105,18 @@
           <div class="discipline-tabs cas-mode-tabs" role="tablist" aria-label="Modo de casillero">
             <button type="button" class="cas-mode-btn active" data-cas-mode="simple" role="tab">Simple</button>
             <button type="button" class="cas-mode-btn" data-cas-mode="advanced" role="tab">Avanzado</button>
+          </div>
+        </div>
+
+        <div id="cas-cards-subbar" class="cas-cards-subbar hidden">
+          <div class="segmented compact-seg cas-cards-tabs" role="tablist" aria-label="Secciones del casillero de cartas">
+            <button type="button" class="cas-cards-tab-btn active" data-cards-tab="cards">Cartas</button>
+            <button type="button" class="cas-cards-tab-btn" data-cards-tab="pao">PAO</button>
+            <button type="button" class="cas-cards-tab-btn" data-cards-tab="ranks">Números</button>
+            <button type="button" class="cas-cards-tab-btn" data-cards-tab="suits">Palos</button>
+          </div>
+          <div id="cas-cards-subbar-right" class="cas-cards-subbar-right">
+            <div id="cas-cards-submode" class="segmented compact-seg hidden"></div>
           </div>
         </div>
       </div>
@@ -1068,6 +1174,35 @@
           <div id="cas-derived-bar" class="cas-derived-bar"></div>
           <div id="cas-adv-warning" class="cas-conflict-banner hidden"></div>
           <div id="cas-advanced-grid" class="cas-advanced-grid"></div>
+        </section>
+
+        <!-- VISTA CARTAS: CASILLERO FLEXIBLE (CARTAS, PAO, NÚMEROS, PALOS) -->
+        <section id="cas-view-cards" class="cas-view hidden">
+          <div class="cas-cards-toolbar">
+            <div class="cas-search-wrap">
+              <input
+                type="text"
+                id="cas-cards-search"
+                class="text-input cas-search"
+                placeholder="Buscar carta, palo o palabra..."
+                autocomplete="off"
+              />
+              <button
+                type="button"
+                id="btn-cas-cards-search-clear"
+                class="cas-search-clear-btn hidden"
+                title="Limpiar búsqueda (Esc)"
+                aria-label="Limpiar búsqueda"
+              >✕</button>
+            </div>
+            <div class="cas-cards-toolbar-right">
+              <span id="cas-cards-status" class="cas-cards-status"></span>
+              <button type="button" id="btn-cas-cards-clear" class="auto-btn hidden">Vaciar</button>
+              <button type="button" id="btn-cas-cards-derive" class="auto-btn cas-derive-toggle-btn">Traer de otro casillero…</button>
+            </div>
+          </div>
+          <div id="cas-cards-derive-drawer" class="cas-derive-drawer hidden"></div>
+          <div id="cas-cards-content" class="cas-cards-content"></div>
         </section>
       </div>
     </div>
@@ -1194,7 +1329,7 @@
           <button type="button" class="stats-disc-btn active" data-stats-disc-group="numbers">Números</button>
           <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Figuras</button>
           <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Matrices</button>
-          <button type="button" class="stats-disc-btn disabled" disabled title="Disponible en Fase 2">Cartas</button>
+          <button type="button" class="stats-disc-btn" data-stats-disc-group="cards" data-stats-disc="cards">Cartas</button>
         </div>
 
         <button id="btn-close-stats" class="secondary-btn compact-btn" type="button">Cerrar <kbd>Esc</kbd></button>
@@ -1320,7 +1455,7 @@
               <div class="stats-card-head">
                 <div>
                   <h3 class="stats-card-title stats-title-danger">Más fallados (a reforzar)</h3>
-                  <span class="subtle">Números con menor tasa de acierto</span>
+                  <span id="stats-worst-sub" class="subtle">Números con menor tasa de acierto</span>
                 </div>
                 <button type="button" id="btn-stats-drill-worst" class="outline-btn stats-drill-btn">
                   Entrenar estos
@@ -1333,7 +1468,7 @@
               <div class="stats-card-head">
                 <div>
                   <h3 class="stats-card-title stats-title-success">Más dominados</h3>
-                  <span class="subtle">Números con mayor tasa de acierto</span>
+                  <span id="stats-best-sub" class="subtle">Números con mayor tasa de acierto</span>
                 </div>
               </div>
               <div id="stats-best-list" class="stats-rank-list"></div>
@@ -1434,13 +1569,14 @@
             : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
         }
 
-        var disc = (cfg.discipline === 'binaries' || cfg.discipline === 'hex') ? cfg.discipline : 'decimals';
+        var disc = (cfg.discipline === 'binaries' || cfg.discipline === 'hex' || cfg.discipline === 'cards') ? cfg.discipline : 'decimals';
         var isDec = disc === 'decimals';
         var isBin = disc === 'binaries';
         var isHex = disc === 'hex';
+        var isCards = disc === 'cards';
 
         document.querySelectorAll('.tab-btn:not(.disabled)').forEach(function (b) {
-          b.classList.toggle('active', b.dataset.discipline === 'numbers');
+          b.classList.toggle('active', b.dataset.discipline === (isCards ? 'cards' : 'numbers'));
         });
         document.querySelectorAll('.num-sys-btn').forEach(function (b) {
           b.classList.toggle('active', b.dataset.numSys === disc);
@@ -1449,6 +1585,7 @@
           b.classList.toggle('active', b.dataset.mode === cfg.mode);
         });
         document.body.classList.toggle('casillero-mode', cfg.mode === 'casillero');
+        document.body.classList.toggle('cards-discipline', isCards);
         var btnMobHist = document.getElementById('btn-mobile-history');
         if (btnMobHist) btnMobHist.classList.toggle('hidden', cfg.mode !== 'fast');
 
@@ -1464,12 +1601,79 @@
         var inputTime = document.getElementById('input-time');
         if (inputTime && cfg.duration != null) inputTime.value = cfg.duration;
 
+        var secNumSys = document.getElementById('section-number-system');
+        var secCardsTop = document.getElementById('section-cards-top');
+        var secCards = document.getElementById('section-cards');
         var secDec = document.getElementById('section-decimals');
         var secBin = document.getElementById('section-binaries');
         var secHex = document.getElementById('section-hex');
+        if (secNumSys) secNumSys.classList.toggle('hidden', isCards);
+        if (secCardsTop) secCardsTop.classList.toggle('hidden', !isCards);
+        if (secCards) secCards.classList.toggle('hidden', !isCards);
         if (secDec) secDec.classList.toggle('hidden', !isDec);
         if (secBin) secBin.classList.toggle('hidden', !isBin);
         if (secHex) secHex.classList.toggle('hidden', !isHex);
+
+        if (isCards) {
+          var cardColors = Number(cfg.cardColorMode) === 2 ? 2 : 4;
+          document.querySelectorAll('.card-color-btn').forEach(function (b) {
+            b.classList.toggle('active', Number(b.dataset.cardColors) === cardColors);
+          });
+          var cardStudy = (cfg.cardStudyTarget === 'ranks' || cfg.cardStudyTarget === 'suits') ? cfg.cardStudyTarget : 'cards';
+          document.querySelectorAll('.card-study-btn').forEach(function (b) {
+            b.classList.toggle('active', b.dataset.cardStudy === cardStudy);
+          });
+          var inputCardsLen = document.getElementById('input-cards-length');
+          if (inputCardsLen && cfg.cardCount != null) inputCardsLen.value = cfg.cardCount;
+          var chkNoRep = document.getElementById('chk-cards-norepeat');
+          if (chkNoRep && cfg.cardNoRepeat !== undefined) chkNoRep.checked = Boolean(cfg.cardNoRepeat);
+          var cardGrp = [1, 2, 3, 4].indexOf(Number(cfg.cardGrouping)) !== -1 ? Number(cfg.cardGrouping) : 2;
+          document.querySelectorAll('.cards-group-btn').forEach(function (b) {
+            b.classList.toggle('active', Number(b.dataset.cardGroup) === cardGrp);
+          });
+          var isEstudioCards = cfg.mode === 'casillero';
+          var poolTitle = document.getElementById('cards-pool-title');
+          var suitsWrap = document.getElementById('cards-side-suits-wrap');
+          var ranksWrap = document.getElementById('cards-side-ranks-wrap');
+          if (poolTitle) {
+            poolTitle.textContent =
+              isEstudioCards && cardStudy === 'ranks'
+                ? 'Números permitidos'
+                : isEstudioCards && cardStudy === 'suits'
+                  ? 'Palos permitidos'
+                  : 'Cartas permitidas';
+          }
+          if (suitsWrap) suitsWrap.classList.toggle('hidden', isEstudioCards && cardStudy === 'ranks');
+          if (ranksWrap) ranksWrap.classList.toggle('hidden', isEstudioCards && cardStudy === 'suits');
+          var suitsLabelEl = document.getElementById('cards-side-suits-label');
+          var ranksLabelEl = document.getElementById('cards-side-ranks-label');
+          if (suitsLabelEl) suitsLabelEl.classList.toggle('hidden', isEstudioCards && cardStudy === 'suits');
+          if (ranksLabelEl) ranksLabelEl.classList.toggle('hidden', isEstudioCards && cardStudy === 'ranks');
+          var suitsPoolEl = document.getElementById('cards-suits-pool');
+          var ranksPoolEl = document.getElementById('cards-ranks-pool');
+          var CS = [{ id: 'S', sym: '\u2660', cls: 'card-suit-dark' }, { id: 'H', sym: '\u2665', cls: 'card-suit-red' }, { id: 'D', sym: '\u2666', cls: cardColors === 4 ? 'card-suit-blue' : 'card-suit-red' }, { id: 'C', sym: '\u2663', cls: cardColors === 4 ? 'card-suit-green' : 'card-suit-dark' }];
+          try {
+            var rawCas = localStorage.getItem('smpro_db_casillero');
+            var casParsed = rawCas ? JSON.parse(rawCas) : null;
+            var sBits = casParsed && casParsed.cards && casParsed.cards.suitBits;
+            if (sBits) {
+              CS.sort(function (a, b) {
+                return parseInt(sBits[a.id] || '00', 2) - parseInt(sBits[b.id] || '00', 2);
+              });
+            }
+          } catch (e) {}
+          var CR = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+          if (suitsPoolEl && (!isEstudioCards || cardStudy !== 'ranks')) {
+            suitsPoolEl.innerHTML = CS.map(function (s) {
+              return '<button type="button" class="digit-toggle active cards-suit-toggle"><span class="' + s.cls + '">' + s.sym + '</span></button>';
+            }).join('');
+          }
+          if (ranksPoolEl && (!isEstudioCards || cardStudy !== 'suits')) {
+            ranksPoolEl.innerHTML = CR.map(function (r) {
+              return '<button type="button" class="digit-toggle active cards-rank-toggle">' + r + '</button>';
+            }).join('');
+          }
+        }
 
         // Decimales
         var inputDecLen = document.getElementById('input-dec-length');
@@ -1749,6 +1953,41 @@
                     stackWrap.appendChild(wordEl);
                   }
                   prevBox.appendChild(stackWrap);
+                } else if (snap.type === 'cards') {
+                  var cardsWrap = document.createElement('div');
+                  cardsWrap.className = 'idle-preview-content cards-preview-content';
+                  cardsWrap.style.fontSize = fs + 'px';
+                  var cPerGroup = Math.max(1, Math.min(4, parseInt(snap.groupSize, 10) || 2));
+                  var cColorMode = snap.colorMode === 2 ? 2 : 4;
+                  var suitMeta = { S: { sym: '\u2660', cls: 'card-suit-dark' }, H: { sym: '\u2665', cls: 'card-suit-red' }, D: { sym: '\u2666', cls: cColorMode === 4 ? 'card-suit-blue' : 'card-suit-red' }, C: { sym: '\u2663', cls: cColorMode === 4 ? 'card-suit-green' : 'card-suit-dark' } };
+                  for (var ci = 0; ci < list.length; ci += cPerGroup) {
+                    var grpPill = document.createElement('span');
+                    grpPill.className = 'card-group-pill';
+                    for (var cg = 0; cg < cPerGroup && ci + cg < list.length; cg++) {
+                      if (cg > 0) {
+                        var sep = document.createElement('span');
+                        sep.className = 'card-group-sep';
+                        sep.textContent = '·';
+                        grpPill.appendChild(sep);
+                      }
+                      var cid = String(list[ci + cg] || '');
+                      var sid = cid.slice(-1);
+                      var rnk = cid.slice(0, -1);
+                      var tok = document.createElement('span');
+                      tok.className = 'card-token';
+                      var rSpan = document.createElement('span');
+                      rSpan.className = 'card-rank';
+                      rSpan.textContent = rnk;
+                      var sSpan = document.createElement('span');
+                      sSpan.className = 'card-suit ' + (suitMeta[sid] ? suitMeta[sid].cls : 'card-suit-dark');
+                      sSpan.textContent = suitMeta[sid] ? suitMeta[sid].sym : sid;
+                      tok.appendChild(rSpan);
+                      tok.appendChild(sSpan);
+                      grpPill.appendChild(tok);
+                    }
+                    cardsWrap.appendChild(grpPill);
+                  }
+                  prevBox.appendChild(cardsWrap);
                 } else if (snap.type === 'linear') {
                   var linWrap = document.createElement('div');
                   linWrap.className = 'idle-preview-content';
@@ -1796,10 +2035,10 @@
 
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
-  <script src="js/casillero.js?v=88"></script>
-  <script src="js/stats.js?v=87"></script>
+  <script src="js/casillero.js?v=90"></script>
+  <script src="js/stats.js?v=89"></script>
   <script src="js/supabase-config.js?v=64"></script>
-  <script src="js/cloud.js?v=71"></script>
-  <script src="js/app.js?v=159"></script>
+  <script src="js/cloud.js?v=72"></script>
+  <script src="js/app.js?v=161"></script>
 </body>
 </html>

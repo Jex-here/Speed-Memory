@@ -124,7 +124,7 @@
       const it = arr[i];
       if (!isPlainObj(it) || typeof it.code !== 'string') continue;
       const code = it.code.trim().slice(0, 16);
-      if (!code || !/^[0-9a-zA-Z_-]+$/.test(code)) continue;
+      if (!code || !/^[0-9a-zA-Z_|-]+$/.test(code)) continue;
       const entry = { code, ok: Boolean(it.ok) };
       if (typeof it.typed === 'string') {
         entry.typed = it.typed.replace(/[<>"'&]/g, '').slice(0, 16);
@@ -245,10 +245,74 @@
     }
   }
 
-  function getCasilleroWord(discipline, code) {
+  function getStatsCardColorMode() {
+    try {
+      const raw = localStorage.getItem('speed_memory_boot_cache_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Number(parsed?.config?.cardColorMode) === 2) return 2;
+      }
+    } catch {}
+    return 4;
+  }
+
+  function formatCardTokenHtmlForStats(cardId, colorMode = getStatsCardColorMode()) {
+    const str = String(cardId || '');
+    const suitId = str.slice(-1);
+    const rank = str.slice(0, -1);
+    const suitSyms = { S: '\u2660', H: '\u2665', D: '\u2666', C: '\u2663' };
+    const cls =
+      colorMode === 4
+        ? suitId === 'H'
+          ? 'card-suit-red'
+          : suitId === 'D'
+            ? 'card-suit-blue'
+            : suitId === 'C'
+              ? 'card-suit-green'
+              : 'card-suit-dark'
+        : suitId === 'H' || suitId === 'D'
+          ? 'card-suit-red'
+          : 'card-suit-dark';
+    return `<span class="card-token"><span class="card-rank">${escapeHtml(rank)}</span><span class="card-suit ${cls}">${suitSyms[suitId] || escapeHtml(suitId)}</span></span>`;
+  }
+
+  function formatCardSuitSeqHtmlForStats(seqStr, colorMode = getStatsCardColorMode()) {
+    const suitSyms = { S: '\u2660', H: '\u2665', D: '\u2666', C: '\u2663' };
+    return `<span class="card-suit-seq">${String(seqStr || '')
+      .split('')
+      .map((suitId) => {
+        const cls =
+          colorMode === 4
+            ? suitId === 'H'
+              ? 'card-suit-red'
+              : suitId === 'D'
+                ? 'card-suit-blue'
+                : suitId === 'C'
+                  ? 'card-suit-green'
+                  : 'card-suit-dark'
+            : suitId === 'H' || suitId === 'D'
+              ? 'card-suit-red'
+              : 'card-suit-dark';
+        return `<span class="card-suit ${cls}">${suitSyms[suitId] || escapeHtml(suitId)}</span>`;
+      })
+      .join('')}</span>`;
+  }
+
+  function getCasilleroWord(discipline, code, format = '') {
     try {
       const cas = window.CasilleroManager?.getData?.();
       if (!cas) return '';
+      if (discipline === 'cards') {
+        const subKey = format || 'cards52';
+        let w = (window.CasilleroManager?.getWordForDrill?.('cards', code, subKey) || '').trim();
+        if (!w && subKey === 'cards52') {
+          const pao = window.CasilleroManager?.getCardPao?.(code);
+          if (pao && (pao.p || pao.a || pao.o)) {
+            w = [pao.p, pao.a, pao.o].filter(Boolean).join(' · ');
+          }
+        }
+        return w;
+      }
       if (discipline === 'decimals') {
         return (cas.decimals?.words?.[code] || '').trim();
       }
@@ -301,45 +365,66 @@
     chunkSize,
     items,
     expected,
-    typed
+    typed,
+    cardExpected,
+    cardTyped
   }) {
     // Solo registrar intentos que impliquen rellenar (Modo Lento)
     if (mode !== 'slow') return;
     if (!VALID_DISCIPLINES.has(discipline)) return;
-    if (typeof expected !== 'string' || expected.length === 0) return;
+    if (discipline !== 'cards' && (typeof expected !== 'string' || expected.length === 0)) return;
 
-    const safeTyped = typeof typed === 'string' ? typed : '';
-    const safeItems = Array.isArray(items) && items.length > 0 ? items : [expected];
     const itemResults = [];
     const unitResults = [];
-
-    let cursor = 0;
     let hits = 0;
+    let total = 0;
+    let isPerfect = false;
 
-    safeItems.forEach((chunkStr) => {
-      const len = chunkStr.length;
-      let chunkOk = true;
-      let typedChunk = '';
-
-      for (let i = 0; i < len; i++) {
-        const expCh = chunkStr[i];
-        const typCh = safeTyped[cursor++];
-        const charOk = typCh === expCh;
-        if (charOk) hits++;
-        else chunkOk = false;
-        typedChunk += typCh ?? '—';
-        unitResults.push({ code: expCh, ok: charOk });
+    if (discipline === 'cards') {
+      const expCards = Array.isArray(cardExpected) && cardExpected.length > 0 ? cardExpected : Array.isArray(items) ? items : [];
+      const typCards = Array.isArray(cardTyped) ? cardTyped : [];
+      if (expCards.length === 0) return;
+      total = expCards.length;
+      for (let i = 0; i < total; i++) {
+        const expId = String(expCards[i] || '');
+        const typId = typCards[i] ? String(typCards[i]) : '—';
+        const ok = typId === expId;
+        if (ok) hits++;
+        itemResults.push({ code: expId, ok, typed: typId });
+        unitResults.push({ code: expId, ok });
       }
+      isPerfect = hits === total && typCards.length === total;
+    } else {
+      const safeTyped = typeof typed === 'string' ? typed : '';
+      const safeItems = Array.isArray(items) && items.length > 0 ? items : [expected];
+      let cursor = 0;
 
-      itemResults.push({
-        code: chunkStr,
-        ok: chunkOk,
-        typed: typedChunk
+      safeItems.forEach((chunkStr) => {
+        const len = chunkStr.length;
+        let chunkOk = true;
+        let typedChunk = '';
+
+        for (let i = 0; i < len; i++) {
+          const expCh = chunkStr[i];
+          const typCh = safeTyped[cursor++];
+          const charOk = typCh === expCh;
+          if (charOk) hits++;
+          else chunkOk = false;
+          typedChunk += typCh ?? '—';
+          unitResults.push({ code: expCh, ok: charOk });
+        }
+
+        itemResults.push({
+          code: chunkStr,
+          ok: chunkOk,
+          typed: typedChunk
+        });
       });
-    });
 
-    const total = expected.length;
-    const isPerfect = hits === total && safeTyped.length === total;
+      total = expected.length;
+      isPerfect = hits === total && safeTyped.length === total;
+    }
+
     const accuracy = Math.round((hits / total) * 1000) / 10;
     const ts = Date.now();
     const record = {
@@ -350,7 +435,7 @@
       length: Number(length) || total,
       duration: Math.round(Number(duration) * 10) / 10 || 1,
       grouping: String(grouping || chunkSize || 2),
-      chunkSize: Number(chunkSize) || (safeItems[0]?.length || 2),
+      chunkSize: Number(chunkSize) || 1,
       hits,
       total,
       accuracy,
@@ -428,11 +513,12 @@
     }
 
     if (els.filterLength) {
+      const unitWord = ui.discipline === 'cards' ? 'cartas' : ui.discipline === 'binaries' ? 'bits' : 'dígitos';
       els.filterLength.innerHTML = '<option value="all">Todas</option>';
       lengths.forEach((len) => {
         const opt = document.createElement('option');
         opt.value = String(len);
-        opt.textContent = `${len} dígitos`;
+        opt.textContent = `${len} ${unitWord}`;
         if (ui.lengthFilter === String(len)) opt.selected = true;
         els.filterLength.appendChild(opt);
       });
@@ -478,7 +564,8 @@
       }
     });
 
-    const recordMain = bestPerfect ? `${bestPerfect.length} díg.` : '—';
+    const unitShort = ui.discipline === 'cards' ? 'cartas' : ui.discipline === 'binaries' ? 'bits' : 'díg.';
+    const recordMain = bestPerfect ? `${bestPerfect.length} ${unitShort}` : '—';
     const recordSub = bestPerfect ? `en ${bestPerfect.duration} s (100%)` : 'Sin intento perfecto aún';
 
     els.kpiGrid.innerHTML = `
@@ -500,7 +587,7 @@
       <div class="stats-kpi-card">
         <span class="stats-kpi-label">Aciertos por intento</span>
         <strong class="stats-kpi-value">${(Math.round(avgHits * 10) / 10)}</strong>
-        <span class="stats-kpi-sub">Media de dígitos acertados</span>
+        <span class="stats-kpi-sub">Media de ${ui.discipline === 'cards' ? 'cartas acertadas' : ui.discipline === 'binaries' ? 'bits acertados' : 'dígitos acertados'}</span>
       </div>
     `;
 
@@ -514,10 +601,11 @@
     });
 
     const isAcc = ui.metric === 'accuracy';
+    const unitWord = ui.discipline === 'cards' ? 'cartas' : ui.discipline === 'binaries' ? 'bits' : 'dígitos';
     if (els.chartSubtitle) {
       els.chartSubtitle.textContent = isAcc
         ? 'Evolución del porcentaje de aciertos (línea discontinua = tendencia)'
-        : 'Evolución de dígitos acertados por intento (puntos verdes = 100% perfecto)';
+        : `Evolución de ${ui.discipline === 'cards' ? 'cartas acertadas' : ui.discipline === 'binaries' ? 'bits acertados' : 'dígitos acertados'} por intento (puntos verdes = 100% perfecto)`;
     }
 
     if (filtered.length === 0) {
@@ -637,7 +725,7 @@
     const showCaptionFor = (s) => {
       if (!s) return;
       const perf = s.perfect ? ' · ¡Perfecto!' : '';
-      els.chartCaption.textContent = `${formatDateShort(s.ts)} · ${s.length} dígitos en ${s.duration} s · ${s.hits}/${s.total} (${formatPct(s.accuracy)})${perf}`;
+      els.chartCaption.textContent = `${formatDateShort(s.ts)} · ${s.length} ${unitWord} en ${s.duration} s · ${s.hits}/${s.total} (${formatPct(s.accuracy)})${perf}`;
     };
 
     showCaptionFor(data[data.length - 1]);
@@ -703,8 +791,9 @@
       const tr = document.createElement('tr');
       tr.className = 'stats-combo-row';
       tr.title = 'Pulsa para filtrar la gráfica a esta configuración';
+      const comboUnit = ui.discipline === 'cards' ? 'cartas' : ui.discipline === 'binaries' ? 'bits' : 'dígitos';
       tr.innerHTML = `
-        <td><strong>${grp.length} dígitos</strong> <span class="subtle">· ${grp.duration} s</span></td>
+        <td><strong>${grp.length} ${comboUnit}</strong> <span class="subtle">· ${grp.duration} s</span></td>
         <td class="stats-mono">${count}</td>
         <td class="stats-mono">${formatPct(avgAcc)}</td>
         <td class="stats-mono">${perfCount}/${count} <span class="subtle">(${formatPct(perfPct)})</span></td>
@@ -737,7 +826,9 @@
     };
 
     filtered.forEach((s) => {
-      if (targetLen === 1) {
+      if (ui.discipline === 'cards') {
+        (s.items || []).forEach((it) => recordCode(it.code, it.ok));
+      } else if (targetLen === 1) {
         const src = Array.isArray(s.units) && s.units.length > 0 ? s.units : s.items;
         src.forEach((u) => {
           if (u.code.length === 1) recordCode(u.code, u.ok);
@@ -752,13 +843,14 @@
     const out = Array.from(map.values()).map((st) => ({
       ...st,
       accuracy: st.seen > 0 ? (st.hits / st.seen) * 100 : 0,
-      word: getCasilleroWord(ui.discipline, st.code)
+      word: getCasilleroWord(ui.discipline, st.code, ui.discipline === 'cards' ? 'cards52' : '')
     }));
 
     return out;
   }
 
   function autoPickBestGranularity(filtered) {
+    if (ui.discipline === 'cards') return '1';
     const counts = {
       '2': aggregateElements(filtered, '2').length,
       '3': aggregateElements(filtered, '3').length,
@@ -780,9 +872,14 @@
         ? `${item.misses} ${item.misses === 1 ? 'fallo' : 'fallos'} de ${item.seen}`
         : `${item.hits}/${item.seen} aciertos`;
 
+    const codeHtml =
+      ui.discipline === 'cards'
+        ? formatCardTokenHtmlForStats(item.code)
+        : escapeHtml(item.code);
+
     row.innerHTML = `
       <div class="stats-rank-main">
-        <span class="stats-code-pill">${escapeHtml(item.code)}</span>
+        <span class="stats-code-pill">${codeHtml}</span>
         ${wordHtml}
         <span class="stats-rank-detail">${detail}</span>
         <strong class="stats-rank-pct">${formatPct(item.accuracy)}</strong>
@@ -801,18 +898,40 @@
     }
 
     const granLabels =
-      ui.discipline === 'hex'
-        ? { '1': 'Dígitos (0–F)', '2': 'Parejas (00–FF)', '3': 'Tríos (000–FFF)' }
-        : ui.discipline === 'binaries'
-          ? { '1': 'Bits (0–1)', '2': 'Grupos de 2', '3': 'Grupos de 3' }
-          : { '1': 'Dígitos (0–9)', '2': 'Grupos de 2', '3': 'Grupos de 3' };
+      ui.discipline === 'cards'
+        ? { '1': 'Cartas (52)', '2': '—', '3': '—' }
+        : ui.discipline === 'hex'
+          ? { '1': 'Dígitos (0–F)', '2': 'Parejas (00–FF)', '3': 'Tríos (000–FFF)' }
+          : ui.discipline === 'binaries'
+            ? { '1': 'Bits (0–1)', '2': 'Grupos de 2', '3': 'Grupos de 3' }
+            : { '1': 'Dígitos (0–9)', '2': 'Grupos de 2', '3': 'Grupos de 3' };
 
     els.granBtns.forEach((btn) => {
       const g = btn.dataset.gran;
       if (granLabels[g]) btn.textContent = granLabels[g];
+      const hideGran = ui.discipline === 'cards' && g !== '1';
+      btn.classList.toggle('hidden', hideGran);
       btn.classList.toggle('active', g === ui.granularity);
     });
     if (els.minSeenSelect) els.minSeenSelect.value = String(ui.minSeen);
+    if (els.elementsSearch) {
+      els.elementsSearch.placeholder =
+        ui.discipline === 'cards' ? 'Buscar carta o palabra...' : 'Buscar número o palabra...';
+    }
+    const worstSubEl = document.getElementById('stats-worst-sub');
+    if (worstSubEl) {
+      worstSubEl.textContent =
+        ui.discipline === 'cards'
+          ? 'Cartas con menor tasa de acierto'
+          : 'Números con menor tasa de acierto';
+    }
+    const bestSubEl = document.getElementById('stats-best-sub');
+    if (bestSubEl) {
+      bestSubEl.textContent =
+        ui.discipline === 'cards'
+          ? 'Cartas con mayor tasa de acierto'
+          : 'Números con mayor tasa de acierto';
+    }
 
     const allAgg = aggregateElements(filtered, ui.granularity);
     const query = normalizeSearch(ui.search);
@@ -847,7 +966,7 @@
     ui.lastWorstCodes = worst.slice(0, 20).map((it) => it.code);
     if (els.btnDrillWorst) {
       const canDrill =
-        ['decimals', 'binaries', 'hex'].includes(ui.discipline) &&
+        ['decimals', 'binaries', 'hex', 'cards'].includes(ui.discipline) &&
         ui.lastWorstCodes.length > 0;
       els.btnDrillWorst.disabled = !canDrill;
       els.btnDrillWorst.textContent =
@@ -898,7 +1017,7 @@
         chip.title = `${item.code}${item.word ? ' · ' + item.word : ''}: ${item.hits}/${item.seen} aciertos (${formatPct(item.accuracy)})`;
         chip.innerHTML = `
           <div class="stats-el-top">
-            <strong class="stats-el-code">${escapeHtml(item.code)}</strong>
+            <strong class="stats-el-code">${ui.discipline === 'cards' ? formatCardTokenHtmlForStats(item.code) : escapeHtml(item.code)}</strong>
             <span class="stats-el-pct">${formatPct(item.accuracy)}</span>
           </div>
           ${item.word ? `<span class="stats-el-word">${escapeHtml(item.word)}</span>` : ''}
@@ -937,16 +1056,19 @@
       row.className = `stats-log-item${s.perfect ? ' is-perfect' : ''}`;
 
       const chunksHtml = (s.items || [])
-        .map(
-          (it) =>
-            `<span class="stats-log-chunk ${it.ok ? 'ok' : 'err'}" title="${it.ok ? 'Correcto' : 'Introducido: ' + escapeHtml(it.typed || '—')}">${escapeHtml(it.code)}</span>`
-        )
+        .map((it) => {
+          const content =
+            s.discipline === 'cards' ? formatCardTokenHtmlForStats(it.code) : escapeHtml(it.code);
+          return `<span class="stats-log-chunk ${it.ok ? 'ok' : 'err'}" title="${it.ok ? 'Correcto' : 'Introducido: ' + escapeHtml(it.typed || '—')}">${content}</span>`;
+        })
         .join('');
+
+      const unitWord = s.discipline === 'cards' ? 'cartas' : s.discipline === 'binaries' ? 'bits' : 'dígitos';
 
       row.innerHTML = `
         <div class="stats-log-top">
           <div class="stats-log-meta">
-            <strong>${s.length} dígitos · ${s.duration} s</strong>
+            <strong>${s.length} ${unitWord} · ${s.duration} s</strong>
             <span class="subtle">${formatDateShort(s.ts)}</span>
           </div>
           <span class="stats-log-score ${s.perfect ? 'win' : s.accuracy >= 70 ? 'mid' : 'fail'}">
@@ -977,6 +1099,19 @@
   }
 
   function formatCasCodeHTML(disc, format, code) {
+    if (disc === 'cards') {
+      if (format === 'cards52') {
+        return `<span class="stats-cas-code is-card">${formatCardTokenHtmlForStats(code)}</span>`;
+      }
+      if (format === 'ranks13') {
+        return `<span class="stats-cas-code is-card"><span class="card-rank">${escapeHtml(code)}</span></span>`;
+      }
+      if (format === 'ranks169') {
+        const [r1, r2] = String(code || '').split('|');
+        return `<span class="stats-cas-code is-card"><span class="card-rank-pair">${escapeHtml(r1)}<small>·</small>${escapeHtml(r2)}</span></span>`;
+      }
+      return `<span class="stats-cas-code is-card">${formatCardSuitSeqHtmlForStats(code)}</span>`;
+    }
     const m = /^(\d+)x(\d+)$/.exec(format);
     if (m && Number(m[2]) > 1) {
       const cols = Number(m[1]);
@@ -1020,8 +1155,9 @@
         rows = Number(m[2]);
       }
       const word =
-        window.CasilleroManager?.getWordForDrill?.(ui.discipline, code, cols || code.length, rows) ||
-        '';
+        ui.discipline === 'cards'
+          ? getCasilleroWord('cards', code, format)
+          : window.CasilleroManager?.getWordForDrill?.(ui.discipline, code, cols || code.length, rows) || '';
       if (!byFormat.has(format)) byFormat.set(format, []);
       byFormat.get(format).push({
         fullKey,
@@ -1059,10 +1195,23 @@
           const opt = document.createElement('option');
           opt.value = fmt;
           const cnt = byFormat.get(fmt).length;
-          const niceFmt = fmt.replace('x', '×');
-          const unit =
-            ui.discipline === 'binaries' ? 'bits' : ui.discipline === 'hex' ? 'hex' : 'díg.';
-          opt.textContent = `${niceFmt} ${unit} (${cnt})`;
+          if (ui.discipline === 'cards') {
+            const cardFmtLabels = {
+              cards52: 'Cartas',
+              ranks13: 'Números',
+              ranks169: 'Pares núm.',
+              suits4: '1 palo',
+              suits16: 'Pares palos',
+              suits64: 'Tríos palos',
+              suits256: 'Cuartetos palos'
+            };
+            opt.textContent = `${cardFmtLabels[fmt] || fmt} (${cnt})`;
+          } else {
+            const niceFmt = fmt.replace('x', '×');
+            const unit =
+              ui.discipline === 'binaries' ? 'bits' : ui.discipline === 'hex' ? 'hex' : 'díg.';
+            opt.textContent = `${niceFmt} ${unit} (${cnt})`;
+          }
           if (fmt === ui.casFormat) opt.selected = true;
           els.casFormatSelect.appendChild(opt);
         });
@@ -1269,6 +1418,9 @@
       btn.classList.toggle('active', btn.dataset.statsDisc === ui.discipline);
     });
     els.tabBtns.forEach((btn) => {
+      if (btn.dataset.statsTab === 'elements') {
+        btn.textContent = ui.discipline === 'cards' ? 'Cartas' : 'Números';
+      }
       btn.classList.toggle('active', btn.dataset.statsTab === ui.tab);
     });
     els.rangeBtns.forEach((btn) => {

@@ -8,12 +8,67 @@
   const CANVAS_ASPECT_RATIO = 16 / 9;
 
   const NUMBER_SYSTEMS = ['binaries', 'decimals', 'hex'];
+  const ALL_DISCIPLINES = ['binaries', 'decimals', 'hex', 'cards'];
   const HEX_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'];
+
+  const CARD_SUITS = [
+    { id: 'S', symbol: '\u2660', name: 'Picas', aliases: ['picas', 'pica', 'spades', '\u2660', 's', 'negras', 'negra'] },
+    { id: 'H', symbol: '\u2665', name: 'Corazones', aliases: ['corazones', 'corazon', 'hearts', '\u2665', 'h', 'rojas', 'roja'] },
+    { id: 'D', symbol: '\u2666', name: 'Diamantes', aliases: ['diamantes', 'diamante', 'rombos', 'diamonds', '\u2666', 'd', 'rojas', 'roja'] },
+    { id: 'C', symbol: '\u2663', name: 'Tréboles', aliases: ['treboles', 'trebol', 'clubs', '\u2663', 'c', 'negras', 'negra'] }
+  ];
+  const CARD_SUIT_IDS = CARD_SUITS.map((s) => s.id);
+  const CARD_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+  const ALL_CARDS_52 = [];
+  CARD_SUITS.forEach((s) => CARD_RANKS.forEach((r) => ALL_CARDS_52.push(r + s.id)));
+  const ALL_CARD_RANK_PAIRS = [];
+  CARD_RANKS.forEach((r1) => CARD_RANKS.forEach((r2) => ALL_CARD_RANK_PAIRS.push(`${r1}|${r2}`)));
+  const ALL_CARD_SUIT_PAIRS = [];
+  CARD_SUITS.forEach((a) => CARD_SUITS.forEach((b) => ALL_CARD_SUIT_PAIRS.push(a.id + b.id)));
+  const ALL_CARD_SUIT_TRIPLES = [];
+  CARD_SUITS.forEach((a) =>
+    CARD_SUITS.forEach((b) => CARD_SUITS.forEach((c) => ALL_CARD_SUIT_TRIPLES.push(a.id + b.id + c.id)))
+  );
+  const ALL_CARD_SUIT_QUADS = [];
+  CARD_SUITS.forEach((a) =>
+    CARD_SUITS.forEach((b) =>
+      CARD_SUITS.forEach((c) => CARD_SUITS.forEach((d) => ALL_CARD_SUIT_QUADS.push(a.id + b.id + c.id + d.id)))
+    )
+  );
+
+  function getCardSuitColorCls(suitId, colorMode = config?.cardColorMode) {
+    if (Number(colorMode) === 4) {
+      if (suitId === 'H') return 'card-suit-red';
+      if (suitId === 'D') return 'card-suit-blue';
+      if (suitId === 'C') return 'card-suit-green';
+      return 'card-suit-dark';
+    }
+    return suitId === 'H' || suitId === 'D' ? 'card-suit-red' : 'card-suit-dark';
+  }
+
+  function formatCardSuitTokenHTML(suitId, colorMode = config?.cardColorMode) {
+    const suit = CARD_SUITS.find((s) => s.id === suitId);
+    return `<span class="card-suit ${getCardSuitColorCls(suitId, colorMode)}">${suit ? suit.symbol : escapeHtml(suitId)}</span>`;
+  }
+
+  function formatCardTokenHTML(cardId, colorMode = config?.cardColorMode) {
+    const suitId = cardId.slice(-1);
+    const rank = cardId.slice(0, -1);
+    return `<span class="card-token"><span class="card-rank">${escapeHtml(rank)}</span>${formatCardSuitTokenHTML(suitId, colorMode)}</span>`;
+  }
+
+  function formatCardSuitSeqHTML(seqStr, colorMode = config?.cardColorMode) {
+    return `<span class="card-suit-seq">${String(seqStr || '')
+      .split('')
+      .map((sid) => formatCardSuitTokenHTML(sid, colorMode))
+      .join('')}</span>`;
+  }
 
   const DISCIPLINE_LABELS = {
     decimals: 'Decimal',
     binaries: 'Binario',
-    hex: 'Hexadecimal'
+    hex: 'Hexadecimal',
+    cards: 'Cartas'
   };
 
   const DEFAULT_HOTKEYS = {
@@ -389,6 +444,7 @@
 
   const DEFAULT_CONFIG = {
     discipline: 'decimals',
+    lastNumberDiscipline: 'decimals',
     mode: 'slow',
     casDrillBlocks: 1,
     duration: 1,
@@ -403,17 +459,20 @@
     activeTimeSlotByDiscipline: {
       decimals: '1',
       binaries: '1',
-      hex: '1'
+      hex: '1',
+      cards: '1'
     },
     activePresetIdByDiscipline: {
       decimals: null,
       binaries: null,
-      hex: null
+      hex: null,
+      cards: null
     },
     timeProfiles: {
       decimals: { '1': null, '4': null, custom: null },
       binaries: { '1': null, '4': null, custom: null },
-      hex: { '1': null, '4': null, custom: null }
+      hex: { '1': null, '4': null, custom: null },
+      cards: { '1': null, '4': null, custom: null }
     },
 
     // Decimales
@@ -464,6 +523,22 @@
     allowedHexGroupsByKey: {},
     activeHexPanelId: null,
 
+    // Cartas (Baraja francesa 52)
+    cardColorMode: 4, // 2 | 4
+    cardStudyTarget: 'cards', // 'cards' | 'ranks' | 'suits'
+    cardRankUnitSize: 1, // 1 (13) | 2 (169)
+    cardSuitUnitSize: 1, // 1 (4) | 2 (16) | 3 (64) | 4 (256)
+    cardCount: 12,
+    cardNoRepeat: true,
+    cardGrouping: 2, // 1 | 2 | 3 | 4
+    allowedCards: null,
+    allowedCardRanks: null,
+    allowedCardRankPairs: null,
+    allowedCardSuits: null,
+    allowedCardSuitPairs: null,
+    allowedCardSuitTriples: null,
+    allowedCardSuitQuads: null,
+
     freeDraftSlotsByDiscipline: {
       decimals: null,
       binaries: null,
@@ -480,7 +555,7 @@
 
   let config = structuredClone(DEFAULT_CONFIG);
   let panels = [];
-  let internalPresets = { decimals: [], binaries: [], hex: [] };
+  let internalPresets = { decimals: [], binaries: [], hex: [], cards: [] };
 
   const runtime = {
     phase: 'IDLE', // IDLE | GROUPS | EDITOR | HISTORY | PREWAIT | MEMORIZE | RECALL | RESULT | CAS_DRILL
@@ -489,6 +564,8 @@
     currentItems: [],
     fullSequence: '',
     lastAttempt: null,
+    cardRecallEntered: [],
+    cardRecallPendingRank: null,
     draftSlots: null,
     selectedSlots: new Set(),
     editorZoom: 1,
@@ -694,6 +771,36 @@
     hexGroupsGrid: document.getElementById('hex-groups-grid'),
     btnHexGroupsMore: document.getElementById('btn-hex-groups-more'),
 
+    // Cartas
+    sectionNumberSystem: document.getElementById('section-number-system'),
+    sectionCardsTop: document.getElementById('section-cards-top'),
+    sectionCards: document.getElementById('section-cards'),
+    cardColorBtns: document.querySelectorAll('.card-color-btn'),
+    cardStudyBtns: document.querySelectorAll('.card-study-btn'),
+    btnCardsLenDec: document.getElementById('btn-cards-len-dec'),
+    btnCardsLenInc: document.getElementById('btn-cards-len-inc'),
+    inputCardsLength: document.getElementById('input-cards-length'),
+    chkCardsNoRepeat: document.getElementById('chk-cards-norepeat'),
+    cardGroupBtns: document.querySelectorAll('.cards-group-btn'),
+    cardsPoolTitle: document.getElementById('cards-pool-title'),
+    btnCardsAll: document.getElementById('btn-cards-all'),
+    btnCardsNone: document.getElementById('btn-cards-none'),
+    btnCardsGroupsSettings: document.getElementById('btn-cards-groups-settings'),
+    cardsSideSuitsWrap: document.getElementById('cards-side-suits-wrap'),
+    cardsSideSuitsLabel: document.getElementById('cards-side-suits-label'),
+    cardsSuitsPool: document.getElementById('cards-suits-pool'),
+    cardsSideRanksWrap: document.getElementById('cards-side-ranks-wrap'),
+    cardsSideRanksLabel: document.getElementById('cards-side-ranks-label'),
+    cardsRanksPool: document.getElementById('cards-ranks-pool'),
+
+    // Recall Cartas
+    cardsRecallWrap: document.getElementById('cards-recall-wrap'),
+    cardsRecallSlots: document.getElementById('cards-recall-slots'),
+    cardsPendingRank: document.getElementById('cards-pending-rank'),
+    btnCardsRecallUndo: document.getElementById('btn-cards-recall-undo'),
+    cardsRecallRanks: document.getElementById('cards-recall-ranks'),
+    cardsRecallSuits: document.getElementById('cards-recall-suits'),
+
     // Vistas
     views: {
       IDLE: document.getElementById('view-idle'),
@@ -710,6 +817,7 @@
     // Panel derecho unificado de ajustes de agrupaciones
     groupsViewTitle: document.getElementById('groups-view-title'),
     groupsViewBadge: document.getElementById('groups-view-badge'),
+    groupsSizeSwitcher: document.getElementById('groups-size-switcher'),
     groupsNumbersToggleWrap: document.getElementById('groups-numbers-toggle-wrap'),
     chkGroupsShowNumbers: document.getElementById('chk-groups-show-numbers'),
     chkGroupsShowWords: document.getElementById('chk-groups-show-words'),
@@ -1034,6 +1142,18 @@
     return found ? found.id : null;
   }
 
+  function sanitizeCardsSubset(raw, validList) {
+    if (!Array.isArray(raw)) return null;
+    const validSet = new Set(validList);
+    const chosen = new Set();
+    raw.forEach((v) => {
+      if (typeof v === 'string' && validSet.has(v)) chosen.add(v);
+    });
+    if (chosen.size === 0) return [];
+    if (chosen.size === validList.length) return null;
+    return validList.filter((item) => chosen.has(item));
+  }
+
   function resolveComparableFreeSlots(profile, disc, fallbackPanel = null) {
     if (Array.isArray(profile?.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
       return cloneSlots(profile.freeDraftSlots);
@@ -1200,6 +1320,46 @@
       });
     }
 
+    if (disc === 'cards') {
+      const cardColorMode = Number(profile.cardColorMode) === 2 ? 2 : 4;
+      const cardStudyTarget = ['cards', 'ranks', 'suits'].includes(profile.cardStudyTarget)
+        ? profile.cardStudyTarget
+        : 'cards';
+      const cardRankUnitSize = Number(profile.cardRankUnitSize) === 2 ? 2 : 1;
+      const cardSuitUnitSize = [1, 2, 3, 4].includes(Number(profile.cardSuitUnitSize))
+        ? Number(profile.cardSuitUnitSize)
+        : 1;
+      const cardCount = Number.isFinite(Number(profile.cardCount))
+        ? Math.min(208, Math.max(1, parseInt(profile.cardCount, 10)))
+        : DEFAULT_CONFIG.cardCount;
+      const cardNoRepeat = profile.cardNoRepeat !== false;
+      const cardGrouping = [1, 2, 3, 4].includes(Number(profile.cardGrouping))
+        ? Number(profile.cardGrouping)
+        : DEFAULT_CONFIG.cardGrouping;
+      return JSON.stringify({
+        disc,
+        duration,
+        countdown,
+        fontSize,
+        zenX: anchor.x,
+        zenY: anchor.y,
+        cardColorMode,
+        cardStudyTarget,
+        cardRankUnitSize,
+        cardSuitUnitSize,
+        cardCount,
+        cardNoRepeat,
+        cardGrouping,
+        allowedCards: sanitizeCardsSubset(profile.allowedCards, ALL_CARDS_52),
+        allowedCardRanks: sanitizeCardsSubset(profile.allowedCardRanks, CARD_RANKS),
+        allowedCardRankPairs: sanitizeCardsSubset(profile.allowedCardRankPairs, ALL_CARD_RANK_PAIRS),
+        allowedCardSuits: sanitizeCardsSubset(profile.allowedCardSuits, CARD_SUIT_IDS),
+        allowedCardSuitPairs: sanitizeCardsSubset(profile.allowedCardSuitPairs, ALL_CARD_SUIT_PAIRS),
+        allowedCardSuitTriples: sanitizeCardsSubset(profile.allowedCardSuitTriples, ALL_CARD_SUIT_TRIPLES),
+        allowedCardSuitQuads: sanitizeCardsSubset(profile.allowedCardSuitQuads, ALL_CARD_SUIT_QUADS)
+      });
+    }
+
     const binaryLength = Number.isFinite(Number(profile.binaryLength))
       ? Math.min(504, Math.max(1, parseInt(profile.binaryLength, 10)))
       : DEFAULT_CONFIG.binaryLength;
@@ -1270,7 +1430,7 @@
 
   function syncActivePresetMatch(disc = config.discipline) {
     if (!config.activePresetIdByDiscipline) {
-      config.activePresetIdByDiscipline = { decimals: null, binaries: null, hex: null };
+      config.activePresetIdByDiscipline = { decimals: null, binaries: null, hex: null, cards: null };
     }
     const currentProfile = extractDisciplineProfile(disc);
     const preferredId = config.activePresetIdByDiscipline[disc] || null;
@@ -1318,6 +1478,26 @@
         allowedHex: [...HEX_DIGITS],
         allowedHexGroupsByKey: {},
         activeHexPanelId: null
+      };
+    }
+
+    if (disc === 'cards') {
+      return {
+        ...base,
+        cardColorMode: DEFAULT_CONFIG.cardColorMode,
+        cardStudyTarget: DEFAULT_CONFIG.cardStudyTarget,
+        cardRankUnitSize: DEFAULT_CONFIG.cardRankUnitSize,
+        cardSuitUnitSize: DEFAULT_CONFIG.cardSuitUnitSize,
+        cardCount: DEFAULT_CONFIG.cardCount,
+        cardNoRepeat: DEFAULT_CONFIG.cardNoRepeat,
+        cardGrouping: DEFAULT_CONFIG.cardGrouping,
+        allowedCards: null,
+        allowedCardRanks: null,
+        allowedCardRankPairs: null,
+        allowedCardSuits: null,
+        allowedCardSuitPairs: null,
+        allowedCardSuitTriples: null,
+        allowedCardSuitQuads: null
       };
     }
 
@@ -1522,6 +1702,53 @@
       if (Array.isArray(profile.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
         out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
       }
+    } else if (disc === 'cards') {
+      if ([2, 4].includes(Number(profile.cardColorMode)) && Number(profile.cardColorMode) !== def.cardColorMode) {
+        out.cardColorMode = Number(profile.cardColorMode);
+      }
+      if (
+        ['cards', 'ranks', 'suits'].includes(profile.cardStudyTarget) &&
+        profile.cardStudyTarget !== def.cardStudyTarget
+      ) {
+        out.cardStudyTarget = profile.cardStudyTarget;
+      }
+      if (Number(profile.cardRankUnitSize) === 2 && def.cardRankUnitSize !== 2) {
+        out.cardRankUnitSize = 2;
+      }
+      if (
+        [1, 2, 3, 4].includes(Number(profile.cardSuitUnitSize)) &&
+        Number(profile.cardSuitUnitSize) !== def.cardSuitUnitSize
+      ) {
+        out.cardSuitUnitSize = Number(profile.cardSuitUnitSize);
+      }
+      if (
+        Number.isFinite(Number(profile.cardCount)) &&
+        parseInt(profile.cardCount, 10) !== def.cardCount
+      ) {
+        out.cardCount = Math.min(208, Math.max(1, parseInt(profile.cardCount, 10)));
+      }
+      if (profile.cardNoRepeat === false && def.cardNoRepeat !== false) {
+        out.cardNoRepeat = false;
+      }
+      if (
+        [1, 2, 3, 4].includes(Number(profile.cardGrouping)) &&
+        Number(profile.cardGrouping) !== def.cardGrouping
+      ) {
+        out.cardGrouping = Number(profile.cardGrouping);
+      }
+      const cardSubsetMap = [
+        ['allowedCards', ALL_CARDS_52],
+        ['allowedCardRanks', CARD_RANKS],
+        ['allowedCardRankPairs', ALL_CARD_RANK_PAIRS],
+        ['allowedCardSuits', CARD_SUIT_IDS],
+        ['allowedCardSuitPairs', ALL_CARD_SUIT_PAIRS],
+        ['allowedCardSuitTriples', ALL_CARD_SUIT_TRIPLES],
+        ['allowedCardSuitQuads', ALL_CARD_SUIT_QUADS]
+      ];
+      cardSubsetMap.forEach(([field, valid]) => {
+        const clean = sanitizeCardsSubset(profile[field], valid);
+        if (clean !== null) out[field] = clean;
+      });
     } else {
       if (
         Number.isFinite(Number(profile.binaryLength)) &&
@@ -1673,6 +1900,31 @@
         });
       }
       expanded.activeHexPanelId = sanitizeSafeId(profile.activeHexPanelId);
+    } else if (disc === 'cards') {
+      expanded.cardColorMode = [2, 4].includes(Number(profile.cardColorMode))
+        ? Number(profile.cardColorMode)
+        : def.cardColorMode;
+      expanded.cardStudyTarget = ['cards', 'ranks', 'suits'].includes(profile.cardStudyTarget)
+        ? profile.cardStudyTarget
+        : def.cardStudyTarget;
+      expanded.cardRankUnitSize = Number(profile.cardRankUnitSize) === 2 ? 2 : 1;
+      expanded.cardSuitUnitSize = [1, 2, 3, 4].includes(Number(profile.cardSuitUnitSize))
+        ? Number(profile.cardSuitUnitSize)
+        : 1;
+      expanded.cardCount = Number.isFinite(Number(profile.cardCount))
+        ? Math.min(208, Math.max(1, parseInt(profile.cardCount, 10)))
+        : def.cardCount;
+      expanded.cardNoRepeat = profile.cardNoRepeat !== false;
+      expanded.cardGrouping = [1, 2, 3, 4].includes(Number(profile.cardGrouping))
+        ? Number(profile.cardGrouping)
+        : def.cardGrouping;
+      expanded.allowedCards = sanitizeCardsSubset(profile.allowedCards, ALL_CARDS_52);
+      expanded.allowedCardRanks = sanitizeCardsSubset(profile.allowedCardRanks, CARD_RANKS);
+      expanded.allowedCardRankPairs = sanitizeCardsSubset(profile.allowedCardRankPairs, ALL_CARD_RANK_PAIRS);
+      expanded.allowedCardSuits = sanitizeCardsSubset(profile.allowedCardSuits, CARD_SUIT_IDS);
+      expanded.allowedCardSuitPairs = sanitizeCardsSubset(profile.allowedCardSuitPairs, ALL_CARD_SUIT_PAIRS);
+      expanded.allowedCardSuitTriples = sanitizeCardsSubset(profile.allowedCardSuitTriples, ALL_CARD_SUIT_TRIPLES);
+      expanded.allowedCardSuitQuads = sanitizeCardsSubset(profile.allowedCardSuitQuads, ALL_CARD_SUIT_QUADS);
     } else {
       expanded.binaryLength = Number.isFinite(Number(profile.binaryLength))
         ? Math.min(504, Math.max(1, parseInt(profile.binaryLength, 10)))
@@ -1713,8 +1965,16 @@
 
     const scalarKeys = [
       'discipline',
+      'lastNumberDiscipline',
       'mode',
       'casDrillBlocks',
+      'cardColorMode',
+      'cardStudyTarget',
+      'cardRankUnitSize',
+      'cardSuitUnitSize',
+      'cardCount',
+      'cardNoRepeat',
+      'cardGrouping',
       'duration',
       'countdown',
       'fontSize',
@@ -1838,12 +2098,28 @@
     if (binSlot !== '1') slotsDiff.binaries = binSlot;
     const hexSlot = cfg.activeTimeSlotByDiscipline?.hex || '1';
     if (hexSlot !== '1') slotsDiff.hex = hexSlot;
+    const cardsSlot = cfg.activeTimeSlotByDiscipline?.cards || '1';
+    if (cardsSlot !== '1') slotsDiff.cards = cardsSlot;
     if (Object.keys(slotsDiff).length > 0) {
       out.activeTimeSlotByDiscipline = slotsDiff;
     }
 
+    const cardSubsetKeys = [
+      ['allowedCards', ALL_CARDS_52],
+      ['allowedCardRanks', CARD_RANKS],
+      ['allowedCardRankPairs', ALL_CARD_RANK_PAIRS],
+      ['allowedCardSuits', CARD_SUIT_IDS],
+      ['allowedCardSuitPairs', ALL_CARD_SUIT_PAIRS],
+      ['allowedCardSuitTriples', ALL_CARD_SUIT_TRIPLES],
+      ['allowedCardSuitQuads', ALL_CARD_SUIT_QUADS]
+    ];
+    cardSubsetKeys.forEach(([field, valid]) => {
+      const clean = sanitizeCardsSubset(cfg[field], valid);
+      if (clean !== null) out[field] = clean;
+    });
+
     const presetsDiff = {};
-    NUMBER_SYSTEMS.forEach((disc) => {
+    ALL_DISCIPLINES.forEach((disc) => {
       if (cfg.activePresetIdByDiscipline?.[disc]) {
         presetsDiff[disc] = cfg.activePresetIdByDiscipline[disc];
       }
@@ -1877,7 +2153,7 @@
     const activeDisc = cfg.discipline || 'decimals';
     const activeSlot = getActiveTimeSlot(activeDisc);
     const tpOut = {};
-    NUMBER_SYSTEMS.forEach((disc) => {
+    ALL_DISCIPLINES.forEach((disc) => {
       const discProfiles = cfg.timeProfiles?.[disc];
       if (!discProfiles || typeof discProfiles !== 'object') return;
       const discOut = {};
@@ -1984,6 +2260,26 @@
       };
     }
 
+    if (disc === 'cards') {
+      return {
+        ...base,
+        cardColorMode: DEFAULT_CONFIG.cardColorMode,
+        cardStudyTarget: DEFAULT_CONFIG.cardStudyTarget,
+        cardRankUnitSize: DEFAULT_CONFIG.cardRankUnitSize,
+        cardSuitUnitSize: DEFAULT_CONFIG.cardSuitUnitSize,
+        cardCount: DEFAULT_CONFIG.cardCount,
+        cardNoRepeat: DEFAULT_CONFIG.cardNoRepeat,
+        cardGrouping: DEFAULT_CONFIG.cardGrouping,
+        allowedCards: null,
+        allowedCardRanks: null,
+        allowedCardRankPairs: null,
+        allowedCardSuits: null,
+        allowedCardSuitPairs: null,
+        allowedCardSuitTriples: null,
+        allowedCardSuitQuads: null
+      };
+    }
+
     return {
       ...base,
       binaryLength: DEFAULT_CONFIG.binaryLength,
@@ -2055,6 +2351,26 @@
       };
     }
 
+    if (disc === 'cards') {
+      return {
+        ...base,
+        cardColorMode: config.cardColorMode,
+        cardStudyTarget: config.cardStudyTarget,
+        cardRankUnitSize: config.cardRankUnitSize,
+        cardSuitUnitSize: config.cardSuitUnitSize,
+        cardCount: config.cardCount,
+        cardNoRepeat: config.cardNoRepeat,
+        cardGrouping: config.cardGrouping,
+        allowedCards: Array.isArray(config.allowedCards) ? [...config.allowedCards] : null,
+        allowedCardRanks: Array.isArray(config.allowedCardRanks) ? [...config.allowedCardRanks] : null,
+        allowedCardRankPairs: Array.isArray(config.allowedCardRankPairs) ? [...config.allowedCardRankPairs] : null,
+        allowedCardSuits: Array.isArray(config.allowedCardSuits) ? [...config.allowedCardSuits] : null,
+        allowedCardSuitPairs: Array.isArray(config.allowedCardSuitPairs) ? [...config.allowedCardSuitPairs] : null,
+        allowedCardSuitTriples: Array.isArray(config.allowedCardSuitTriples) ? [...config.allowedCardSuitTriples] : null,
+        allowedCardSuitQuads: Array.isArray(config.allowedCardSuitQuads) ? [...config.allowedCardSuitQuads] : null
+      };
+    }
+
     return {
       ...base,
       binaryLength: config.binaryLength,
@@ -2091,7 +2407,7 @@
 
     if ('activePresetId' in profile) {
       if (!config.activePresetIdByDiscipline) {
-        config.activePresetIdByDiscipline = { decimals: null, binaries: null, hex: null };
+        config.activePresetIdByDiscipline = { decimals: null, binaries: null, hex: null, cards: null };
       }
       config.activePresetIdByDiscipline[disc] = sanitizeSafeId(profile.activePresetId);
     }
@@ -2200,6 +2516,49 @@
         const matched = getActivePanel('hex');
         config.freeDraftSlotsByDiscipline.hex = matched ? cloneSlots(matched.slots) : null;
       }
+    } else if (disc === 'cards') {
+      if ([2, 4].includes(Number(profile.cardColorMode))) {
+        config.cardColorMode = Number(profile.cardColorMode);
+      }
+      if (['cards', 'ranks', 'suits'].includes(profile.cardStudyTarget)) {
+        config.cardStudyTarget = profile.cardStudyTarget;
+      }
+      if ([1, 2].includes(Number(profile.cardRankUnitSize))) {
+        config.cardRankUnitSize = Number(profile.cardRankUnitSize);
+      }
+      if ([1, 2, 3, 4].includes(Number(profile.cardSuitUnitSize))) {
+        config.cardSuitUnitSize = Number(profile.cardSuitUnitSize);
+      }
+      if (Number.isFinite(Number(profile.cardCount))) {
+        config.cardCount = Math.min(208, Math.max(1, parseInt(profile.cardCount, 10)));
+      }
+      if (typeof profile.cardNoRepeat === 'boolean') {
+        config.cardNoRepeat = profile.cardNoRepeat;
+      }
+      if ([1, 2, 3, 4].includes(Number(profile.cardGrouping))) {
+        config.cardGrouping = Number(profile.cardGrouping);
+      }
+      if ('allowedCards' in profile) {
+        config.allowedCards = sanitizeCardsSubset(profile.allowedCards, ALL_CARDS_52);
+      }
+      if ('allowedCardRanks' in profile) {
+        config.allowedCardRanks = sanitizeCardsSubset(profile.allowedCardRanks, CARD_RANKS);
+      }
+      if ('allowedCardRankPairs' in profile) {
+        config.allowedCardRankPairs = sanitizeCardsSubset(profile.allowedCardRankPairs, ALL_CARD_RANK_PAIRS);
+      }
+      if ('allowedCardSuits' in profile) {
+        config.allowedCardSuits = sanitizeCardsSubset(profile.allowedCardSuits, CARD_SUIT_IDS);
+      }
+      if ('allowedCardSuitPairs' in profile) {
+        config.allowedCardSuitPairs = sanitizeCardsSubset(profile.allowedCardSuitPairs, ALL_CARD_SUIT_PAIRS);
+      }
+      if ('allowedCardSuitTriples' in profile) {
+        config.allowedCardSuitTriples = sanitizeCardsSubset(profile.allowedCardSuitTriples, ALL_CARD_SUIT_TRIPLES);
+      }
+      if ('allowedCardSuitQuads' in profile) {
+        config.allowedCardSuitQuads = sanitizeCardsSubset(profile.allowedCardSuitQuads, ALL_CARD_SUIT_QUADS);
+      }
     } else {
       if (Number.isFinite(Number(profile.binaryLength))) {
         config.binaryLength = Math.min(504, Math.max(1, parseInt(profile.binaryLength, 10)));
@@ -2259,7 +2618,7 @@
   }
 
   function reconcileSlotPresets() {
-    NUMBER_SYSTEMS.forEach((disc) => {
+    ALL_DISCIPLINES.forEach((disc) => {
       const profiles = config.timeProfiles?.[disc];
       if (!profiles) return;
 
@@ -2282,7 +2641,7 @@
     saveCurrentIntoActiveTimeSlot(disc);
 
     if (!config.activeTimeSlotByDiscipline) {
-      config.activeTimeSlotByDiscipline = { decimals: '1', binaries: '1', hex: '1' };
+      config.activeTimeSlotByDiscipline = { decimals: '1', binaries: '1', hex: '1', cards: '1' };
     }
     config.activeTimeSlotByDiscipline[disc] = targetSlot;
 
@@ -2386,8 +2745,40 @@
     const merged = structuredClone(DEFAULT_CONFIG);
     if (!isPlainJsonObj(saved)) return merged;
 
-    merged.discipline = NUMBER_SYSTEMS.includes(saved.discipline) ? saved.discipline : 'decimals';
+    merged.discipline = ALL_DISCIPLINES.includes(saved.discipline) ? saved.discipline : 'decimals';
+    merged.lastNumberDiscipline = NUMBER_SYSTEMS.includes(saved.lastNumberDiscipline)
+      ? saved.lastNumberDiscipline
+      : NUMBER_SYSTEMS.includes(merged.discipline)
+        ? merged.discipline
+        : 'decimals';
     merged.mode = ['slow', 'fast', 'casillero'].includes(saved.mode) ? saved.mode : 'slow';
+
+    merged.cardColorMode = [2, 4].includes(Number(saved.cardColorMode))
+      ? Number(saved.cardColorMode)
+      : DEFAULT_CONFIG.cardColorMode;
+    merged.cardStudyTarget = ['cards', 'ranks', 'suits'].includes(saved.cardStudyTarget)
+      ? saved.cardStudyTarget
+      : DEFAULT_CONFIG.cardStudyTarget;
+    merged.cardRankUnitSize = Number(saved.cardRankUnitSize) === 2 ? 2 : 1;
+    merged.cardSuitUnitSize = [1, 2, 3, 4].includes(Number(saved.cardSuitUnitSize))
+      ? Number(saved.cardSuitUnitSize)
+      : 1;
+    const cardCntVal = parseInt(saved.cardCount, 10);
+    merged.cardCount = Number.isFinite(cardCntVal)
+      ? Math.min(208, Math.max(1, cardCntVal))
+      : DEFAULT_CONFIG.cardCount;
+    merged.cardNoRepeat =
+      saved.cardNoRepeat === undefined ? DEFAULT_CONFIG.cardNoRepeat : Boolean(saved.cardNoRepeat);
+    merged.cardGrouping = [1, 2, 3, 4].includes(Number(saved.cardGrouping))
+      ? Number(saved.cardGrouping)
+      : DEFAULT_CONFIG.cardGrouping;
+    merged.allowedCards = sanitizeCardsSubset(saved.allowedCards, ALL_CARDS_52);
+    merged.allowedCardRanks = sanitizeCardsSubset(saved.allowedCardRanks, CARD_RANKS);
+    merged.allowedCardRankPairs = sanitizeCardsSubset(saved.allowedCardRankPairs, ALL_CARD_RANK_PAIRS);
+    merged.allowedCardSuits = sanitizeCardsSubset(saved.allowedCardSuits, CARD_SUIT_IDS);
+    merged.allowedCardSuitPairs = sanitizeCardsSubset(saved.allowedCardSuitPairs, ALL_CARD_SUIT_PAIRS);
+    merged.allowedCardSuitTriples = sanitizeCardsSubset(saved.allowedCardSuitTriples, ALL_CARD_SUIT_TRIPLES);
+    merged.allowedCardSuitQuads = sanitizeCardsSubset(saved.allowedCardSuitQuads, ALL_CARD_SUIT_QUADS);
 
     const casBlocksVal = parseInt(saved.casDrillBlocks, 10);
     merged.casDrillBlocks = Number.isFinite(casBlocksVal)
@@ -2563,7 +2954,14 @@
     merged.savedGroupRanges = {};
     if (isPlainJsonObj(saved.savedGroupRanges)) {
       Object.entries(saved.savedGroupRanges).forEach(([k, val]) => {
-        if (!/^(decimals|binaries|hex):[1-4]x[1-3]$/.test(k) || !Array.isArray(val)) return;
+        if (
+          !/^((decimals|binaries|hex):[1-4]x[1-3]|cards:(cards52|ranks13|ranks169|suits4|suits16|suits64|suits256))$/.test(
+            k
+          ) ||
+          !Array.isArray(val)
+        ) {
+          return;
+        }
         const clean = [];
         const seen = new Set();
         val.forEach((item) => {
@@ -2590,12 +2988,16 @@
         : '1',
       hex: ['1', '4', 'custom'].includes(saved.activeTimeSlotByDiscipline?.hex)
         ? saved.activeTimeSlotByDiscipline.hex
+        : '1',
+      cards: ['1', '4', 'custom'].includes(saved.activeTimeSlotByDiscipline?.cards)
+        ? saved.activeTimeSlotByDiscipline.cards
         : '1'
     };
     merged.activePresetIdByDiscipline = {
       decimals: sanitizeSafeId(saved.activePresetIdByDiscipline?.decimals),
       binaries: sanitizeSafeId(saved.activePresetIdByDiscipline?.binaries),
-      hex: sanitizeSafeId(saved.activePresetIdByDiscipline?.hex)
+      hex: sanitizeSafeId(saved.activePresetIdByDiscipline?.hex),
+      cards: sanitizeSafeId(saved.activePresetIdByDiscipline?.cards)
     };
     merged.timeProfiles = {
       decimals: {
@@ -2629,6 +3031,17 @@
           : null,
         custom: isPlainJsonObj(saved.timeProfiles?.hex?.custom)
           ? expandDisciplineProfile(saved.timeProfiles.hex.custom, 'hex', 1)
+          : null
+      },
+      cards: {
+        '1': isPlainJsonObj(saved.timeProfiles?.cards?.['1'])
+          ? expandDisciplineProfile(saved.timeProfiles.cards['1'], 'cards', 1)
+          : null,
+        '4': isPlainJsonObj(saved.timeProfiles?.cards?.['4'])
+          ? expandDisciplineProfile(saved.timeProfiles.cards['4'], 'cards', 4)
+          : null,
+        custom: isPlainJsonObj(saved.timeProfiles?.cards?.custom)
+          ? expandDisciplineProfile(saved.timeProfiles.cards.custom, 'cards', 1)
           : null
       }
     };
@@ -2668,7 +3081,7 @@
       for (let i = 0; i < limit; i++) {
         const p = list[i];
         if (!isPlainJsonObj(p)) continue;
-        const targetDisc = NUMBER_SYSTEMS.includes(p.discipline) ? p.discipline : disc;
+        const targetDisc = ALL_DISCIPLINES.includes(p.discipline) ? p.discipline : disc;
         const id =
           sanitizeSafeId(p.id) ||
           `preset_${Date.now()}_${i}`;
@@ -2710,7 +3123,8 @@
     return {
       decimals: normalizeList(saved?.decimals, 'decimals'),
       binaries: normalizeList(saved?.binaries, 'binaries'),
-      hex: normalizeList(saved?.hex, 'hex')
+      hex: normalizeList(saved?.hex, 'hex'),
+      cards: normalizeList(saved?.cards, 'cards')
     };
   }
 
@@ -3617,15 +4031,169 @@
       : 'Elegir agrupaciones específicas permitidas';
   }
 
+  function getOrderedCardSuits() {
+    const bits = window.CasilleroManager?.getCardSuitBits?.() || {
+      S: '00',
+      H: '01',
+      D: '10',
+      C: '11'
+    };
+    return [...CARD_SUITS].sort((a, b) => {
+      const va = parseInt(bits[a.id] || '00', 2);
+      const vb = parseInt(bits[b.id] || '00', 2);
+      if (va !== vb) return va - vb;
+      return CARD_SUITS.indexOf(a) - CARD_SUITS.indexOf(b);
+    });
+  }
+
+  function getOrderedCards52() {
+    const out = [];
+    getOrderedCardSuits().forEach((s) => CARD_RANKS.forEach((r) => out.push(r + s.id)));
+    return out;
+  }
+
+  function getOrderedCardSuitPairs() {
+    const suits = getOrderedCardSuits();
+    const out = [];
+    suits.forEach((a) => suits.forEach((b) => out.push(a.id + b.id)));
+    return out;
+  }
+
+  function getOrderedCardSuitTriples() {
+    const suits = getOrderedCardSuits();
+    const out = [];
+    suits.forEach((a) => suits.forEach((b) => suits.forEach((c) => out.push(a.id + b.id + c.id))));
+    return out;
+  }
+
+  function getOrderedCardSuitQuads() {
+    const suits = getOrderedCardSuits();
+    const out = [];
+    suits.forEach((a) =>
+      suits.forEach((b) => suits.forEach((c) => suits.forEach((d) => out.push(a.id + b.id + c.id + d.id))))
+    );
+    return out;
+  }
+
+  function getCardsGroupsContext() {
+    const orderedSuits = getOrderedCardSuits();
+    if (config.mode !== 'casillero' || config.cardStudyTarget === 'cards') {
+      return {
+        disc: 'cards',
+        subKey: 'cards52',
+        key: 'cards:cards52',
+        cols: 13,
+        rows: 4,
+        totalLen: 1,
+        supported: true,
+        allGroups: getOrderedCards52(),
+        configField: 'allowedCards',
+        title: 'Cartas',
+        gridKind: 'cards',
+        switcher: null
+      };
+    }
+    if (config.cardStudyTarget === 'ranks') {
+      const unitSize = Number(config.cardRankUnitSize) === 2 ? 2 : 1;
+      const isPair = unitSize === 2;
+      return {
+        disc: 'cards',
+        subKey: isPair ? 'ranks169' : 'ranks13',
+        key: isPair ? 'cards:ranks169' : 'cards:ranks13',
+        cols: 13,
+        rows: isPair ? 13 : 1,
+        totalLen: unitSize,
+        supported: true,
+        allGroups: isPair ? ALL_CARD_RANK_PAIRS : CARD_RANKS,
+        configField: isPair ? 'allowedCardRankPairs' : 'allowedCardRanks',
+        title: 'Números',
+        gridKind: isPair ? 'rankPairs' : 'ranks',
+        switcher: {
+          field: 'cardRankUnitSize',
+          options: [
+            { val: 1, label: '1 núm.' },
+            { val: 2, label: 'Pares' }
+          ]
+        }
+      };
+    }
+    const suitSize = [1, 2, 3, 4].includes(Number(config.cardSuitUnitSize))
+      ? Number(config.cardSuitUnitSize)
+      : 1;
+    const suitMap = {
+      1: {
+        subKey: 'suits4',
+        allGroups: orderedSuits.map((s) => s.id),
+        configField: 'allowedCardSuits'
+      },
+      2: {
+        subKey: 'suits16',
+        allGroups: getOrderedCardSuitPairs(),
+        configField: 'allowedCardSuitPairs'
+      },
+      3: {
+        subKey: 'suits64',
+        allGroups: getOrderedCardSuitTriples(),
+        configField: 'allowedCardSuitTriples'
+      },
+      4: {
+        subKey: 'suits256',
+        allGroups: getOrderedCardSuitQuads(),
+        configField: 'allowedCardSuitQuads'
+      }
+    };
+    const meta = suitMap[suitSize];
+    return {
+      disc: 'cards',
+      subKey: meta.subKey,
+      key: `cards:${meta.subKey}`,
+      cols: suitSize >= 3 ? 8 : 4,
+      rows: Math.ceil(meta.allGroups.length / (suitSize >= 3 ? 8 : 4)),
+      totalLen: suitSize,
+      supported: true,
+      allGroups: meta.allGroups,
+      configField: meta.configField,
+      title: 'Palos',
+      gridKind: 'suits',
+      switcher: {
+        field: 'cardSuitUnitSize',
+        options: [
+          { val: 1, label: '1 palo' },
+          { val: 2, label: 'Pares' },
+          { val: 3, label: 'Tríos' },
+          { val: 4, label: 'Cuartetos' }
+        ]
+      }
+    };
+  }
+
+  function updateCardsGroupsButtonState() {
+    if (!els.btnCardsGroupsSettings) return;
+    const isOpen = runtime.phase === 'GROUPS' && config.discipline === 'cards';
+    const ctx = getCardsGroupsContext();
+    const arr = config[ctx.configField];
+    const hasCustomFilter = Array.isArray(arr) && arr.length < ctx.allGroups.length;
+    els.btnCardsGroupsSettings.textContent = 'Ajustes';
+    els.btnCardsGroupsSettings.classList.toggle('active', isOpen);
+    els.btnCardsGroupsSettings.classList.toggle('has-custom-filter', hasCustomFilter);
+    els.btnCardsGroupsSettings.title = hasCustomFilter
+      ? 'Filtro personalizado activo'
+      : 'Elegir elementos específicos permitidos';
+  }
+
   function updateAllGroupsSettingsButtons() {
     updateDecimalGroupsButtonState();
     updateBinaryGroupsButtonState();
     updateHexGroupsButtonState();
+    updateCardsGroupsButtonState();
   }
 
   // --- PANEL DERECHO UNIFICADO DE AGRUPACIONES PERMITIDAS ---
   function getGroupsViewContext() {
     const disc = config.discipline;
+    if (disc === 'cards') {
+      return getCardsGroupsContext();
+    }
     const cols = getCurrentDisciplineCols(disc);
     const rows = getCurrentDisciplineRows(disc);
     const totalLen = cols * rows;
@@ -3709,7 +4277,70 @@
     return acc;
   }
 
+  function matchesCardGroupSearch(ctx, code, rawQuery) {
+    const query = String(rawQuery || '').trim();
+    if (!query) return true;
+    const word = normalizeSearchText(
+      window.CasilleroManager?.getWordForDrill?.('cards', code, ctx.subKey) || ''
+    );
+    const pao =
+      ctx.subKey === 'cards52' ? window.CasilleroManager?.getCardPao?.(code) : null;
+    const paoStr = pao ? normalizeSearchText(`${pao.p} ${pao.a} ${pao.o}`) : '';
+
+    const parts = query
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return true;
+
+    let searchable = '';
+    if (ctx.subKey === 'cards52') {
+      const rank = code.slice(0, -1);
+      const suitId = code.slice(-1);
+      const suitObj = CARD_SUITS.find((s) => s.id === suitId);
+      const suitAliases = suitObj ? suitObj.aliases.join(' ') : suitId;
+      searchable = `${rank} ${rank}${suitObj?.symbol || ''} ${rank} ${suitObj?.symbol || ''} ${code} ${suitAliases} ${word} ${paoStr}`;
+    } else if (ctx.subKey === 'ranks13' || ctx.subKey === 'ranks169') {
+      const compact = code.replace('|', '');
+      const spaced = code.replace('|', '·');
+      searchable = `${code} ${compact} ${spaced} ${word}`;
+    } else {
+      const symbols = code
+        .split('')
+        .map((sid) => CARD_SUITS.find((s) => s.id === sid)?.symbol || sid)
+        .join('');
+      const suitWords = code
+        .split('')
+        .map((sid) => CARD_SUITS.find((s) => s.id === sid)?.name || '')
+        .join(' ');
+      searchable = `${code} ${symbols} ${suitWords} ${word}`;
+    }
+    const normSearch = normalizeSearchText(searchable);
+
+    return parts.some((part) => {
+      const rangeMatch = /^([AaJjQqKk]|10|[2-9])\s*(?:-|\.\.)\s*([AaJjQqKk]|10|[2-9])$/.exec(part);
+      if (rangeMatch && (ctx.subKey === 'cards52' || ctx.subKey === 'ranks13')) {
+        const aIdx = CARD_RANKS.indexOf(rangeMatch[1].toUpperCase());
+        const bIdx = CARD_RANKS.indexOf(rangeMatch[2].toUpperCase());
+        const targetRank = ctx.subKey === 'cards52' ? code.slice(0, -1) : code;
+        const cIdx = CARD_RANKS.indexOf(targetRank);
+        if (aIdx !== -1 && bIdx !== -1 && cIdx !== -1) {
+          const lo = Math.min(aIdx, bIdx);
+          const hi = Math.max(aIdx, bIdx);
+          if (cIdx >= lo && cIdx <= hi) return true;
+        }
+      }
+      const normPart = normalizeSearchText(part);
+      if (!normPart) return false;
+      const tokens = normPart.split(/\s+/).filter(Boolean);
+      return tokens.every((tk) => normSearch.includes(tk));
+    });
+  }
+
   function matchesGroupViewSearch(ctx, code, rawQuery) {
+    if (ctx.disc === 'cards') {
+      return matchesCardGroupSearch(ctx, code, rawQuery);
+    }
     const query = String(rawQuery || '').trim();
     if (!query) return true;
 
@@ -3763,19 +4394,32 @@
     });
   }
 
-  function computeDivisibleGroupsGridCols(disc, cols) {
+  function computeDivisibleGroupsGridCols(discOrCtx, cols) {
+    const ctx = typeof discOrCtx === 'object' && discOrCtx ? discOrCtx : { disc: discOrCtx, cols };
     const availW = Math.max(240, (els.groupsViewGridWrap?.clientWidth || 720) - 36);
     const mobile = isMobileViewport() || availW < 420;
-    if (disc === 'decimals') {
+    if (ctx.disc === 'cards') {
+      if (ctx.gridKind === 'suits') {
+        if (ctx.totalLen >= 3 && !mobile && availW >= 540) return 8;
+        return 4;
+      }
+      return !mobile && availW >= 640 ? 13 : 5;
+    }
+    if (ctx.disc === 'decimals') {
       return !mobile && availW >= 620 ? 10 : 5;
     }
-    const minCardW = cols === 4 ? 76 : 68;
+    const minCardW = ctx.cols === 4 ? 76 : 68;
     if (!mobile && availW >= minCardW * 8 + 7 * 7) return 8;
     return 4;
   }
 
   function getActiveGroupSetForContext(ctx) {
     if (!ctx.supported) return new Set();
+    if (ctx.disc === 'cards') {
+      const saved = config[ctx.configField];
+      if (!Array.isArray(saved)) return new Set(ctx.allGroups);
+      return new Set(saved);
+    }
     if (ctx.disc === 'binaries') {
       const custom = getCustomBinaryGroupPool(ctx.cols, ctx.rows);
       if (custom !== null) return new Set(custom);
@@ -3806,7 +4450,10 @@
     const isAll = nextSet.size === ctx.allGroups.length;
     const ordered = isAll ? null : ctx.allGroups.filter((g) => nextSet.has(g));
 
-    if (ctx.disc === 'binaries') {
+    if (ctx.disc === 'cards') {
+      config[ctx.configField] = ordered;
+      renderCardsSidebarPool();
+    } else if (ctx.disc === 'binaries') {
       const key = getBinaryGroupPoolKey(ctx.cols, ctx.rows);
       if (!config.allowedBinaryGroupsByBits) config.allowedBinaryGroupsByBits = {};
       config.allowedBinaryGroupsByBits[key] = ordered;
@@ -3853,7 +4500,10 @@
     if (list.length === 0) {
       const hint = document.createElement('span');
       hint.className = 'groups-saved-empty';
-      hint.textContent = 'Escribe un rango (ej. 20-2F) y pulsa «+ Guardar configuración»';
+      hint.textContent =
+        ctx.disc === 'cards'
+          ? 'Escribe un filtro (ej. ♥, J-K, RO) y pulsa «+ Guardar configuración»'
+          : 'Escribe un rango (ej. 20-2F) y pulsa «+ Guardar configuración»';
       els.groupsSavedRangesList.appendChild(hint);
       return;
     }
@@ -3902,14 +4552,48 @@
 
   let groupsViewDragSuppressClickUntil = 0;
 
+  function renderGroupsSizeSwitcher(ctx) {
+    if (!els.groupsSizeSwitcher) return;
+    if (ctx.disc !== 'cards' || !ctx.switcher) {
+      els.groupsSizeSwitcher.classList.add('hidden');
+      els.groupsSizeSwitcher.innerHTML = '';
+      return;
+    }
+    els.groupsSizeSwitcher.classList.remove('hidden');
+    els.groupsSizeSwitcher.innerHTML = '';
+    const field = ctx.switcher.field;
+    const currentVal = Number(config[field]);
+    ctx.switcher.options.forEach((opt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `groups-size-opt${currentVal === opt.val ? ' active' : ''}`;
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => {
+        if (Number(config[field]) === opt.val) return;
+        abortTrainingToIdle();
+        config[field] = opt.val;
+        runtime.groupsViewRenderLimit = 256;
+        runtime.groupsViewAnchor = null;
+        persistConfig();
+        renderCardsSidebarPool();
+        renderGroupsView();
+      });
+      els.groupsSizeSwitcher.appendChild(btn);
+    });
+  }
+
   function renderGroupsView() {
     if (!els.groupsViewGrid || !els.views.GROUPS) return;
     const ctx = getGroupsViewContext();
     const sysLabel = DISCPLINE_LABEL_SHORT(ctx.disc);
 
     if (els.groupsViewTitle) {
-      els.groupsViewTitle.textContent = `Agrupaciones · ${sysLabel} ${ctx.cols}×${ctx.rows}`;
+      els.groupsViewTitle.textContent =
+        ctx.disc === 'cards'
+          ? `Cartas · ${ctx.title}`
+          : `Agrupaciones · ${sysLabel} ${ctx.cols}×${ctx.rows}`;
     }
+    renderGroupsSizeSwitcher(ctx);
     if (els.groupsNumbersToggleWrap) {
       els.groupsNumbersToggleWrap.classList.toggle('hidden', ctx.disc !== 'binaries');
     }
@@ -3949,7 +4633,7 @@
     if (els.btnGroupsInvert) els.btnGroupsInvert.disabled = false;
 
     const activeSet = getActiveGroupSetForContext(ctx);
-    const gridCols = computeDivisibleGroupsGridCols(ctx.disc, ctx.cols);
+    const gridCols = computeDivisibleGroupsGridCols(ctx);
     if (els.groupsViewBadge) {
       els.groupsViewBadge.textContent = `${activeSet.size} / ${ctx.allGroups.length} activas`;
     }
@@ -3996,35 +4680,62 @@
       const isOn = activeSet.has(code);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `groups-stage-chip${isOn ? ' active' : ''}`;
+      btn.className = `groups-stage-chip${ctx.disc === 'cards' ? ' is-card-chip' : ''}${isOn ? ' active' : ''}`;
       btn.dataset.group = code;
       btn.dataset.idx = String(idx);
 
-      if (ctx.disc === 'binaries' && showNumbers) {
-        const assoc = getAssociatedCodesForGroup(ctx.disc, ctx.cols, code);
-        const tag = document.createElement('span');
-        tag.className = 'groups-chip-assoc';
-        tag.textContent = assoc.display;
-        btn.appendChild(tag);
-      }
-
-      if (ctx.rows > 1) {
-        splitCodeIntoRows(code, ctx.cols).forEach((line) => {
-          const lineEl = document.createElement('span');
-          lineEl.className = 'bin-chip-line';
-          lineEl.textContent = line;
-          btn.appendChild(lineEl);
-        });
+      if (ctx.disc === 'cards') {
+        const tokenEl = document.createElement('span');
+        tokenEl.className = 'groups-card-token';
+        if (ctx.subKey === 'cards52') {
+          tokenEl.innerHTML = formatCardTokenHTML(code, config.cardColorMode);
+        } else if (ctx.subKey === 'ranks13') {
+          tokenEl.innerHTML = `<span class="card-rank">${escapeHtml(code)}</span>`;
+        } else if (ctx.subKey === 'ranks169') {
+          const [r1, r2] = code.split('|');
+          tokenEl.innerHTML = `<span class="card-rank-pair">${escapeHtml(r1)}<small>·</small>${escapeHtml(r2)}</span>`;
+        } else {
+          tokenEl.innerHTML = formatCardSuitSeqHTML(code, config.cardColorMode);
+        }
+        btn.appendChild(tokenEl);
       } else {
-        const span = document.createElement('span');
-        span.textContent = code;
-        btn.appendChild(span);
+        if (ctx.disc === 'binaries' && showNumbers) {
+          const assoc = getAssociatedCodesForGroup(ctx.disc, ctx.cols, code);
+          const tag = document.createElement('span');
+          tag.className = 'groups-chip-assoc';
+          tag.textContent = assoc.display;
+          btn.appendChild(tag);
+        }
+
+        if (ctx.rows > 1) {
+          splitCodeIntoRows(code, ctx.cols).forEach((line) => {
+            const lineEl = document.createElement('span');
+            lineEl.className = 'bin-chip-line';
+            lineEl.textContent = line;
+            btn.appendChild(lineEl);
+          });
+        } else {
+          const span = document.createElement('span');
+          span.textContent = code;
+          btn.appendChild(span);
+        }
       }
 
       if (showWords) {
-        const word = (
-          window.CasilleroManager?.getWordForDrill?.(ctx.disc, code, ctx.cols, ctx.rows) || ''
+        let word = (
+          window.CasilleroManager?.getWordForDrill?.(
+            ctx.disc,
+            code,
+            ctx.disc === 'cards' ? ctx.subKey : ctx.cols,
+            ctx.rows
+          ) || ''
         ).trim();
+        if (!word && ctx.disc === 'cards' && ctx.subKey === 'cards52') {
+          const pao = window.CasilleroManager?.getCardPao?.(code);
+          if (pao && (pao.p || pao.a || pao.o)) {
+            word = [pao.p, pao.a, pao.o].filter(Boolean).join('·');
+          }
+        }
         if (word) {
           const wEl = document.createElement('span');
           wEl.className = 'groups-chip-word';
@@ -4076,6 +4787,7 @@
   function DISCPLINE_LABEL_SHORT(disc) {
     if (disc === 'binaries') return 'Binario';
     if (disc === 'hex') return 'Hex';
+    if (disc === 'cards') return 'Cartas';
     return 'Decimal';
   }
 
@@ -4336,6 +5048,7 @@
 
   // --- MÉTRICA UNIFICADA DE REJILLA Y DISTRIBUCIÓN CONSISTENTE ---
   function isFreeModeActive() {
+    if (config.discipline === 'cards') return false;
     if (config.discipline === 'decimals') return config.decimalGrouping === 'free';
     if (config.discipline === 'hex') return config.hexGrouping === 'free';
     return config.binaryGrouping === 'free';
@@ -4360,12 +5073,14 @@
   }
 
   function getCurrentDisciplineCols(disc = config.discipline) {
+    if (disc === 'cards') return 1;
     if (disc === 'decimals') return getCurrentDecimalGroupSize();
     if (disc === 'hex') return getCurrentHexGroupSize();
     return getCurrentBinaryGroupSize();
   }
 
   function getCurrentDisciplineRows(disc = config.discipline) {
+    if (disc === 'cards') return 1;
     if (disc === 'decimals') return getCurrentDecimalRows();
     if (disc === 'hex') return getCurrentHexRows();
     return getCurrentBinaryRows();
@@ -4651,6 +5366,9 @@
 
   function getSlotCountForCurrentConfig() {
     const disc = config.discipline;
+    if (disc === 'cards') {
+      return Math.max(1, Number(config.cardCount) || 12);
+    }
     const totalLen =
       disc === 'decimals' ? config.decimalLength : disc === 'hex' ? config.hexLength : config.binaryLength;
     if (isFreeModeActive()) {
@@ -5179,7 +5897,71 @@
     return items;
   }
 
+  function getActiveCardsPool() {
+    return Array.isArray(config.allowedCards) ? [...config.allowedCards] : [...ALL_CARDS_52];
+  }
+
+  function buildCardsClusteredHTML(
+    items,
+    groupSize = config.cardGrouping,
+    colorMode = config.cardColorMode
+  ) {
+    const size = Math.max(1, Math.min(4, Number(groupSize) || 2));
+    let html = '';
+    for (let i = 0; i < items.length; i += size) {
+      let inner = '';
+      for (let g = 0; g < size && i + g < items.length; g++) {
+        if (g > 0) inner += '<span class="card-group-sep">·</span>';
+        inner += formatCardTokenHTML(items[i + g], colorMode);
+      }
+      html += `<span class="card-group-pill">${inner}</span>`;
+    }
+    return html;
+  }
+
+  function computeCardsStageFontSize(count, groupSize, boardW, boardH, baseFs) {
+    const mobile = isMobileViewport();
+    const safeW = Math.max(220, boardW || (mobile ? 320 : 760));
+    const safeH = Math.max(160, boardH || (mobile ? 360 : 480));
+    const maxFs = mobile ? Math.min(34, baseFs * 0.56) : Math.min(54, baseFs * 0.85);
+    const minFs = mobile ? 14 : 18;
+    let fs = Math.max(minFs, maxFs);
+    const groups = Math.max(1, Math.ceil(count / Math.max(1, groupSize)));
+    const colsGuess = Math.max(1, Math.min(groups, mobile ? 2 : Math.min(5, Math.ceil(Math.sqrt(groups * 1.4)))));
+    const rowsGuess = Math.ceil(groups / colsGuess);
+    while (fs > minFs) {
+      const estRowH = fs * 1.9;
+      if (rowsGuess * estRowH <= safeH * 0.88 && colsGuess * groupSize * fs * 2.2 <= safeW * 1.35) {
+        break;
+      }
+      fs = Math.max(minFs, fs - 2);
+    }
+    return Math.round(fs * 10) / 10;
+  }
+
   function generateRoundData() {
+    if (config.discipline === 'cards') {
+      const pool = getActiveCardsPool();
+      if (pool.length === 0) return { items: [], fullSequence: '' };
+      const count = Math.max(1, Math.min(208, Number(config.cardCount) || 12));
+      const items = [];
+      if (config.cardNoRepeat) {
+        const bag = [...pool];
+        for (let i = bag.length - 1; i > 0; i--) {
+          const j = cryptoRandomInt(i + 1);
+          [bag[i], bag[j]] = [bag[j], bag[i]];
+        }
+        for (let i = 0; i < count && i < bag.length; i++) {
+          items.push(bag[i]);
+        }
+      } else {
+        for (let i = 0; i < count; i++) {
+          items.push(pool[cryptoRandomInt(pool.length)]);
+        }
+      }
+      return { items, fullSequence: items.join(' ') };
+    }
+
     if (config.discipline === 'decimals') {
       const cols = getCurrentDecimalGroupSize();
       const rows = getCurrentDecimalRows();
@@ -5338,6 +6120,18 @@
   }
 
   function generatePreviewItems() {
+    if (config.discipline === 'cards') {
+      const pool = getActiveCardsPool();
+      if (pool.length === 0) return [];
+      const count = Math.max(1, Math.min(208, Number(config.cardCount) || 12));
+      const target = config.cardNoRepeat ? Math.min(count, pool.length) : count;
+      const items = [];
+      for (let i = 0; i < target; i++) {
+        items.push(pool[i % pool.length]);
+      }
+      return items;
+    }
+
     if (config.discipline === 'decimals') {
       const cols = getCurrentDecimalGroupSize();
       const rows = getCurrentDecimalRows();
@@ -5559,6 +6353,28 @@
         type: 'empty',
         text: msg
       });
+      return;
+    }
+
+    if (config.discipline === 'cards') {
+      const boxWidth = box.clientWidth || 440;
+      const boxHeight = box.clientHeight || Math.round(boxWidth / CANVAS_ASPECT_RATIO);
+      const scale = Math.min(boxWidth / (isMobileViewport() ? 340 : 780), 0.72);
+      const scaledSize = Math.max(10, Math.min(24, Math.round(config.fontSize * 0.34 * scale * 10) / 10));
+      const html = buildCardsClusteredHTML(items, config.cardGrouping, config.cardColorMode);
+      setPreviewHtml(
+        `<div class="idle-preview-content cards-preview-content" style="font-size:${scaledSize}px;">${html}</div>`,
+        {
+          type: 'cards',
+          scaledSize,
+          items,
+          groupSize: config.cardGrouping,
+          colorMode: Number(config.cardColorMode) === 2 ? 2 : 4
+        }
+      );
+      if (runtime.zenPinned) {
+        renderZenGhostBoxes();
+      }
       return;
     }
 
@@ -5846,21 +6662,157 @@
   }
 
   // --- SINCRONIZACIÓN DE INTERFAZ ---
+  function renderCardsSidebarPool() {
+    if (!els.sectionCards) return;
+    const ctx = getCardsGroupsContext();
+    const activeSet = getActiveGroupSetForContext(ctx);
+    const titles = {
+      cards52: 'Cartas permitidas',
+      ranks13: 'Números permitidos',
+      ranks169: 'Números permitidos',
+      suits4: 'Palos permitidos',
+      suits16: 'Palos permitidos',
+      suits64: 'Palos permitidos',
+      suits256: 'Palos permitidos'
+    };
+    if (els.cardsPoolTitle) {
+      els.cardsPoolTitle.textContent = titles[ctx.subKey] || 'Cartas permitidas';
+    }
+
+    const showSuits = ctx.subKey === 'cards52' || ctx.subKey.startsWith('suits');
+    const showRanks = ctx.subKey === 'cards52' || ctx.subKey.startsWith('ranks');
+    if (els.cardsSideSuitsWrap) els.cardsSideSuitsWrap.classList.toggle('hidden', !showSuits);
+    if (els.cardsSideRanksWrap) els.cardsSideRanksWrap.classList.toggle('hidden', !showRanks);
+    if (els.cardsSideSuitsLabel) {
+      els.cardsSideSuitsLabel.classList.toggle('hidden', ctx.subKey !== 'cards52');
+    }
+    if (els.cardsSideRanksLabel) {
+      els.cardsSideRanksLabel.classList.toggle('hidden', ctx.subKey !== 'cards52');
+    }
+
+    if (showSuits && els.cardsSuitsPool) {
+      els.cardsSuitsPool.innerHTML = '';
+      getOrderedCardSuits().forEach((s) => {
+        const related = ctx.allGroups.filter((g) =>
+          ctx.subKey === 'cards52' ? g.endsWith(s.id) : g.includes(s.id)
+        );
+        const present = related.filter((g) => activeSet.has(g));
+        const isActive = present.length > 0;
+        const isPartial = present.length > 0 && present.length < related.length;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `digit-toggle cards-suit-toggle${isActive ? ' active' : ''}${isPartial ? ' partial' : ''}`;
+        btn.innerHTML = formatCardSuitTokenHTML(s.id, config.cardColorMode);
+        btn.title = isPartial
+          ? `${s.name} (personalizado en Ajustes)`
+          : s.name;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          abortTrainingToIdle();
+          const curSet = getActiveGroupSetForContext(ctx);
+          const curPresent = related.filter((g) => curSet.has(g)).length;
+          if (curPresent === related.length) {
+            related.forEach((g) => curSet.delete(g));
+          } else if (curPresent > 0) {
+            related.forEach((g) => curSet.add(g));
+          } else {
+            if (ctx.subKey === 'cards52') {
+              const activeRanks = new Set(
+                CARD_RANKS.filter((r) => CARD_SUIT_IDS.some((sid) => curSet.has(r + sid)))
+              );
+              const targetRanks = activeRanks.size > 0 ? activeRanks : new Set(CARD_RANKS);
+              CARD_RANKS.forEach((r) => {
+                if (targetRanks.has(r)) curSet.add(r + s.id);
+              });
+            } else {
+              related.forEach((g) => curSet.add(g));
+            }
+          }
+          applyActiveGroupSetForContext(ctx, curSet);
+          renderCardsSidebarPool();
+          if (runtime.phase === 'GROUPS') renderGroupsView();
+        });
+        els.cardsSuitsPool.appendChild(btn);
+      });
+    }
+
+    if (showRanks && els.cardsRanksPool) {
+      els.cardsRanksPool.innerHTML = '';
+      CARD_RANKS.forEach((r) => {
+        const related = ctx.allGroups.filter((g) => {
+          if (ctx.subKey === 'cards52') return g.slice(0, -1) === r;
+          if (ctx.subKey === 'ranks13') return g === r;
+          const parts = g.split('|');
+          return parts[0] === r || parts[1] === r;
+        });
+        const present = related.filter((g) => activeSet.has(g));
+        const isActive = present.length > 0;
+        const isPartial = present.length > 0 && present.length < related.length;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `digit-toggle cards-rank-toggle${isActive ? ' active' : ''}${isPartial ? ' partial' : ''}`;
+        btn.textContent = r;
+        if (isPartial) {
+          btn.title = `${r} (filtro personalizado en Ajustes)`;
+        }
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          abortTrainingToIdle();
+          const curSet = getActiveGroupSetForContext(ctx);
+          const curPresent = related.filter((g) => curSet.has(g)).length;
+          if (curPresent === related.length) {
+            related.forEach((g) => curSet.delete(g));
+          } else if (curPresent > 0) {
+            related.forEach((g) => curSet.add(g));
+          } else {
+            if (ctx.subKey === 'cards52') {
+              const activeSuits = new Set(
+                CARD_SUIT_IDS.filter((sid) => CARD_RANKS.some((rk) => curSet.has(rk + sid)))
+              );
+              const targetSuits = activeSuits.size > 0 ? activeSuits : new Set(CARD_SUIT_IDS);
+              CARD_SUIT_IDS.forEach((sid) => {
+                if (targetSuits.has(sid)) curSet.add(r + sid);
+              });
+            } else {
+              related.forEach((g) => curSet.add(g));
+            }
+          }
+          applyActiveGroupSetForContext(ctx, curSet);
+          renderCardsSidebarPool();
+          if (runtime.phase === 'GROUPS') renderGroupsView();
+        });
+        els.cardsRanksPool.appendChild(btn);
+      });
+    }
+  }
+
   function syncUI() {
     applyTheme();
     document.body.classList.toggle('casillero-mode', config.mode === 'casillero');
     const isDec = config.discipline === 'decimals';
     const isBin = config.discipline === 'binaries';
     const isHex = config.discipline === 'hex';
+    const isCards = config.discipline === 'cards';
     const activeSlot = getActiveTimeSlot();
 
     els.tabs.forEach((btn) =>
-      btn.classList.toggle('active', btn.dataset.discipline === 'numbers')
+      btn.classList.toggle(
+        'active',
+        isCards ? btn.dataset.discipline === 'cards' : btn.dataset.discipline === 'numbers'
+      )
     );
+    if (els.sectionNumberSystem) {
+      els.sectionNumberSystem.classList.toggle('hidden', isCards);
+    }
     if (els.numSysBtns) {
       els.numSysBtns.forEach((btn) =>
-        btn.classList.toggle('active', btn.dataset.numSys === config.discipline)
+        btn.classList.toggle('active', !isCards && btn.dataset.numSys === config.discipline)
       );
+    }
+    if (els.sectionCardsTop) {
+      els.sectionCardsTop.classList.toggle('hidden', !isCards);
     }
     els.modeBtns.forEach((btn) =>
       btn.classList.toggle('active', btn.dataset.mode === config.mode)
@@ -5891,6 +6843,9 @@
     els.sectionBinaries.classList.toggle('hidden', !isBin);
     if (els.sectionHex) {
       els.sectionHex.classList.toggle('hidden', !isHex);
+    }
+    if (els.sectionCards) {
+      els.sectionCards.classList.toggle('hidden', !isCards);
     }
 
     if (!isBin && els.binGroupsPopover && !els.binGroupsPopover.classList.contains('hidden')) {
@@ -5936,13 +6891,53 @@
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = isBin ? '504' : '200';
-      els.inputMobileEditorCount.value = isDec
-        ? config.decimalLength
-        : isHex
-          ? config.hexLength
-          : config.binaryLength;
-      els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
+      els.inputMobileEditorCount.max = isBin
+        ? '504'
+        : isCards
+          ? config.cardNoRepeat
+            ? '52'
+            : '208'
+          : '200';
+      els.inputMobileEditorCount.value = isCards
+        ? config.cardCount
+        : isDec
+          ? config.decimalLength
+          : isHex
+            ? config.hexLength
+            : config.binaryLength;
+      els.inputMobileEditorCount.setAttribute(
+        'aria-label',
+        isCards ? 'Cantidad de cartas' : 'Cantidad de dígitos'
+      );
+    }
+    if (isCards) {
+      if (els.cardColorBtns) {
+        els.cardColorBtns.forEach((btn) =>
+          btn.classList.toggle('active', Number(btn.dataset.cardColors) === Number(config.cardColorMode))
+        );
+      }
+      if (els.cardStudyBtns) {
+        els.cardStudyBtns.forEach((btn) =>
+          btn.classList.toggle('active', btn.dataset.cardStudy === config.cardStudyTarget)
+        );
+      }
+      if (els.chkCardsNoRepeat) {
+        els.chkCardsNoRepeat.checked = Boolean(config.cardNoRepeat);
+      }
+      if (els.inputCardsLength) {
+        els.inputCardsLength.max = config.cardNoRepeat ? '52' : '208';
+        if (config.cardNoRepeat && config.cardCount > 52) {
+          config.cardCount = 52;
+        }
+        els.inputCardsLength.value = String(config.cardCount);
+      }
+      if (els.cardGroupBtns) {
+        els.cardGroupBtns.forEach((btn) =>
+          btn.classList.toggle('active', Number(btn.dataset.cardGroup) === Number(config.cardGrouping))
+        );
+      }
+      renderCardsSidebarPool();
+      updateCardsGroupsButtonState();
     }
     els.binColsBtns.forEach((btn) =>
       btn.classList.toggle('active', Number(btn.dataset.cols) === getCurrentBinaryGroupSize())
@@ -6334,7 +7329,22 @@
     const el = els.sequenceDisplay;
     const freeActive = isFreeModeActive();
     const mobile = isMobileViewport();
-    el.classList.remove('free-mode', 'bin-stacked-mode');
+    el.classList.remove('free-mode', 'bin-stacked-mode', 'cards-memorize-mode');
+    if (config.discipline === 'cards') {
+      applyMemorizeFreeFrame(el, false, config.fontSize);
+      const { refW, refH } = getStageReferenceDimensions();
+      const fittedFs = computeCardsStageFontSize(
+        items.length,
+        config.cardGrouping,
+        refW,
+        refH,
+        config.fontSize
+      );
+      el.classList.add('cards-memorize-mode');
+      el.style.fontSize = `${fittedFs}px`;
+      el.innerHTML = buildCardsClusteredHTML(items, config.cardGrouping, config.cardColorMode);
+      return;
+    }
     let slots;
     if (freeActive && !mobile) {
       applyMemorizeFreeFrame(el, true, config.fontSize);
@@ -6410,6 +7420,21 @@
         return false;
       }
     }
+    if (config.discipline === 'cards') {
+      const pool = getActiveCardsPool();
+      if (pool.length === 0) {
+        showWarning('Selecciona al menos una carta permitida antes de empezar.');
+        return false;
+      }
+      if (config.cardNoRepeat && pool.length < config.cardCount) {
+        showWarning(
+          `Solo hay ${pool.length} cartas activas y pides ${config.cardCount} sin repetir.`
+        );
+        return false;
+      }
+      showWarning('');
+      return true;
+    }
     if (config.discipline === 'binaries') {
       const customPairs = getCustomBinaryGroupPool();
       if (customPairs !== null && customPairs.length === 0) {
@@ -6448,6 +7473,10 @@
   }
 
   function getCasDrillSrsKey(code) {
+    if (config.discipline === 'cards') {
+      const ctx = getCardsGroupsContext();
+      return `cards:${ctx.subKey}:${code}`;
+    }
     if (config.discipline === 'decimals') {
       const cols = getCurrentDecimalGroupSize();
       const rows = getCurrentDecimalRows();
@@ -6478,6 +7507,12 @@
   }
 
   function getCasDrillPool() {
+    if (config.discipline === 'cards') {
+      const ctx = getCardsGroupsContext();
+      const activeSet = getActiveGroupSetForContext(ctx);
+      return ctx.allGroups.filter((g) => activeSet.has(g));
+    }
+
     if (config.discipline === 'decimals') {
       const cols = getCurrentDecimalGroupSize();
       const rows = getCurrentDecimalRows();
@@ -6646,6 +7681,16 @@
     els.casDrillMeta.textContent = `${d.count} flashes${avgTxt} · Grupo: ${d.pool.length}${blocksTxt}`;
   }
 
+  function formatCardStudyItemHTML(code, subKey = getCardsGroupsContext().subKey) {
+    if (subKey === 'cards52') return formatCardTokenHTML(code, config.cardColorMode);
+    if (subKey === 'ranks13') return `<span class="card-rank">${escapeHtml(code)}</span>`;
+    if (subKey === 'ranks169') {
+      const [r1, r2] = String(code || '').split('|');
+      return `<span class="card-rank-pair">${escapeHtml(r1)}<small>·</small>${escapeHtml(r2)}</span>`;
+    }
+    return formatCardSuitSeqHTML(code, config.cardColorMode);
+  }
+
   function showNextCasDrillStimulus() {
     const d = runtime.casDrill;
     if (!d) return;
@@ -6679,10 +7724,14 @@
       els.casDrillCode.classList.remove('hidden');
       els.casDrillCode.classList.toggle('is-multi', isMulti);
       els.casDrillCode.dataset.blocks = String(codes.length);
+      const isCards = config.discipline === 'cards';
+      const cardSubKey = isCards ? getCardsGroupsContext().subKey : '';
       const cols = getCurrentDisciplineCols();
       const rows = getCurrentDisciplineRows();
       if (!isMulti) {
-        if (rows > 1) {
+        if (isCards) {
+          els.casDrillCode.innerHTML = formatCardStudyItemHTML(codes[0], cardSubKey);
+        } else if (rows > 1) {
           const mat = formatSlotContentHTML(codes[0], 0, config.discipline, cols, rows);
           els.casDrillCode.innerHTML = mat.html;
         } else {
@@ -6693,7 +7742,9 @@
         codes.forEach((code) => {
           const blockEl = document.createElement('div');
           blockEl.className = 'cas-drill-multi-block';
-          if (rows > 1) {
+          if (isCards) {
+            blockEl.innerHTML = formatCardStudyItemHTML(code, cardSubKey);
+          } else if (rows > 1) {
             const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
             blockEl.innerHTML = mat.html;
           } else {
@@ -6724,15 +7775,30 @@
           ? [d.currentCode]
           : [];
     const isMulti = codes.length > 1;
+    const isCards = config.discipline === 'cards';
+    const cardSubKey = isCards ? getCardsGroupsContext().subKey : '';
     const cols = getCurrentDisciplineCols();
     const rows = getCurrentDisciplineRows();
+
+    const resolveWord = (code) => {
+      if (isCards) {
+        let w = window.CasilleroManager?.getWordForDrill?.('cards', code, cardSubKey) || '';
+        if (!w && cardSubKey === 'cards52') {
+          const pao = window.CasilleroManager?.getCardPao?.(code);
+          if (pao && (pao.p || pao.a || pao.o)) {
+            w = [pao.p, pao.a, pao.o].filter(Boolean).join(' · ');
+          }
+        }
+        return w;
+      }
+      return window.CasilleroManager?.getWordForDrill?.(config.discipline, code, cols, rows) || '';
+    };
 
     if (els.casDrillCode) els.casDrillCode.classList.add('hidden');
 
     if (!isMulti) {
       const code = codes[0] || '';
-      const word =
-        window.CasilleroManager?.getWordForDrill?.(config.discipline, code, cols, rows) || '';
+      const word = resolveWord(code);
       if (els.casDrillWord) {
         els.casDrillWord.classList.remove('is-multi');
         els.casDrillWord.textContent = word || 'Sin palabra en casillero';
@@ -6740,7 +7806,9 @@
       }
       if (els.casDrillRevCode) {
         els.casDrillRevCode.classList.remove('hidden');
-        if (rows > 1) {
+        if (isCards) {
+          els.casDrillRevCode.innerHTML = formatCardStudyItemHTML(code, cardSubKey);
+        } else if (rows > 1) {
           const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
           els.casDrillRevCode.innerHTML = mat.html;
         } else {
@@ -6761,8 +7829,7 @@
         els.casDrillWord.dataset.blocks = String(codes.length);
         const frag = document.createDocumentFragment();
         codes.forEach((code) => {
-          const word =
-            window.CasilleroManager?.getWordForDrill?.(config.discipline, code, cols, rows) || '';
+          const word = resolveWord(code);
           const item = document.createElement('div');
           item.className = 'cas-drill-reveal-item';
 
@@ -6772,7 +7839,9 @@
 
           const codeEl = document.createElement('div');
           codeEl.className = 'cas-drill-reveal-code';
-          if (rows > 1) {
+          if (isCards) {
+            codeEl.innerHTML = formatCardStudyItemHTML(code, cardSubKey);
+          } else if (rows > 1) {
             const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
             codeEl.innerHTML = mat.html;
           } else {
@@ -6956,6 +8025,8 @@
       binaryFreeRows: config.binaryFreeRows,
       binaryBitLength: getCurrentBinaryGroupSize(),
       binaryRows: rows,
+      cardGrouping: config.cardGrouping,
+      cardColorMode: config.cardColorMode,
       isFree: freeActive,
       panelName: panel ? panel.name : null,
       slots: slotsSnapshot
@@ -7003,6 +8074,15 @@
   function applyMobileRecallInputMode({ focusSystemKeyboard = false } = {}) {
     const input = els.answerInput;
     if (!input) return;
+    if (config.discipline === 'cards') {
+      input.classList.add('hidden');
+      if (els.binRecallModeBar) els.binRecallModeBar.classList.add('hidden');
+      if (els.mobileNumpad) els.mobileNumpad.classList.add('hidden');
+      if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
+      if (els.btnMobileOpenKeyboardRow) els.btnMobileOpenKeyboardRow.classList.add('hidden');
+      if (els.btnMobileBackspaceRow) els.btnMobileBackspaceRow.classList.add('hidden');
+      return;
+    }
 
     const mobile = isMobileViewport();
     const useNumpad = mobile && !runtime.mobileUseSystemKeyboard;
@@ -7933,6 +9013,110 @@
     }
   }
 
+  function renderCardsRecallUI() {
+    if (!els.cardsRecallWrap) return;
+    const total = runtime.currentItems.length;
+    const entered = runtime.cardRecallEntered;
+    const gSize = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+
+    if (els.cardsPendingRank) {
+      const pending = runtime.cardRecallPendingRank;
+      els.cardsPendingRank.textContent = pending ? pending : '';
+      els.cardsPendingRank.classList.toggle('hidden', !pending);
+    }
+
+    if (els.cardsRecallSlots) {
+      els.cardsRecallSlots.innerHTML = '';
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < total; i += gSize) {
+        const pill = document.createElement('div');
+        pill.className = 'cards-recall-cluster';
+        for (let g = 0; g < gSize && i + g < total; g++) {
+          const idx = i + g;
+          const cardId = entered[idx];
+          const slotBtn = document.createElement('button');
+          slotBtn.type = 'button';
+          slotBtn.className = `cards-recall-slot${cardId ? ' is-filled' : idx === entered.length ? ' is-cursor' : ''}`;
+          if (cardId) {
+            slotBtn.innerHTML = formatCardTokenHTML(cardId, config.cardColorMode);
+            slotBtn.title = 'Clic para quitar esta carta';
+            slotBtn.addEventListener('click', () => {
+              runtime.cardRecallEntered.splice(idx, 1);
+              runtime.cardRecallPendingRank = null;
+              renderCardsRecallUI();
+              updateAnswerCounter();
+            });
+          } else {
+            slotBtn.innerHTML = `<span class="cards-slot-placeholder">${idx + 1}</span>`;
+          }
+          pill.appendChild(slotBtn);
+        }
+        frag.appendChild(pill);
+      }
+      els.cardsRecallSlots.appendChild(frag);
+    }
+
+    if (els.cardsRecallRanks) {
+      els.cardsRecallRanks.innerHTML = '';
+      CARD_RANKS.forEach((rank) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `cards-pad-rank-btn${runtime.cardRecallPendingRank === rank ? ' active' : ''}`;
+        btn.textContent = rank;
+        btn.addEventListener('click', () => handleCardRecallRank(rank));
+        els.cardsRecallRanks.appendChild(btn);
+      });
+    }
+
+    if (els.cardsRecallSuits) {
+      els.cardsRecallSuits.innerHTML = '';
+      const keyHints = { S: 'P', H: 'C', D: 'D', C: 'T' };
+      getOrderedCardSuits().forEach((s) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cards-pad-suit-btn';
+        btn.disabled = !runtime.cardRecallPendingRank || entered.length >= total;
+        btn.innerHTML = `${formatCardSuitTokenHTML(s.id, config.cardColorMode)} <span class="cards-suit-name">${s.name}</span> <kbd>${keyHints[s.id]}</kbd>`;
+        btn.addEventListener('click', () => handleCardRecallSuit(s.id));
+        els.cardsRecallSuits.appendChild(btn);
+      });
+    }
+
+    if (els.btnCardsRecallUndo) {
+      els.btnCardsRecallUndo.disabled = entered.length === 0 && !runtime.cardRecallPendingRank;
+    }
+  }
+
+  function handleCardRecallRank(rank) {
+    if (runtime.phase !== 'RECALL' || config.discipline !== 'cards') return;
+    if (!CARD_RANKS.includes(rank)) return;
+    if (runtime.cardRecallEntered.length >= runtime.currentItems.length) return;
+    runtime.cardRecallPendingRank = rank;
+    renderCardsRecallUI();
+  }
+
+  function handleCardRecallSuit(suitId) {
+    if (runtime.phase !== 'RECALL' || config.discipline !== 'cards') return;
+    if (!CARD_SUIT_IDS.includes(suitId)) return;
+    if (!runtime.cardRecallPendingRank) return;
+    if (runtime.cardRecallEntered.length >= runtime.currentItems.length) return;
+    runtime.cardRecallEntered.push(runtime.cardRecallPendingRank + suitId);
+    runtime.cardRecallPendingRank = null;
+    renderCardsRecallUI();
+    updateAnswerCounter();
+  }
+
+  function handleCardRecallUndo() {
+    if (runtime.phase !== 'RECALL' || config.discipline !== 'cards') return;
+    if (runtime.cardRecallPendingRank) {
+      runtime.cardRecallPendingRank = null;
+    } else if (runtime.cardRecallEntered.length > 0) {
+      runtime.cardRecallEntered.pop();
+    }
+    renderCardsRecallUI();
+    updateAnswerCounter();
+  }
+
   function finishMemorizePhase() {
     if (config.mode === 'fast') {
       saveLastAttemptSnapshot();
@@ -7948,6 +9132,42 @@
     runtime.binaryRecallInputMode = hasBinaryCasilleroMap() ? 'casillero' : 'bits';
     setView('RECALL');
     updateZenState();
+
+    if (config.discipline === 'cards') {
+      resetRecallSlotsUI();
+      runtime.cardRecallEntered = [];
+      runtime.cardRecallPendingRank = null;
+      if (els.answerInput) {
+        els.answerInput.value = '';
+        els.answerInput.classList.add('hidden');
+      }
+      if (els.hotkeyHintBar) {
+        els.hotkeyHintBar.innerHTML =
+          'Valor: A, 2-9, 0 (10), J, Q, K · Palo: P/S ' +
+          formatCardSuitTokenHTML('S', config.cardColorMode) +
+          ', C/H ' +
+          formatCardSuitTokenHTML('H', config.cardColorMode) +
+          ', D ' +
+          formatCardSuitTokenHTML('D', config.cardColorMode) +
+          ', T ' +
+          formatCardSuitTokenHTML('C', config.cardColorMode);
+      }
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      if (els.binRecallModeBar) els.binRecallModeBar.classList.add('hidden');
+      if (els.mobileNumpad) els.mobileNumpad.classList.add('hidden');
+      if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
+      if (els.btnMobileOpenKeyboardRow) els.btnMobileOpenKeyboardRow.classList.add('hidden');
+      if (els.btnMobileBackspaceRow) els.btnMobileBackspaceRow.classList.add('hidden');
+      if (els.cardsRecallWrap) els.cardsRecallWrap.classList.remove('hidden');
+      renderCardsRecallUI();
+      updateAnswerCounter();
+      return;
+    }
+
+    if (els.cardsRecallWrap) els.cardsRecallWrap.classList.add('hidden');
+    if (els.answerInput) els.answerInput.classList.remove('hidden');
 
     els.answerInput.value = '';
     els.answerInput.placeholder = '';
@@ -7986,6 +9206,10 @@
   }
 
   function updateAnswerCounter() {
+    if (config.discipline === 'cards') {
+      els.answerCounter.textContent = `${runtime.cardRecallEntered.length} / ${runtime.currentItems.length} cartas`;
+      return;
+    }
     const count = getRecallTypedCount();
     const unit = config.discipline === 'binaries' ? 'bits' : 'dígitos';
     els.answerCounter.textContent = `${count} / ${runtime.fullSequence.length} ${unit}`;
@@ -7993,6 +9217,61 @@
 
   function submitSlowAnswer() {
     if (runtime.phase !== 'RECALL') return;
+
+    if (config.discipline === 'cards') {
+      const items = runtime.currentItems;
+      const entered = runtime.cardRecallEntered;
+      let hits = 0;
+      for (let i = 0; i < items.length; i++) {
+        if (entered[i] === items[i]) hits++;
+      }
+      const isPerfect = hits === items.length && entered.length === items.length;
+      const pct = items.length > 0 ? Math.round((hits / items.length) * 100) : 0;
+      const expected = items.join(' ');
+      const typed = entered.join(' ');
+
+      let statsLimitReached = false;
+      if (window.StatsManager && typeof window.StatsManager.recordAttempt === 'function') {
+        const statsRes = window.StatsManager.recordAttempt({
+          discipline: 'cards',
+          mode: config.mode,
+          length: items.length,
+          duration: config.duration,
+          grouping: String(config.cardGrouping),
+          chunkSize: 1,
+          items: [...items],
+          expected,
+          typed,
+          cardExpected: [...items],
+          cardTyped: [...entered]
+        });
+        statsLimitReached = Boolean(statsRes?.reachedLimit);
+      }
+
+      runtime.phase = 'RESULT';
+      runtime.startKeyArmed = false;
+      runtime.mobileUseSystemKeyboard = false;
+      setView('RESULT');
+      syncUI();
+
+      runtime.resultReviewingCorrect = false;
+      els.resultBadge.className = `result-badge ${isPerfect ? 'win' : 'fail'}`;
+      els.resultBadge.textContent = isPerfect ? '¡Perfecto!' : `${hits} / ${items.length} aciertos`;
+      els.resultStats.textContent = `Precisión: ${pct}% · Tiempo: ${config.duration} s`;
+      if (els.btnReviewResult) {
+        els.btnReviewResult.classList.remove('active');
+        els.btnReviewResult.setAttribute('aria-pressed', 'false');
+        els.btnReviewResult.disabled = isPerfect;
+        els.btnReviewResult.classList.remove('hidden');
+      }
+      renderSlowDiffResult(expected, typed);
+      if (statsLimitReached) {
+        showWarning(
+          'Has alcanzado el máximo de 10.000 intentos en estadísticas. A partir de ahora, los nuevos intentos irán sustituyendo a los más antiguos.'
+        );
+      }
+      return;
+    }
 
     if (!runtime.recallUsingSlotMode) {
       sanitizeAnswerInput();
@@ -8061,7 +9340,30 @@
   function toggleResultReviewMode() {
     if (runtime.phase !== 'RESULT') return;
     const container = els.resultDiff;
-    if (!container || !container.classList.contains('is-spatial')) return;
+    if (!container) return;
+
+    if (config.discipline === 'cards') {
+      const cardErrNodes = container.querySelectorAll('.diff-card-slot.err');
+      if (cardErrNodes.length === 0) return;
+      runtime.resultReviewingCorrect = !runtime.resultReviewingCorrect;
+      const active = runtime.resultReviewingCorrect;
+      if (els.btnReviewResult) {
+        els.btnReviewResult.classList.toggle('active', active);
+        els.btnReviewResult.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      cardErrNodes.forEach((node) => {
+        const expId = node.dataset.expectedCard || '';
+        const typId = node.dataset.typedCard || '';
+        const targetId = active ? expId : typId;
+        node.innerHTML = targetId
+          ? formatCardTokenHTML(targetId, config.cardColorMode)
+          : '<span class="diff-card-empty">—</span>';
+        node.classList.toggle('is-revealed', active);
+      });
+      return;
+    }
+
+    if (!container.classList.contains('is-spatial')) return;
     const errNodes = container.querySelectorAll('.diff-spatial-char.err');
     if (errNodes.length === 0) return;
 
@@ -8082,6 +9384,37 @@
     const items = runtime.currentItems;
     const container = els.resultDiff;
     if (!container) return;
+
+    if (config.discipline === 'cards') {
+      if (els.views.RESULT) els.views.RESULT.classList.remove('spatial-result-mode');
+      container.classList.remove('is-spatial');
+      resetBoxFrameStyles(container);
+      container.style.fontSize = '';
+      const entered = runtime.cardRecallEntered || [];
+      const gSize = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+      let html = '<div class="cards-diff-wrap">';
+      for (let i = 0; i < items.length; i += gSize) {
+        html += '<div class="cards-diff-cluster">';
+        for (let g = 0; g < gSize && i + g < items.length; g++) {
+          const idx = i + g;
+          const expId = items[idx];
+          const typId = entered[idx] || '';
+          const ok = typId === expId;
+          if (ok) {
+            html += `<div class="diff-card-slot ok">${formatCardTokenHTML(expId, config.cardColorMode)}</div>`;
+          } else {
+            const typHtml = typId
+              ? formatCardTokenHTML(typId, config.cardColorMode)
+              : '<span class="diff-card-empty">—</span>';
+            html += `<div class="diff-card-slot err" data-expected-card="${escapeHtml(expId)}" data-typed-card="${escapeHtml(typId)}" title="Esperada: ${escapeHtml(expId)}">${typHtml}</div>`;
+          }
+        }
+        html += '</div>';
+      }
+      html += '</div>';
+      container.innerHTML = html;
+      return;
+    }
 
     if (true) {
       if (els.views.RESULT) els.views.RESULT.classList.add('spatial-result-mode');
@@ -8295,13 +9628,24 @@
 
     const discName = DISCIPLINE_LABELS[att.discipline] || att.discipline;
     const countLabel =
-      att.discipline === 'binaries'
-        ? `${att.fullSequence.length} bits`
-        : `${att.fullSequence.length} dígitos`;
+      att.discipline === 'cards'
+        ? `${att.items.length} cartas`
+        : att.discipline === 'binaries'
+          ? `${att.fullSequence.length} bits`
+          : `${att.fullSequence.length} dígitos`;
 
     els.historyMeta.textContent = `${discName} · ${countLabel} · ${att.duration} s`;
 
     let html = '';
+
+    if (att.discipline === 'cards') {
+      if (els.views.HISTORY) els.views.HISTORY.classList.remove('spatial-history-mode');
+      els.historyDisplay.classList.remove('is-spatial');
+      const gSize = att.cardGrouping || config.cardGrouping || 2;
+      const cMode = att.cardColorMode || config.cardColorMode || 4;
+      els.historyDisplay.innerHTML = `<div class="history-linear-box cards-history-box">${buildCardsClusteredHTML(att.items, gSize, cMode)}</div>`;
+      return;
+    }
 
     if (att.slots || NUMBER_SYSTEMS.includes(att.discipline)) {
       if (els.views.HISTORY) els.views.HISTORY.classList.add('spatial-history-mode');
@@ -11743,7 +13087,7 @@
       if (runtime.phase !== 'GROUPS') return;
       const ctx = getGroupsViewContext();
       if (!ctx.supported) return;
-      const nextCols = computeDivisibleGroupsGridCols(ctx.disc, ctx.cols);
+      const nextCols = computeDivisibleGroupsGridCols(ctx);
       if (nextCols !== lastGroupsColsRendered) {
         lastGroupsColsRendered = nextCols;
         if (els.groupsViewGrid) {
@@ -12688,14 +14032,17 @@
     syncUI();
   });
 
-  function switchNumberSystem(nextDisc) {
-    if (!NUMBER_SYSTEMS.includes(nextDisc) || nextDisc === config.discipline) return;
+  function switchActiveDiscipline(nextDisc) {
+    if (!ALL_DISCIPLINES.includes(nextDisc) || nextDisc === config.discipline) return;
     abortTrainingToIdle();
     closeDecGroupsPopover();
     closeBinGroupsPopover();
     closeHexGroupsPopover();
 
     saveCurrentIntoActiveTimeSlot(config.discipline);
+    if (NUMBER_SYSTEMS.includes(nextDisc)) {
+      config.lastNumberDiscipline = nextDisc;
+    }
 
     config.discipline = nextDisc;
     runtime.draftSlots = null;
@@ -12736,9 +14083,27 @@
     }
   }
 
+  function switchNumberSystem(nextDisc) {
+    if (!NUMBER_SYSTEMS.includes(nextDisc)) return;
+    switchActiveDiscipline(nextDisc);
+  }
+
+  function switchDisciplineGroup(group) {
+    if (group === 'cards') {
+      switchActiveDiscipline('cards');
+    } else if (group === 'numbers') {
+      const target = NUMBER_SYSTEMS.includes(config.lastNumberDiscipline)
+        ? config.lastNumberDiscipline
+        : 'decimals';
+      switchActiveDiscipline(target);
+    }
+  }
+
   els.tabs.forEach((btn) => {
     btn.addEventListener('click', () => {
       closeMobileDrawers();
+      if (btn.disabled) return;
+      switchDisciplineGroup(btn.dataset.discipline);
     });
   });
 
@@ -13512,8 +14877,20 @@
     syncUI();
   });
 
+  function changeCardCount(delta) {
+    abortTrainingToIdle();
+    const maxCnt = config.cardNoRepeat ? 52 : 208;
+    const next = Math.min(maxCnt, Math.max(1, (Number(config.cardCount) || 12) + delta));
+    if (next === config.cardCount) return;
+    config.cardCount = next;
+    persistConfig();
+    syncUI();
+  }
+
   function changeActiveDisciplineCount(delta) {
-    if (config.discipline === 'decimals') {
+    if (config.discipline === 'cards') {
+      changeCardCount(delta);
+    } else if (config.discipline === 'decimals') {
       changeDecimalLength(delta);
     } else if (config.discipline === 'hex') {
       changeHexLength(delta);
@@ -13534,7 +14911,10 @@
     els.inputMobileEditorCount.addEventListener('change', () => {
       abortTrainingToIdle();
       const val = parseInt(els.inputMobileEditorCount.value, 10);
-      if (config.discipline === 'decimals') {
+      if (config.discipline === 'cards') {
+        const maxCnt = config.cardNoRepeat ? 52 : 208;
+        config.cardCount = Number.isFinite(val) ? Math.min(maxCnt, Math.max(1, val)) : 12;
+      } else if (config.discipline === 'decimals') {
         const nextVal = Number.isFinite(val) ? Math.min(200, Math.max(1, val)) : 8;
         if (runtime.phase === 'EDITOR' && nextVal !== config.decimalLength) {
           pushEditorUndoSnapshot(captureEditorSnapshot());
@@ -13937,6 +15317,134 @@
       renderHexGroupsPopover();
       renderIdlePreview();
     });
+  }
+
+  // Controles de Cartas
+  if (els.cardColorBtns) {
+    els.cardColorBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = Number(btn.dataset.cardColors) === 2 ? 2 : 4;
+        if (nextMode === Number(config.cardColorMode)) return;
+        config.cardColorMode = nextMode;
+        persistConfig();
+        syncUI();
+        if (window.CasilleroManager && typeof window.CasilleroManager.refresh === 'function') {
+          window.CasilleroManager.refresh();
+        }
+        if (runtime.phase === 'CAS_DRILL' && runtime.casDrill) {
+          if (runtime.casDrill.stage === 'STIMULUS') {
+            const d = runtime.casDrill;
+            const tempElapsed = performance.now() - d.startTime;
+            showNextCasDrillStimulus();
+            d.startTime = performance.now() - tempElapsed;
+          } else {
+            revealCasilleroDrill();
+          }
+        } else if (runtime.phase === 'RECALL' && config.discipline === 'cards') {
+          renderCardsRecallUI();
+        }
+      });
+    });
+  }
+
+  if (els.cardStudyBtns) {
+    els.cardStudyBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextTarget = btn.dataset.cardStudy;
+        if (!['cards', 'ranks', 'suits'].includes(nextTarget)) return;
+        if (nextTarget === config.cardStudyTarget) return;
+        abortTrainingToIdle();
+        config.cardStudyTarget = nextTarget;
+        runtime.groupsViewSearch = '';
+        runtime.groupsViewRenderLimit = 256;
+        runtime.groupsViewAnchor = null;
+        if (els.inputGroupsSearch) els.inputGroupsSearch.value = '';
+        persistConfig();
+        syncUI();
+      });
+    });
+  }
+
+  if (els.btnCardsLenDec && els.btnCardsLenInc && els.inputCardsLength) {
+    bindHoldStepperButton(els.btnCardsLenDec, () => changeCardCount(-1));
+    bindHoldStepperButton(els.btnCardsLenInc, () => changeCardCount(1));
+    setupNumberInputControls(els.inputCardsLength, (delta) => changeCardCount(delta));
+    els.inputCardsLength.addEventListener('input', () => {
+      if (isTrainingPhase()) abortTrainingToIdle();
+    });
+    els.inputCardsLength.addEventListener('change', () => {
+      abortTrainingToIdle();
+      const maxCnt = config.cardNoRepeat ? 52 : 208;
+      const val = parseInt(els.inputCardsLength.value, 10);
+      config.cardCount = Number.isFinite(val) ? Math.min(maxCnt, Math.max(1, val)) : 12;
+      persistConfig();
+      syncUI();
+    });
+  }
+
+  if (els.chkCardsNoRepeat) {
+    els.chkCardsNoRepeat.addEventListener('change', () => {
+      abortTrainingToIdle();
+      config.cardNoRepeat = Boolean(els.chkCardsNoRepeat.checked);
+      if (config.cardNoRepeat && config.cardCount > 52) {
+        config.cardCount = 52;
+      }
+      showWarning('');
+      persistConfig();
+      syncUI();
+    });
+  }
+
+  if (els.cardGroupBtns) {
+    els.cardGroupBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = Number(btn.dataset.cardGroup);
+        if (![1, 2, 3, 4].includes(val) || val === config.cardGrouping) return;
+        abortTrainingToIdle();
+        config.cardGrouping = val;
+        persistConfig();
+        syncUI();
+      });
+    });
+  }
+
+  if (els.btnCardsAll) {
+    els.btnCardsAll.addEventListener('click', () => {
+      abortTrainingToIdle();
+      const ctx = getCardsGroupsContext();
+      config[ctx.configField] = null;
+      showWarning('');
+      persistConfig();
+      renderCardsSidebarPool();
+      updateCardsGroupsButtonState();
+      if (runtime.phase === 'GROUPS') renderGroupsView();
+      renderIdlePreview();
+    });
+  }
+
+  if (els.btnCardsNone) {
+    els.btnCardsNone.addEventListener('click', () => {
+      abortTrainingToIdle();
+      const ctx = getCardsGroupsContext();
+      config[ctx.configField] = [];
+      showWarning('');
+      persistConfig();
+      renderCardsSidebarPool();
+      updateCardsGroupsButtonState();
+      if (runtime.phase === 'GROUPS') renderGroupsView();
+      renderIdlePreview();
+    });
+  }
+
+  if (els.btnCardsGroupsSettings) {
+    els.btnCardsGroupsSettings.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleGroupsView();
+    });
+  }
+
+  if (els.btnCardsRecallUndo) {
+    els.btnCardsRecallUndo.addEventListener('click', handleCardRecallUndo);
   }
 
   // Tamaño de dígitos
@@ -14778,10 +16286,25 @@
   }
 
   function applyTargetedDrill({ discipline, granularity, codes }) {
-    if (!['decimals', 'binaries', 'hex'].includes(discipline) || !Array.isArray(codes) || codes.length === 0) {
+    if (!['decimals', 'binaries', 'hex', 'cards'].includes(discipline) || !Array.isArray(codes) || codes.length === 0) {
       return;
     }
     abortTrainingToIdle();
+
+    if (discipline === 'cards') {
+      const valid = sanitizeCardsSubset(codes, ALL_CARDS_52);
+      if (valid !== null && valid.length === 0) return;
+      config.discipline = 'cards';
+      config.allowedCards = valid;
+      config.mode = 'slow';
+      persistConfig();
+      goToIdle();
+      const countShown = valid === null ? 52 : valid.length;
+      showWarning(
+        `Entrenamiento enfocado activo: ${countShown} ${countShown === 1 ? 'carta seleccionada' : 'cartas seleccionadas'} desde Estadísticas.`
+      );
+      return;
+    }
 
     if (discipline === 'binaries') {
       const bits = [2, 3, 4].includes(Number(granularity)) ? Number(granularity) : getCurrentBinaryGroupSize() || 3;
@@ -14954,9 +16477,16 @@
       renderBinaryPool();
     } else if (config.discipline === 'hex') {
       renderHexPool();
+    } else if (config.discipline === 'cards') {
+      renderCardsSidebarPool();
     }
     if (runtime.phase === 'GROUPS') {
       renderGroupsView();
+    }
+    if (runtime.phase === 'CAS_DRILL' && runtime.casDrill?.stage === 'REVEAL') {
+      const d = runtime.casDrill;
+      d.stage = 'STIMULUS';
+      revealCasilleroDrill();
     }
     if (runtime.phase === 'RECALL') {
       applyMobileRecallInputMode();
@@ -15510,6 +17040,60 @@
         abortTrainingToIdle();
         return;
       }
+      if (runtime.phase === 'RECALL' && (normKey === hk.submit || e.code === 'Space')) {
+        e.preventDefault();
+        submitSlowAnswer();
+        return;
+      }
+      if (runtime.phase === 'RECALL' && config.discipline === 'cards') {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const kUp = e.key.toUpperCase();
+        if (e.key === 'Backspace') {
+          e.preventDefault();
+          handleCardRecallUndo();
+          return;
+        }
+        if (kUp === 'A') {
+          e.preventDefault();
+          handleCardRecallRank('A');
+          return;
+        }
+        if (/^[2-9]$/.test(kUp)) {
+          e.preventDefault();
+          handleCardRecallRank(kUp);
+          return;
+        }
+        if (kUp === '0') {
+          e.preventDefault();
+          handleCardRecallRank('10');
+          return;
+        }
+        if (kUp === 'J' || kUp === 'Q' || kUp === 'K') {
+          e.preventDefault();
+          handleCardRecallRank(kUp);
+          return;
+        }
+        if (kUp === 'P' || kUp === 'S') {
+          e.preventDefault();
+          handleCardRecallSuit('S');
+          return;
+        }
+        if (kUp === 'C' || kUp === 'H') {
+          e.preventDefault();
+          handleCardRecallSuit('H');
+          return;
+        }
+        if (kUp === 'D') {
+          e.preventDefault();
+          handleCardRecallSuit('D');
+          return;
+        }
+        if (kUp === 'T') {
+          e.preventDefault();
+          handleCardRecallSuit('C');
+          return;
+        }
+      }
       if (normKey === hk.zen) {
         e.preventDefault();
         toggleZenPinned();
@@ -15519,10 +17103,6 @@
         e.preventDefault();
         openCasilleroFromAnyPhase();
         return;
-      }
-      if (runtime.phase === 'RECALL' && (normKey === hk.submit || e.code === 'Space')) {
-        e.preventDefault();
-        submitSlowAnswer();
       }
       return;
     }
@@ -15588,7 +17168,7 @@
         e.preventDefault();
         toggleZenPinned();
       } else if (normKey === (hk.panel || 'p')) {
-        if (config.mode !== 'casillero') {
+        if (config.mode !== 'casillero' && config.discipline !== 'cards') {
           e.preventDefault();
           const btn =
             config.discipline === 'decimals'
@@ -15721,12 +17301,48 @@
   }
 
   function startCasilleroDrillForCodes({ discipline, format, codes }) {
-    if (!['decimals', 'binaries', 'hex'].includes(discipline) || !Array.isArray(codes) || codes.length === 0) {
+    if (!['decimals', 'binaries', 'hex', 'cards'].includes(discipline) || !Array.isArray(codes) || codes.length === 0) {
       return;
     }
     abortTrainingToIdle();
     config.discipline = discipline;
     config.mode = 'casillero';
+
+    if (discipline === 'cards') {
+      const fmt = String(format || 'cards52');
+      if (fmt === 'ranks13') {
+        config.cardStudyTarget = 'ranks';
+        config.cardRankUnitSize = 1;
+        config.allowedCardRanks = sanitizeCardsSubset(codes, CARD_RANKS);
+      } else if (fmt === 'ranks169') {
+        config.cardStudyTarget = 'ranks';
+        config.cardRankUnitSize = 2;
+        config.allowedCardRankPairs = sanitizeCardsSubset(codes, ALL_CARD_RANK_PAIRS);
+      } else if (fmt === 'suits4') {
+        config.cardStudyTarget = 'suits';
+        config.cardSuitUnitSize = 1;
+        config.allowedCardSuits = sanitizeCardsSubset(codes, CARD_SUIT_IDS);
+      } else if (fmt === 'suits16') {
+        config.cardStudyTarget = 'suits';
+        config.cardSuitUnitSize = 2;
+        config.allowedCardSuitPairs = sanitizeCardsSubset(codes, ALL_CARD_SUIT_PAIRS);
+      } else if (fmt === 'suits64') {
+        config.cardStudyTarget = 'suits';
+        config.cardSuitUnitSize = 3;
+        config.allowedCardSuitTriples = sanitizeCardsSubset(codes, ALL_CARD_SUIT_TRIPLES);
+      } else if (fmt === 'suits256') {
+        config.cardStudyTarget = 'suits';
+        config.cardSuitUnitSize = 4;
+        config.allowedCardSuitQuads = sanitizeCardsSubset(codes, ALL_CARD_SUIT_QUADS);
+      } else {
+        config.cardStudyTarget = 'cards';
+        config.allowedCards = sanitizeCardsSubset(codes, ALL_CARDS_52);
+      }
+      persistConfig();
+      syncUI();
+      goToIdle();
+      return;
+    }
 
     if (discipline === 'binaries') {
       const m = /^([1-4])x([1-3])$/.exec(String(format || ''));
@@ -15809,7 +17425,8 @@
     hasMeaningfulLocalData,
     applyTargetedDrill,
     startCasilleroDrillForCodes,
-    closeMobileDrawers
+    closeMobileDrawers,
+    getCardColorMode: () => (Number(config.cardColorMode) === 2 ? 2 : 4)
   };
 
   async function init() {

@@ -71,7 +71,7 @@
     return {
       config: raw.config ?? null,
       panels: Array.isArray(raw.panels) ? raw.panels : [],
-      configPresets: raw.configPresets ?? { decimals: [], binaries: [], hex: [] },
+      configPresets: raw.configPresets ?? { decimals: [], binaries: [], hex: [], cards: [] },
       casillero: raw.casillero ?? null,
       stats: Array.isArray(raw.stats) ? raw.stats : [],
       casilleroSrs: raw.casilleroSrs && typeof raw.casilleroSrs === 'object' ? raw.casilleroSrs : {}
