@@ -7661,7 +7661,7 @@
     const nextHist = [
       ...prevHist,
       { ts: Date.now(), ms: effectiveMs, err: Boolean(isError) }
-    ].slice(-50);
+    ].slice(-1000);
 
     srsMap[key] = {
       weight: Math.round(nextWeight * 100) / 100,

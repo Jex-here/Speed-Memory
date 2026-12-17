@@ -1264,11 +1264,44 @@
         const padB = 26;
         const plotW = W - padL - padR;
         const plotH = H - padT - padB;
-        const vals = hist.map((h) => Number(h.ms) / 1000);
+        const MAX_RAW_POINTS = 30;
+        const TARGET_BUCKETS = 20;
+        const totalOffset = Math.max(0, (sel.count || hist.length) - hist.length);
+        const bucketSize = hist.length > MAX_RAW_POINTS ? Math.ceil(hist.length / TARGET_BUCKETS) : 1;
+        const series = [];
+        if (bucketSize === 1) {
+          hist.forEach((h, i) => {
+            series.push({
+              ms: Number(h.ms),
+              errCount: h.err ? 1 : 0,
+              size: 1,
+              from: totalOffset + i + 1,
+              to: totalOffset + i + 1,
+              ts: h.ts || 0
+            });
+          });
+        } else {
+          for (let i = 0; i < hist.length; i += bucketSize) {
+            const chunk = hist.slice(i, i + bucketSize);
+            const sumMs = chunk.reduce((acc, h) => acc + Number(h.ms), 0);
+            const errCount = chunk.reduce((acc, h) => acc + (h.err ? 1 : 0), 0);
+            const lastItem = chunk[chunk.length - 1];
+            series.push({
+              ms: sumMs / chunk.length,
+              errCount,
+              size: chunk.length,
+              from: totalOffset + i + 1,
+              to: totalOffset + i + chunk.length,
+              ts: lastItem?.ts || 0
+            });
+          }
+        }
+
+        const vals = series.map((p) => p.ms / 1000);
         const maxVal = Math.max(1.5, Math.ceil(Math.max(...vals) * 1.15 * 2) / 2);
 
         const xFor = (idx) =>
-          hist.length === 1 ? padL + plotW / 2 : padL + (idx / (hist.length - 1)) * plotW;
+          series.length === 1 ? padL + plotW / 2 : padL + (idx / (series.length - 1)) * plotW;
         const yFor = (sec) => padT + plotH - (Math.min(maxVal, Math.max(0, sec)) / maxVal) * plotH;
 
         const maPts = vals.map((_, i) => {
@@ -1289,23 +1322,34 @@
           })
           .join('');
 
-        const dotsSvg = hist
-          .map((h, i) => {
-            const sec = Number(h.ms) / 1000;
+        const dotsSvg = series
+          .map((p, i) => {
+            const sec = p.ms / 1000;
             const cx = xFor(i).toFixed(1);
             const cy = yFor(sec).toFixed(1);
-            const dotCls = h.err
+            const isErrDot = p.size === 1 ? p.errCount > 0 : p.errCount * 2 >= p.size;
+            const dotCls = isErrDot
               ? 'is-err'
-              : h.ms < 800
+              : p.ms < 800
                 ? 'is-fast'
-                : h.ms > 1500
+                : p.ms > 1500
                   ? 'is-slow'
                   : 'is-mid';
-            const dateTxt = h.ts ? ` · ${formatDateShort(h.ts)}` : '';
-            const errTxt = h.err ? ' (Fallo)' : '';
-            return `<circle cx="${cx}" cy="${cy}" r="4.2" class="stats-cas-dot ${dotCls}"><title>#${i + 1}: ${sec.toFixed(2)} s${errTxt}${dateTxt}</title></circle>`;
+            const dateTxt = p.ts ? ` · ${formatDateShort(p.ts)}` : '';
+            const titleTxt =
+              p.size === 1
+                ? `#${p.from}: ${sec.toFixed(2)} s${p.errCount ? ' (Fallo)' : ''}${dateTxt}`
+                : `#${p.from}–${p.to} (media de ${p.size}): ${sec.toFixed(2)} s${p.errCount ? ` · ${p.errCount} ${p.errCount === 1 ? 'fallo' : 'fallos'}` : ''}${dateTxt}`;
+            return `<circle cx="${cx}" cy="${cy}" r="4.2" class="stats-cas-dot ${dotCls}"><title>${titleTxt}</title></circle>`;
           })
           .join('');
+
+        const firstLabel = `#${series[0].from}`;
+        const lastLabel = `#${series[series.length - 1].to}`;
+        const midLabel =
+          bucketSize > 1
+            ? `<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="stats-cas-axis-label">1 punto = media de ${bucketSize}</text>`
+            : '';
 
         chartHtml = `
           <div class="stats-cas-chart-wrap">
@@ -1314,8 +1358,9 @@
               <polyline points="${rawPts.join(' ')}" class="stats-cas-line-raw" />
               <polyline points="${maPts.join(' ')}" class="stats-cas-line-ma" />
               ${dotsSvg}
-              <text x="${padL}" y="${H - 6}" text-anchor="start" class="stats-cas-axis-label">#1</text>
-              <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="stats-cas-axis-label">#${hist.length}</text>
+              <text x="${padL}" y="${H - 6}" text-anchor="start" class="stats-cas-axis-label">${firstLabel}</text>
+              ${midLabel}
+              <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="stats-cas-axis-label">${lastLabel}</text>
             </svg>
             <div class="stats-cas-legend">
               <span><i class="legend-dot is-ma"></i>Media</span>
