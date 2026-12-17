@@ -291,7 +291,7 @@
     if (!isPlainJsonObj(rawPanel) || rawPanel.isDefault) return null;
     const cleanSlots = sanitizeSlotsArray(rawPanel.slots, 504);
     if (!cleanSlots) return null;
-    const disc = NUMBER_SYSTEMS.includes(rawPanel.discipline) ? rawPanel.discipline : fallbackDisc;
+    const disc = ALL_DISCIPLINES.includes(rawPanel.discipline) ? rawPanel.discipline : fallbackDisc;
     const id =
       sanitizeSafeId(rawPanel.id) ||
       `panel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -305,6 +305,7 @@
       discipline: disc,
       slots: cleanSlots
     };
+
     if (disc === 'decimals') {
       const decLen = Number(rawPanel.decimalLength);
       if (Number.isInteger(decLen) && decLen >= 1 && decLen <= 200) {
@@ -330,6 +331,15 @@
       const hexRows = Number(rawPanel.hexFreeRows);
       if ([1, 2, 3].includes(hexRows)) {
         result.hexFreeRows = hexRows;
+      }
+    } else if (disc === 'cards') {
+      const cardCnt = Number(rawPanel.cardCount);
+      if (Number.isInteger(cardCnt) && cardCnt >= 1 && cardCnt <= 208) {
+        result.cardCount = cardCnt;
+      }
+      const cardGrp = Number(rawPanel.cardGrouping);
+      if ([1, 2, 3, 4].includes(cardGrp)) {
+        result.cardGrouping = cardGrp;
       }
     } else if (disc === 'binaries') {
       const binLen = Number(rawPanel.binaryLength);
@@ -545,6 +555,8 @@
     cardCount: 12,
     cardNoRepeat: true,
     cardGrouping: 2, // 1 | 2 | 3 | 4
+    cardPanelFree: false,
+    activeCardsPanelId: null,
     allowedCards: null,
     allowedCardRanks: null,
     allowedCardRankPairs: null,
@@ -556,7 +568,8 @@
     freeDraftSlotsByDiscipline: {
       decimals: null,
       binaries: null,
-      hex: null
+      hex: null,
+      cards: null
     },
 
     snapToGrid: false,
@@ -796,6 +809,7 @@
     inputCardsLength: document.getElementById('input-cards-length'),
     chkCardsNoRepeat: document.getElementById('chk-cards-norepeat'),
     cardGroupBtns: document.querySelectorAll('.cards-group-btn'),
+    btnOpenCardsEditor: document.getElementById('btn-open-cards-editor'),
     cardsPoolTitle: document.getElementById('cards-pool-title'),
     btnCardsAll: document.getElementById('btn-cards-all'),
     btnCardsNone: document.getElementById('btn-cards-none'),
@@ -1013,6 +1027,15 @@
       Number.isInteger(opts?.charsPerSlot) && opts.charsPerSlot > 0
         ? opts.charsPerSlot
         : getCurrentDisciplineCols(disc);
+    if (disc === 'cards') {
+      return computeCardsStandardLayout(
+        count,
+        charsPerSlot,
+        DESKTOP_FREE_REF_W,
+        DESKTOP_FREE_REF_H,
+        baseFontSize
+      ).fontSize;
+    }
     const rows =
       Number.isInteger(opts?.rows) && opts.rows > 0
         ? opts.rows
@@ -1208,6 +1231,7 @@
       ? Math.min(120, Math.max(16, Number(profile.fontSize)))
       : DEFAULT_FONT_SIZE;
     const anchor = normalizeZenAnchor(profile.zenAnchor);
+
 
     if (disc === 'decimals') {
       const decimalLength = Number.isFinite(Number(profile.decimalLength))
@@ -1464,6 +1488,7 @@
       freeDraftSlots: null
     };
 
+
     if (disc === 'decimals') {
       return {
         ...base,
@@ -1505,6 +1530,8 @@
         cardCount: DEFAULT_CONFIG.cardCount,
         cardNoRepeat: DEFAULT_CONFIG.cardNoRepeat,
         cardGrouping: DEFAULT_CONFIG.cardGrouping,
+        cardPanelFree: false,
+        activeCardsPanelId: null,
         allowedCards: null,
         allowedCardRanks: null,
         allowedCardRankPairs: null,
@@ -1616,6 +1643,7 @@
     if (includePresetId && profile.activePresetId) {
       out.activePresetId = profile.activePresetId;
     }
+
 
     if (disc === 'decimals') {
       if (
@@ -1750,6 +1778,15 @@
       ) {
         out.cardGrouping = Number(profile.cardGrouping);
       }
+      if (profile.cardPanelFree === true) {
+        out.cardPanelFree = true;
+      }
+      if (profile.activeCardsPanelId) {
+        out.activeCardsPanelId = profile.activeCardsPanelId;
+      }
+      if (Array.isArray(profile.freeDraftSlots) && profile.freeDraftSlots.length > 0) {
+        out.freeDraftSlots = cloneSlots(profile.freeDraftSlots);
+      }
       const cardSubsetMap = [
         ['allowedCards', ALL_CARDS_52],
         ['allowedCardRanks', CARD_RANKS],
@@ -1837,6 +1874,7 @@
       activePresetId: sanitizeSafeId(profile.activePresetId),
       freeDraftSlots: sanitizeSlotsArray(profile.freeDraftSlots, 504)
     };
+
 
     if (disc === 'decimals') {
       expanded.decimalLength = Number.isFinite(Number(profile.decimalLength))
@@ -1932,6 +1970,8 @@
       expanded.cardGrouping = [1, 2, 3, 4].includes(Number(profile.cardGrouping))
         ? Number(profile.cardGrouping)
         : def.cardGrouping;
+      expanded.cardPanelFree = Boolean(profile.cardPanelFree);
+      expanded.activeCardsPanelId = sanitizeSafeId(profile.activeCardsPanelId);
       expanded.allowedCards = sanitizeCardsSubset(profile.allowedCards, ALL_CARDS_52);
       expanded.allowedCardRanks = sanitizeCardsSubset(profile.allowedCardRanks, CARD_RANKS);
       expanded.allowedCardRankPairs = sanitizeCardsSubset(profile.allowedCardRankPairs, ALL_CARD_RANK_PAIRS);
@@ -1989,6 +2029,8 @@
       'cardCount',
       'cardNoRepeat',
       'cardGrouping',
+      'cardPanelFree',
+      'activeCardsPanelId',
       'duration',
       'countdown',
       'fontSize',
@@ -2243,6 +2285,7 @@
       activePresetId: null
     };
 
+
     if (disc === 'decimals') {
       return {
         ...base,
@@ -2284,6 +2327,8 @@
         cardCount: DEFAULT_CONFIG.cardCount,
         cardNoRepeat: DEFAULT_CONFIG.cardNoRepeat,
         cardGrouping: DEFAULT_CONFIG.cardGrouping,
+        cardPanelFree: false,
+        activeCardsPanelId: null,
         allowedCards: null,
         allowedCardRanks: null,
         allowedCardRankPairs: null,
@@ -2317,6 +2362,7 @@
       zenAnchor: normalizeZenAnchor(config.zenAnchor),
       activePresetId: config.activePresetIdByDiscipline?.[disc] || null
     };
+
 
     if (disc === 'decimals') {
       return {
@@ -2375,6 +2421,11 @@
         cardCount: config.cardCount,
         cardNoRepeat: config.cardNoRepeat,
         cardGrouping: config.cardGrouping,
+        cardPanelFree: Boolean(config.cardPanelFree),
+        activeCardsPanelId: config.activeCardsPanelId,
+        freeDraftSlots: Array.isArray(config.freeDraftSlotsByDiscipline?.cards)
+          ? cloneSlots(config.freeDraftSlotsByDiscipline.cards)
+          : null,
         allowedCards: Array.isArray(config.allowedCards) ? [...config.allowedCards] : null,
         allowedCardRanks: Array.isArray(config.allowedCardRanks) ? [...config.allowedCardRanks] : null,
         allowedCardRankPairs: Array.isArray(config.allowedCardRankPairs) ? [...config.allowedCardRankPairs] : null,
@@ -2429,6 +2480,7 @@
     if (!config.freeDraftSlotsByDiscipline) {
       config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null };
     }
+
 
     if (disc === 'decimals') {
       if (Number.isFinite(Number(profile.decimalLength))) {
@@ -2551,6 +2603,17 @@
       }
       if ([1, 2, 3, 4].includes(Number(profile.cardGrouping))) {
         config.cardGrouping = Number(profile.cardGrouping);
+      }
+      config.cardPanelFree = Boolean(profile.cardPanelFree);
+      if ('activeCardsPanelId' in profile) {
+        config.activeCardsPanelId = sanitizeSafeId(profile.activeCardsPanelId);
+      }
+      const cleanCardsDraft = sanitizeSlotsArray(profile.freeDraftSlots, 208);
+      if (cleanCardsDraft) {
+        config.freeDraftSlotsByDiscipline.cards = cleanCardsDraft;
+      } else {
+        const matchedCards = getActivePanel('cards');
+        config.freeDraftSlotsByDiscipline.cards = matchedCards ? cloneSlots(matchedCards.slots) : null;
       }
       if ('allowedCards' in profile) {
         config.allowedCards = sanitizeCardsSubset(profile.allowedCards, ALL_CARDS_52);
@@ -2786,6 +2849,8 @@
     merged.cardGrouping = [1, 2, 3, 4].includes(Number(saved.cardGrouping))
       ? Number(saved.cardGrouping)
       : DEFAULT_CONFIG.cardGrouping;
+    merged.cardPanelFree = Boolean(saved.cardPanelFree);
+    merged.activeCardsPanelId = sanitizeSafeId(saved.activeCardsPanelId);
     merged.allowedCards = sanitizeCardsSubset(saved.allowedCards, ALL_CARDS_52);
     merged.allowedCardRanks = sanitizeCardsSubset(saved.allowedCardRanks, CARD_RANKS);
     merged.allowedCardRankPairs = sanitizeCardsSubset(saved.allowedCardRankPairs, ALL_CARD_RANK_PAIRS);
@@ -3066,7 +3131,8 @@
     merged.freeDraftSlotsByDiscipline = {
       decimals: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.decimals, 200),
       binaries: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.binaries, 504),
-      hex: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.hex, 200)
+      hex: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.hex, 200),
+      cards: sanitizeSlotsArray(saved.freeDraftSlotsByDiscipline?.cards, 208)
     };
     return merged;
   }
@@ -4223,6 +4289,7 @@
         allGroups: generateAllBinaryStrings(totalLen)
       };
     }
+
     if (disc === 'decimals') {
       return {
         disc,
@@ -4276,6 +4343,7 @@
       if (!/^[0-9A-F]+$/.test(clean)) return null;
       return parseInt(clean, 16);
     }
+
     if (disc === 'decimals') {
       if (!/^\d+$/.test(clean)) return null;
       return parseInt(clean, 10);
@@ -4327,7 +4395,21 @@
         .split('')
         .map((sid) => CARD_SUITS.find((s) => s.id === sid)?.name || '')
         .join(' ');
-      searchable = `${code} ${symbols} ${suitWords} ${word}`;
+      const suitBitsMap = window.CasilleroManager?.getCardSuitBits?.() || {
+        S: '00',
+        H: '01',
+        D: '10',
+        C: '11'
+      };
+      const bitsStr = code
+        .split('')
+        .map((sid) => suitBitsMap[sid] || '')
+        .join('');
+      const bitsSlash =
+        bitsStr.length >= 6
+          ? `${bitsStr.slice(0, bitsStr.length / 2)}/${bitsStr.slice(bitsStr.length / 2)}`
+          : '';
+      searchable = `${code} ${bitsStr} ${bitsSlash} ${symbols} ${suitWords} ${word}`;
     }
     const normSearch = normalizeSearchText(searchable);
 
@@ -4516,7 +4598,11 @@
       hint.className = 'groups-saved-empty';
       hint.textContent =
         ctx.disc === 'cards'
-          ? 'Escribe un filtro (ej. ♥, J-K, RO) y pulsa «+ Guardar configuración»'
+          ? ctx.gridKind === 'suits'
+            ? 'Escribe un filtro (ej. 0000, roca) y pulsa «+ Guardar configuración»'
+            : ctx.gridKind === 'ranks' || ctx.gridKind === 'rankPairs'
+              ? 'Escribe un filtro (ej. J-K, roca) y pulsa «+ Guardar configuración»'
+              : 'Escribe un filtro (ej. J-K, picas, roca) y pulsa «+ Guardar configuración»'
           : 'Escribe un rango (ej. 20-2F) y pulsa «+ Guardar configuración»';
       els.groupsSavedRangesList.appendChild(hint);
       return;
@@ -4611,7 +4697,13 @@
     }
     if (els.inputGroupsSearch) {
       els.inputGroupsSearch.placeholder =
-        ctx.disc === 'cards' ? 'Ej: ♥, J-K, roca...' : 'Ej: 20-2F, roca...';
+        ctx.disc === 'cards'
+          ? ctx.gridKind === 'suits'
+            ? 'Ej: 0000, roca...'
+            : ctx.gridKind === 'ranks' || ctx.gridKind === 'rankPairs'
+              ? 'Ej: J-K, 2-5, roca...'
+              : 'Ej: J-K, picas, roca...'
+          : 'Ej: 20-2F, roca...';
     }
     renderGroupsSizeSwitcher(ctx);
     if (els.groupsNumbersToggleWrap) {
@@ -5068,7 +5160,7 @@
 
   // --- MÉTRICA UNIFICADA DE REJILLA Y DISTRIBUCIÓN CONSISTENTE ---
   function isFreeModeActive() {
-    if (config.discipline === 'cards') return false;
+    if (config.discipline === 'cards') return Boolean(config.cardPanelFree);
     if (config.discipline === 'decimals') return config.decimalGrouping === 'free';
     if (config.discipline === 'hex') return config.hexGrouping === 'free';
     return config.binaryGrouping === 'free';
@@ -5093,7 +5185,7 @@
   }
 
   function getCurrentDisciplineCols(disc = config.discipline) {
-    if (disc === 'cards') return 1;
+    if (disc === 'cards') return Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
     if (disc === 'decimals') return getCurrentDecimalGroupSize();
     if (disc === 'hex') return getCurrentHexGroupSize();
     return getCurrentBinaryGroupSize();
@@ -5127,6 +5219,7 @@
   function getActivePanelIdKey(disc = config.discipline) {
     if (disc === 'decimals') return 'activeDecimalPanelId';
     if (disc === 'hex') return 'activeHexPanelId';
+    if (disc === 'cards') return 'activeCardsPanelId';
     return 'activeBinaryPanelId';
   }
 
@@ -5158,8 +5251,24 @@
     if (!panel || !Array.isArray(panel.slots) || panel.slots.length === 0) {
       if (disc === 'decimals') return config.decimalLength;
       if (disc === 'hex') return config.hexLength;
+      if (disc === 'cards') return config.cardCount;
       return config.binaryLength;
     }
+    if (disc === 'cards') {
+      const storedCnt = Number(panel.cardCount);
+      if (Number.isInteger(storedCnt) && storedCnt >= 1) {
+        return Math.min(208, storedCnt);
+      }
+      const fallbackGrp = [1, 2, 3, 4].includes(Number(panel.cardGrouping))
+        ? Number(panel.cardGrouping)
+        : Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+      const totalC = panel.slots.reduce((acc, s) => {
+        const sz = Number(s?.size);
+        return acc + (Number.isInteger(sz) && sz >= 1 ? sz : fallbackGrp);
+      }, 0);
+      return Math.min(208, Math.max(1, totalC));
+    }
+
     if (disc === 'decimals') {
       const storedLen = Number(panel.decimalLength);
       if (Number.isInteger(storedLen) && storedLen >= 1) {
@@ -5356,6 +5465,9 @@
     if (config.discipline === 'hex') {
       return config.hexFreeBlockSize * (config.hexFreeRows || 1);
     }
+    if (config.discipline === 'cards') {
+      return Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+    }
     return config.binaryFreeBlockSize * (config.binaryFreeRows || 1);
   }
 
@@ -5376,6 +5488,14 @@
         config.hexFreeRows
       );
     }
+    if (config.discipline === 'cards') {
+      return getFreeSlotSizesForDiscipline(
+        slots,
+        totalDigits ?? config.cardCount,
+        defaultSize ?? config.cardGrouping,
+        1
+      );
+    }
     return getBinaryFreeSlotSizes(
       slots,
       totalDigits ?? config.binaryLength,
@@ -5387,7 +5507,16 @@
   function getSlotCountForCurrentConfig() {
     const disc = config.discipline;
     if (disc === 'cards') {
-      return Math.max(1, Number(config.cardCount) || 12);
+      if (isFreeModeActive()) {
+        const rawSlots = getRawFreeSlots('cards');
+        if (rawSlots && rawSlots.length > 0) {
+          return getActiveFreeSlotSizes(rawSlots).length;
+        }
+      }
+      return Math.ceil(
+        Math.max(1, Number(config.cardCount) || 12) /
+          Math.max(1, Math.min(4, Number(config.cardGrouping) || 2))
+      );
     }
     const totalLen =
       disc === 'decimals' ? config.decimalLength : disc === 'hex' ? config.hexLength : config.binaryLength;
@@ -5623,6 +5752,69 @@
     return Math.max(10, Math.floor(lo * 2) / 2);
   }
 
+  function computeCardsStandardLayout(groupCount, groupSize = 2, boardW = null, boardH = null, baseFs = null) {
+    const safeCount = Math.max(1, Number(groupCount) || 1);
+    const grp = Math.max(1, Math.min(4, Number(groupSize) || 2));
+    const baseDims = getStageReferenceDimensions();
+    const refW = Math.max(220, boardW || baseDims.refW);
+    const refH = Math.max(160, boardH || baseDims.refH);
+    const maxFs = Math.max(10, Number(baseFs) || getEffectiveFontSize(config.fontSize, false));
+    const slotEmW = grp * 1.82 + Math.max(0, grp - 1) * 0.16 + 0.52;
+    const slotEmH = 1.48;
+    const gapEmX = 0.72;
+    const gapEmY = 0.42;
+    const mobile = isMobileViewport();
+    const maxColsByGrp = mobile
+      ? (grp === 1 ? 4 : 2)
+      : (grp === 1 ? 12 : grp === 2 ? 6 : grp === 3 ? 5 : 4);
+    const maxColsAllowed = Math.min(maxColsByGrp, safeCount);
+    let best = null;
+    for (let cols = 1; cols <= maxColsAllowed; cols++) {
+      const rows = Math.ceil(safeCount / cols);
+      const totalEmW = cols * slotEmW + Math.max(0, cols - 1) * gapEmX;
+      const totalEmH = rows * slotEmH + Math.max(0, rows - 1) * gapEmY;
+      const fsFitW = (refW * 0.9) / totalEmW;
+      const fsFitH = (refH * 0.84) / totalEmH;
+      const fs = Math.max(10, Math.min(maxFs, Math.floor(Math.min(fsFitW, fsFitH) * 2) / 2));
+      if (!best || fs > best.fontSize + 0.25 || (Math.abs(fs - best.fontSize) <= 0.25 && cols < best.numCols)) {
+        best = { numCols: cols, numRows: rows, fontSize: fs };
+      }
+    }
+    const { numCols, numRows, fontSize } = best;
+    const pitchXPct = (((slotEmW + gapEmX) * fontSize) / refW) * 100;
+    const pitchYPct = (((slotEmH + gapEmY) * fontSize) / refH) * 100;
+    const halfW = (((slotEmW * fontSize) / refW) * 100) / 2;
+    const halfH = (((slotEmH * fontSize) / refH) * 100) / 2;
+    const totalW = (numCols - 1) * pitchXPct;
+    const totalH = (numRows - 1) * pitchYPct;
+    const startX = 50 - totalW / 2;
+    const startY = 50 - totalH / 2;
+    const minX = Math.min(48, Math.max(4, halfW + 2));
+    const maxX = Math.max(52, Math.min(96, 100 - halfW - 2));
+    const minY = Math.min(48, Math.max(5, halfH + 2));
+    const maxY = Math.max(52, Math.min(95, 100 - halfH - 2));
+    const slots = [];
+    for (let i = 0; i < safeCount; i++) {
+      const col = Math.floor(i / numRows);
+      const row = i % numRows;
+      slots.push({
+        x: roundCoord(Math.max(minX, Math.min(maxX, startX + col * pitchXPct))),
+        y: roundCoord(Math.max(minY, Math.min(maxY, startY + row * pitchYPct)))
+      });
+    }
+    return { numCols, numRows, fontSize, slots };
+  }
+
+  function buildCardsStandardSlots(count, groupSize = 2, refDims = null) {
+    return computeCardsStandardLayout(
+      count,
+      groupSize,
+      refDims?.refW,
+      refDims?.refH,
+      refDims?.fontSize || getEffectiveFontSize(config.fontSize, true)
+    ).slots;
+  }
+
   function buildStandardSlots(
     disc,
     count,
@@ -5630,6 +5822,9 @@
     layoutOrGroup = getStandardLayoutForRows(getCurrentDisciplineRows(disc)),
     refDims = null
   ) {
+    if (disc === 'cards') {
+      return buildCardsStandardSlots(count, charsPerSlot, refDims);
+    }
     if (layoutOrGroup === 'stack2' || layoutOrGroup === 'stack3') {
       return buildStackedGridSlots(count, charsPerSlot, layoutOrGroup === 'stack2' ? 2 : 3, refDims);
     }
@@ -5708,6 +5903,23 @@
     return { cols: shape.cols, rows: shape.rows };
   }
 
+  function packCardsForSlots(items, slots) {
+    const sizes = getActiveFreeSlotSizes(slots, items.length, config.cardGrouping);
+    const out = [];
+    let cursor = 0;
+    for (let i = 0; i < sizes.length && cursor < items.length; i++) {
+      const take = Math.max(1, sizes[i] || 1);
+      out.push(items.slice(cursor, cursor + take).join(' '));
+      cursor += take;
+    }
+    while (cursor < items.length) {
+      const grp = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+      out.push(items.slice(cursor, cursor + grp).join(' '));
+      cursor += grp;
+    }
+    return out;
+  }
+
   function formatSlotContentHTML(
     text,
     pos,
@@ -5715,6 +5927,19 @@
     fallbackCols = getCurrentDisciplineCols(disc),
     fallbackRows = getCurrentDisciplineRows(disc)
   ) {
+    if (disc === 'cards') {
+      const tokens = String(text || '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      const html = tokens.map((cid) => formatCardTokenHTML(cid, config.cardColorMode)).join('');
+      return {
+        html: `<span class="cards-slot-group">${html}</span>`,
+        isMatrix: false,
+        cols: tokens.length || 1,
+        rows: 1
+      };
+    }
     const mat = getSlotDisplayMatrix(pos, disc, fallbackCols, fallbackRows);
     if (mat.rows <= 1) {
       return { html: escapeHtml(text), isMatrix: false, cols: mat.cols, rows: 1 };
@@ -5918,7 +6143,10 @@
   }
 
   function getActiveCardsPool() {
-    return Array.isArray(config.allowedCards) ? [...config.allowedCards] : [...ALL_CARDS_52];
+    const ordered = getOrderedCards52();
+    if (!Array.isArray(config.allowedCards)) return ordered;
+    const allowedSet = new Set(config.allowedCards);
+    return ordered.filter((c) => allowedSet.has(c));
   }
 
   function buildCardsClusteredHTML(
@@ -5931,7 +6159,6 @@
     for (let i = 0; i < items.length; i += size) {
       let inner = '';
       for (let g = 0; g < size && i + g < items.length; g++) {
-        if (g > 0) inner += '<span class="card-group-sep">·</span>';
         inner += formatCardTokenHTML(items[i + g], colorMode);
       }
       html += `<span class="card-group-pill">${inner}</span>`;
@@ -6376,25 +6603,29 @@
       return;
     }
 
-    if (config.discipline === 'cards') {
+    if (config.discipline === 'cards' && !isFreeModeActive()) {
       const boxWidth = box.clientWidth || 440;
       const boxHeight = box.clientHeight || Math.round(boxWidth / CANVAS_ASPECT_RATIO);
-      const scale = Math.min(boxWidth / (isMobileViewport() ? 340 : 780), 0.72);
-      const scaledSize = Math.max(10, Math.min(24, Math.round(config.fontSize * 0.34 * scale * 10) / 10));
-      const html = buildCardsClusteredHTML(items, config.cardGrouping, config.cardColorMode);
+      const { refW, refH } = getStageReferenceDimensions();
+      const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
+      const grp = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+      const groupCount = Math.ceil(items.length / grp);
+      const baseFs = getEffectiveFontSize(config.fontSize, false);
+      const std = computeCardsStandardLayout(groupCount, grp, refW, refH, baseFs);
+      const scaledSize = Math.max(6, Math.round(std.fontSize * previewScale * 10) / 10);
+      const renderItems = packCardsForSlots(items, std.slots);
+      const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(renderItems, std.slots);
       setPreviewHtml(
-        `<div class="idle-preview-content cards-preview-content" style="font-size:${scaledSize}px;">${html}</div>`,
+        `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`,
         {
-          type: 'cards',
+          type: 'free',
+          disc: 'cards',
+          colorMode: Number(config.cardColorMode) === 2 ? 2 : 4,
           scaledSize,
-          items,
-          groupSize: config.cardGrouping,
-          colorMode: Number(config.cardColorMode) === 2 ? 2 : 4
+          items: renderItems,
+          slots: safeCoords
         }
       );
-      if (runtime.zenPinned) {
-        renderZenGhostBoxes();
-      }
       return;
     }
 
@@ -6405,15 +6636,26 @@
     const layoutOrGroup = getCurrentDisciplineLayout();
     let scaledSize;
     let slots;
+    let renderItems = items;
     if (freeActive && !isMobileViewport()) {
-      scaledSize = getDesktopFreeFrameMetrics(boxWidth, boxHeight, config.fontSize).fontSize;
-      slots = getWorkingFreeSlots(config.discipline, items.length);
+      slots = getWorkingFreeSlots(config.discipline, config.discipline === 'cards' ? undefined : items.length);
+      if (config.discipline === 'cards' && slots) {
+        renderItems = packCardsForSlots(items, slots);
+        slots = slots.slice(0, renderItems.length);
+      }
+      scaledSize = getDesktopFreeFrameMetrics(boxWidth, boxHeight, config.fontSize, {
+        slotCount: renderItems.length
+      }).fontSize;
     } else if (freeActive) {
       const { refW, refH } = getStageReferenceDimensions();
       const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
       const effectiveBase = getEffectiveFontSize(config.fontSize, true);
       scaledSize = Math.max(7, Math.round(effectiveBase * previewScale * 10) / 10);
-      slots = getWorkingFreeSlots(config.discipline, items.length);
+      slots = getWorkingFreeSlots(config.discipline, config.discipline === 'cards' ? undefined : items.length);
+      if (config.discipline === 'cards' && slots) {
+        renderItems = packCardsForSlots(items, slots);
+        slots = slots.slice(0, renderItems.length);
+      }
     } else {
       const { refW, refH } = getStageReferenceDimensions();
       const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
@@ -6437,10 +6679,17 @@
       });
     }
     if (!slots) return;
-    const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(items, slots);
+    const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(renderItems, slots);
     setPreviewHtml(
       `<div class="idle-preview-free" style="font-size:${scaledSize}px;">${htmlItems}</div>`,
-      { type: 'free', scaledSize, items, slots: safeCoords }
+      {
+        type: 'free',
+        disc: config.discipline,
+        colorMode: Number(config.cardColorMode) === 2 ? 2 : 4,
+        scaledSize,
+        items: renderItems,
+        slots: safeCoords
+      }
     );
     if (runtime.zenPinned) {
       renderZenGhostBoxes();
@@ -6551,6 +6800,7 @@
     const decOpen = runtime.phase === 'EDITOR' && config.discipline === 'decimals';
     const binOpen = runtime.phase === 'EDITOR' && config.discipline === 'binaries';
     const hexOpen = runtime.phase === 'EDITOR' && config.discipline === 'hex';
+    const cardsOpen = runtime.phase === 'EDITOR' && config.discipline === 'cards';
 
     if (els.btnOpenDecEditor) {
       els.btnOpenDecEditor.textContent = decOpen ? 'Cerrar panel' : 'Panel';
@@ -6569,13 +6819,22 @@
       els.btnOpenHexEditor.classList.toggle('active', hexOpen);
       els.btnOpenHexEditor.classList.toggle('has-custom-filter', config.hexGrouping === 'free');
     }
+
+    if (els.btnOpenCardsEditor) {
+      els.btnOpenCardsEditor.textContent = cardsOpen ? 'Cerrar panel' : 'Panel';
+      els.btnOpenCardsEditor.classList.toggle('active', cardsOpen);
+      els.btnOpenCardsEditor.classList.toggle('has-custom-filter', Boolean(config.cardPanelFree));
+    }
   }
 
   function updateZenState() {
-    const zenActive = !isMobileViewport() && runtime.zenPinned && runtime.phase !== 'EDITOR';
-    document.body.classList.toggle('zen-active', zenActive);
-    els.btnToggleZen.classList.toggle('active', runtime.zenPinned);
-    renderZenGhostBoxes();
+    runtime.zenPinned = false;
+    document.body.classList.remove('zen-active');
+    if (els.btnToggleZen) {
+      els.btnToggleZen.classList.remove('active');
+      els.btnToggleZen.classList.add('hidden');
+    }
+    if (els.zenGhostLayer) els.zenGhostLayer.classList.add('hidden');
   }
 
   function flashEditorExitHint() {
@@ -6590,24 +6849,8 @@
   }
 
   function toggleZenPinned() {
-    if (runtime.phase === 'EDITOR') {
-      flashEditorExitHint();
-      return;
-    }
-    runtime.zenPinned = !runtime.zenPinned;
-    if (runtime.zenPinned) {
-      runtime.zenMarkHidden = false;
-    }
-    if (isTrainingPhase()) {
-      abortTrainingToIdle();
-      return;
-    }
+    runtime.zenPinned = false;
     updateZenState();
-    if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
-      renderIdlePreview();
-    } else if (runtime.phase === 'HISTORY') {
-      renderLastAttemptView();
-    }
   }
 
   function clearTimers() {
@@ -7356,29 +7599,36 @@
     const freeActive = isFreeModeActive();
     const mobile = isMobileViewport();
     el.classList.remove('free-mode', 'bin-stacked-mode', 'cards-memorize-mode');
-    if (config.discipline === 'cards') {
+    if (config.discipline === 'cards' && !freeActive) {
       applyMemorizeFreeFrame(el, false, config.fontSize);
       const { refW, refH } = getStageReferenceDimensions();
-      const fittedFs = computeCardsStageFontSize(
-        items.length,
-        config.cardGrouping,
-        refW,
-        refH,
-        config.fontSize
-      );
-      el.classList.add('cards-memorize-mode');
-      el.style.fontSize = `${fittedFs}px`;
-      el.innerHTML = buildCardsClusteredHTML(items, config.cardGrouping, config.cardColorMode);
+      const grp = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+      const groupCount = Math.ceil(items.length / grp);
+      const baseFs = getEffectiveFontSize(config.fontSize, false);
+      const std = computeCardsStandardLayout(groupCount, grp, refW, refH, baseFs);
+      const renderItems = packCardsForSlots(items, std.slots);
+      el.classList.add('free-mode');
+      el.style.fontSize = `${std.fontSize}px`;
+      el.innerHTML = buildPositionedItemsHTML(renderItems, std.slots).html;
       return;
     }
     let slots;
+    let renderItems = items;
     if (freeActive && !mobile) {
       applyMemorizeFreeFrame(el, true, config.fontSize);
-      slots = getWorkingFreeSlots(config.discipline, items.length);
+      slots = getWorkingFreeSlots(config.discipline, config.discipline === 'cards' ? undefined : items.length);
+      if (config.discipline === 'cards' && slots) {
+        renderItems = packCardsForSlots(items, slots);
+        slots = slots.slice(0, renderItems.length);
+      }
     } else if (freeActive) {
       applyMemorizeFreeFrame(el, false, config.fontSize);
       el.style.fontSize = `${getEffectiveFontSize(config.fontSize, true)}px`;
-      slots = getWorkingFreeSlots(config.discipline, items.length);
+      slots = getWorkingFreeSlots(config.discipline, config.discipline === 'cards' ? undefined : items.length);
+      if (config.discipline === 'cards' && slots) {
+        renderItems = packCardsForSlots(items, slots);
+        slots = slots.slice(0, renderItems.length);
+      }
     } else {
       applyMemorizeFreeFrame(el, false, config.fontSize);
       const { refW, refH } = getStageReferenceDimensions();
@@ -7413,7 +7663,7 @@
     }
     if (!slots) return;
     el.classList.add('free-mode');
-    el.innerHTML = buildPositionedItemsHTML(items, slots).html;
+    el.innerHTML = buildPositionedItemsHTML(renderItems, slots).html;
   }
 
   // --- MOTOR DE ENTRENAMIENTO ---
@@ -10259,9 +10509,10 @@
     const defSize = getActiveFreeDefaultSize();
     const slotSizes = getActiveFreeSlotSizes(visible);
     const isMatrixCapable =
-      config.discipline === 'binaries' ||
-      getCurrentDisciplineRows() > 1 ||
-      selected.some((idx) => (visible[idx]?.rows || 1) > 1);
+      config.discipline !== 'cards' &&
+      (config.discipline === 'binaries' ||
+        getCurrentDisciplineRows() > 1 ||
+        selected.some((idx) => (visible[idx]?.rows || 1) > 1));
 
     const mergedSize = selected.reduce((sum, idx) => sum + (slotSizes[idx] || defSize), 0);
     const isContiguous = selected.every((val, i) => i === 0 || val === selected[i - 1] + 1);
@@ -10396,13 +10647,13 @@
     const visible = allSlots.slice(0, count);
     const trailing = allSlots.slice(count);
     const slotSizes = getActiveFreeSlotSizes(visible);
-    const isMatrixCapable =
-      config.discipline === 'binaries' ||
-      getCurrentDisciplineRows() > 1 ||
-      visible.some((s, i) => targetSet.has(i) && (s?.rows || 1) > 1);
-    const defSize = getCurrentDisciplineCols();
-
     const targetSet = new Set(indices.filter((idx) => idx >= 0 && idx < count));
+    const isMatrixCapable =
+      config.discipline !== 'cards' &&
+      (config.discipline === 'binaries' ||
+        getCurrentDisciplineRows() > 1 ||
+        visible.some((s, i) => targetSet.has(i) && (s?.rows || 1) > 1));
+    const defSize = getCurrentDisciplineCols();
     const hasMultiRowBinaryMatrix =
       isMatrixCapable &&
       Array.from(targetSet).some((idx) => {
@@ -10421,7 +10672,13 @@
     const { stepX, stepY } = getEditorGridSteps();
 
     const charWPct = ((0.62 * fs) / canvasW) * 100;
-    const rawBoxW = (chars) => Math.max(2.0, (((chars * 0.64 + 0.14) * fs + 6) / canvasW) * 100);
+    const rawBoxW = (chars) => {
+      if (config.discipline === 'cards') {
+        const wEm = chars * 1.82 + Math.max(0, chars - 1) * 0.16 + 0.52;
+        return Math.max(4.0, ((wEm * fs + 10) / canvasW) * 100);
+      }
+      return Math.max(2.0, (((chars * 0.64 + 0.14) * fs + 6) / canvasW) * 100);
+    };
     const slotW = (chars) =>
       config.snapToGrid ? Math.ceil(rawBoxW(chars) / stepX) * stepX : rawBoxW(chars);
     const gapW = config.snapToGrid
@@ -11145,6 +11402,7 @@
       savedAt: new Date().toISOString(),
       slots: cloneSlots(panel.slots)
     };
+
     if (disc === 'decimals') {
       if (Number.isInteger(panel.decimalLength)) payload.decimalLength = panel.decimalLength;
       if ([1, 2, 3].includes(Number(panel.decimalFreeBlockSize))) {
@@ -11160,6 +11418,11 @@
       }
       if ([1, 2, 3].includes(Number(panel.hexFreeRows))) {
         payload.hexFreeRows = Number(panel.hexFreeRows);
+      }
+    } else if (disc === 'cards') {
+      if (Number.isInteger(panel.cardCount)) payload.cardCount = panel.cardCount;
+      if ([1, 2, 3, 4].includes(Number(panel.cardGrouping))) {
+        payload.cardGrouping = Number(panel.cardGrouping);
       }
     } else if (disc === 'binaries') {
       if (Number.isInteger(panel.binaryLength)) payload.binaryLength = panel.binaryLength;
@@ -11184,6 +11447,7 @@
   function loadSavedPanel(panel, shouldClose = true) {
     if (!panel || !Array.isArray(panel.slots)) return;
     const disc = config.discipline;
+
     if (disc === 'decimals') {
       if ([1, 2, 3].includes(Number(panel.decimalFreeBlockSize))) {
         config.decimalFreeBlockSize = Number(panel.decimalFreeBlockSize);
@@ -11206,6 +11470,11 @@
       }
       config.hexLength = getPanelTargetCount(panel, 'hex');
       syncAllowedHexFromGroups();
+    } else if (disc === 'cards') {
+      if ([1, 2, 3, 4].includes(Number(panel.cardGrouping))) {
+        config.cardGrouping = Number(panel.cardGrouping);
+      }
+      config.cardCount = getPanelTargetCount(panel, 'cards');
     } else if (disc === 'binaries') {
       if ([1, 2, 3, 4].includes(Number(panel.binaryFreeBlockSize))) {
         config.binaryFreeBlockSize = Number(panel.binaryFreeBlockSize);
@@ -11249,6 +11518,7 @@
       ...panels[idx],
       slots: cloneSlots(currentSlots)
     };
+
     if (disc === 'decimals') {
       updatedPanel.decimalLength = config.decimalLength;
       updatedPanel.decimalFreeBlockSize = config.decimalFreeBlockSize;
@@ -11257,6 +11527,9 @@
       updatedPanel.hexLength = config.hexLength;
       updatedPanel.hexFreeBlockSize = config.hexFreeBlockSize;
       updatedPanel.hexFreeRows = config.hexFreeRows;
+    } else if (disc === 'cards') {
+      updatedPanel.cardCount = config.cardCount;
+      updatedPanel.cardGrouping = config.cardGrouping;
     } else if (disc === 'binaries') {
       updatedPanel.binaryLength = config.binaryLength;
       updatedPanel.binaryFreeBlockSize = config.binaryFreeBlockSize;
@@ -11533,7 +11806,8 @@
     if (existing) {
       savedId = existing.id;
       existing.slots = cloneSlots(currentSlots);
-      if (disc === 'decimals') {
+
+    if (disc === 'decimals') {
         existing.decimalLength = config.decimalLength;
         existing.decimalFreeBlockSize = config.decimalFreeBlockSize;
         existing.decimalFreeRows = config.decimalFreeRows;
@@ -11541,6 +11815,9 @@
         existing.hexLength = config.hexLength;
         existing.hexFreeBlockSize = config.hexFreeBlockSize;
         existing.hexFreeRows = config.hexFreeRows;
+      } else if (disc === 'cards') {
+        existing.cardCount = config.cardCount;
+        existing.cardGrouping = config.cardGrouping;
       } else if (disc === 'binaries') {
         existing.binaryLength = config.binaryLength;
         existing.binaryFreeBlockSize = config.binaryFreeBlockSize;
@@ -11558,7 +11835,8 @@
         discipline: disc,
         slots: cloneSlots(currentSlots)
       };
-      if (disc === 'decimals') {
+
+    if (disc === 'decimals') {
         newPanel.decimalLength = config.decimalLength;
         newPanel.decimalFreeBlockSize = config.decimalFreeBlockSize;
         newPanel.decimalFreeRows = config.decimalFreeRows;
@@ -11566,6 +11844,9 @@
         newPanel.hexLength = config.hexLength;
         newPanel.hexFreeBlockSize = config.hexFreeBlockSize;
         newPanel.hexFreeRows = config.hexFreeRows;
+      } else if (disc === 'cards') {
+        newPanel.cardCount = config.cardCount;
+        newPanel.cardGrouping = config.cardGrouping;
       } else if (disc === 'binaries') {
         newPanel.binaryLength = config.binaryLength;
         newPanel.binaryFreeBlockSize = config.binaryFreeBlockSize;
@@ -11977,7 +12258,13 @@
       const disc = config.discipline;
       const defBlock = getCurrentDisciplineCols(disc);
       const totalLen =
-        disc === 'decimals' ? config.decimalLength : disc === 'hex' ? config.hexLength : config.binaryLength;
+        disc === 'decimals'
+          ? config.decimalLength
+          : disc === 'hex'
+            ? config.hexLength
+            : disc === 'cards'
+              ? config.cardCount
+              : config.binaryLength;
       const rows = getCurrentDisciplineRows(disc);
       const stdCount = Math.ceil(totalLen / (defBlock * rows));
       const resetSlots = buildStandardSlots(
@@ -12012,6 +12299,21 @@
     const rowCols = Math.max(1, shape.cols);
     const numRows = Math.max(1, Math.ceil(len / rowCols));
     let out = '';
+
+    if (disc === 'cards') {
+      let offset = 0;
+      if (Array.isArray(slotSizes)) {
+        for (let i = 0; i < idx; i++) offset += slotSizes[i] || 0;
+      } else {
+        offset = idx * len;
+      }
+      const ordered52 = getOrderedCards52();
+      const cardsSample = [];
+      for (let i = 0; i < len; i++) {
+        cardsSample.push(ordered52[(offset + i) % ordered52.length]);
+      }
+      return cardsSample.join(' ');
+    }
 
     if (disc === 'decimals') {
       let offset = 0;
@@ -12816,6 +13118,10 @@
           config.decimalGrouping =
             runtime.editorStandardBaseline ||
             (config.decimalFreeBlockSize === 3 ? '3' : '2');
+        } else if (disc === 'hex') {
+          config.hexGrouping = 'grid';
+        } else if (disc === 'cards') {
+          config.cardPanelFree = false;
         } else {
           config.binaryGrouping = 'grid';
         }
@@ -14485,12 +14791,28 @@
   });
 
   // Campo de tiempo personalizado (recupera perfil personalizado al enfocar + rueda en hover + bloqueo de e/E/+/-)
+  if (els.customTimeWrap) {
+    els.customTimeWrap.addEventListener('click', (e) => {
+      if (e.target !== els.inputTime) {
+        els.inputTime.focus();
+      }
+    });
+  }
+
+  if (els.customDelayWrap) {
+    els.customDelayWrap.addEventListener('click', (e) => {
+      if (e.target !== els.inputDelay) {
+        els.inputDelay.focus();
+      }
+    });
+  }
+
   els.inputTime.addEventListener('focus', () => {
     const disc = config.discipline;
     if (getActiveTimeSlot(disc) !== 'custom' && config.timeProfiles?.[disc]?.custom) {
       switchTimeSlot('custom');
-      requestAnimationFrame(() => els.inputTime.select());
     }
+    requestAnimationFrame(() => els.inputTime.select());
   });
 
   els.inputTime.addEventListener('keydown', (e) => {
@@ -14514,14 +14836,18 @@
       const step = e.shiftKey ? 1 : 0.1;
       const delta = e.deltaY < 0 ? step : -step;
       const nextVal = Math.round(Math.min(120, Math.max(0.1, config.duration + delta)) * 10) / 10;
-      switchTimeSlot('custom', nextVal);
+      if (nextVal === 1) switchTimeSlot('1');
+      else if (nextVal === 4) switchTimeSlot('4');
+      else switchTimeSlot('custom', nextVal);
     },
     { passive: false }
   );
 
   bindTouchVerticalScrubber(els.inputTime, (dir) => {
     const nextVal = Math.round(Math.min(120, Math.max(0.1, config.duration + dir * 0.1)) * 10) / 10;
-    switchTimeSlot('custom', nextVal);
+    if (nextVal === 1) switchTimeSlot('1');
+    else if (nextVal === 4) switchTimeSlot('4');
+    else switchTimeSlot('custom', nextVal);
   });
 
   els.inputTime.addEventListener('input', () => {
@@ -14952,7 +15278,12 @@
     const maxCnt = config.cardNoRepeat ? 52 : 208;
     const next = Math.min(maxCnt, Math.max(1, (Number(config.cardCount) || 12) + delta));
     if (next === config.cardCount) return;
+    if (runtime.phase === 'EDITOR') {
+      pushEditorUndoSnapshot(captureEditorSnapshot());
+    }
     config.cardCount = next;
+    refreshUntouchedEditorMatrixIfNeeded();
+    syncActivePanelMatch('cards');
     persistConfig();
     syncUI();
   }
@@ -15438,7 +15769,13 @@
       abortTrainingToIdle();
       const maxCnt = config.cardNoRepeat ? 52 : 208;
       const val = parseInt(els.inputCardsLength.value, 10);
-      config.cardCount = Number.isFinite(val) ? Math.min(maxCnt, Math.max(1, val)) : 12;
+      const next = Number.isFinite(val) ? Math.min(maxCnt, Math.max(1, val)) : 12;
+      if (runtime.phase === 'EDITOR' && next !== config.cardCount) {
+        pushEditorUndoSnapshot(captureEditorSnapshot());
+      }
+      config.cardCount = next;
+      refreshUntouchedEditorMatrixIfNeeded();
+      syncActivePanelMatch('cards');
       persistConfig();
       syncUI();
     });
@@ -15461,8 +15798,25 @@
     els.cardGroupBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         const val = Number(btn.dataset.cardGroup);
-        if (![1, 2, 3, 4].includes(val) || val === config.cardGrouping) return;
+        if (![1, 2, 3, 4].includes(val)) return;
+        if (runtime.phase === 'EDITOR' && config.discipline === 'cards') {
+          if (val === config.cardGrouping) return;
+          pushEditorUndoSnapshot(captureEditorSnapshot());
+          config.cardGrouping = val;
+          const newCount = Math.ceil(Math.max(1, Number(config.cardCount) || 12) / val);
+          const rebuilt = buildStandardSlots('cards', newCount, val, 'inline', getEditorStandardRefDims(newCount));
+          setEditorTargetSlots(rebuilt, { markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty });
+          syncActivePanelMatch('cards');
+          persistConfig();
+          syncUI();
+          if (runtime.editorEnteredFromStandard && !runtime.editorDirty) {
+            alignStandardMatrixToMeasuredGrid();
+          }
+          return;
+        }
+        if (val === config.cardGrouping && !config.cardPanelFree) return;
         abortTrainingToIdle();
+        config.cardPanelFree = false;
         config.cardGrouping = val;
         persistConfig();
         syncUI();
@@ -15822,6 +16176,37 @@
       openEditor();
     });
   }
+  if (els.btnOpenCardsEditor) {
+    els.btnOpenCardsEditor.addEventListener('click', () => {
+      if (runtime.phase === 'EDITOR') {
+        toggleEditor();
+        return;
+      }
+      if (!config.cardPanelFree) {
+        runtime.editorEnteredFromStandard = true;
+        runtime.editorDirty = false;
+        runtime.editorStandardBaseline = String(config.cardGrouping || 2);
+        config.cardPanelFree = true;
+        config.activeCardsPanelId = null;
+        if (!config.freeDraftSlotsByDiscipline) {
+          config.freeDraftSlotsByDiscipline = { decimals: null, binaries: null, hex: null, cards: null };
+        }
+        const cols = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+        const count = Math.ceil(Math.max(1, Number(config.cardCount) || 12) / cols);
+        config.freeDraftSlotsByDiscipline.cards = cloneSlots(
+          buildStandardSlots('cards', count, cols, 'inline', getEditorStandardRefDims())
+        );
+        persistConfig();
+        syncUI();
+      } else {
+        runtime.editorEnteredFromStandard = false;
+        runtime.editorDirty = true;
+        runtime.editorStandardBaseline = null;
+        syncUI();
+      }
+      openEditor();
+    });
+  }
   els.btnCloseEditor.addEventListener('click', goToIdle);
   if (els.btnCancelReorder) {
     els.btnCancelReorder.addEventListener('click', (e) => {
@@ -15948,7 +16333,8 @@
 
         const rawMeta = isPlainJsonObj(parsed.panel) ? parsed.panel : parsed;
         const importedPanelMeta = {};
-        if (disc === 'decimals') {
+
+    if (disc === 'decimals') {
           const impDecLen = Number(rawMeta.decimalLength);
           if (Number.isInteger(impDecLen) && impDecLen >= 1 && impDecLen <= 200) {
             importedPanelMeta.decimalLength = impDecLen;
@@ -15973,6 +16359,15 @@
           const impHexRows = Number(rawMeta.hexFreeRows);
           if ([1, 2, 3].includes(impHexRows)) {
             importedPanelMeta.hexFreeRows = impHexRows;
+          }
+        } else if (disc === 'cards') {
+          const impCardCnt = Number(rawMeta.cardCount);
+          if (Number.isInteger(impCardCnt) && impCardCnt >= 1 && impCardCnt <= 208) {
+            importedPanelMeta.cardCount = impCardCnt;
+          }
+          const impCardGrp = Number(rawMeta.cardGrouping);
+          if ([1, 2, 3, 4].includes(impCardGrp)) {
+            importedPanelMeta.cardGrouping = impCardGrp;
           }
         } else if (disc === 'binaries') {
           const impBinCount = Number(rawMeta.binaryChainCount);
@@ -16006,7 +16401,8 @@
           panels.push(importedPanelRef);
         }
 
-        if (disc === 'decimals') {
+
+    if (disc === 'decimals') {
           if ([1, 2, 3].includes(Number(importedPanelRef.decimalFreeBlockSize))) {
             config.decimalFreeBlockSize = Number(importedPanelRef.decimalFreeBlockSize);
             config.decimalCols = Number(importedPanelRef.decimalFreeBlockSize);
@@ -16028,6 +16424,11 @@
           }
           config.hexLength = getPanelTargetCount(importedPanelRef, 'hex');
           syncAllowedHexFromGroups();
+        } else if (disc === 'cards') {
+          if ([1, 2, 3, 4].includes(Number(importedPanelRef.cardGrouping))) {
+            config.cardGrouping = Number(importedPanelRef.cardGrouping);
+          }
+          config.cardCount = getPanelTargetCount(importedPanelRef, 'cards');
         } else if (disc === 'binaries') {
           config.binaryChainCount = getPanelTargetCount(importedPanelRef, 'binaries');
         }
@@ -17234,14 +17635,16 @@
         e.preventDefault();
         toggleZenPinned();
       } else if (normKey === (hk.panel || 'p')) {
-        if (config.mode !== 'casillero' && config.discipline !== 'cards') {
+        if (config.mode !== 'casillero') {
           e.preventDefault();
           const btn =
             config.discipline === 'decimals'
               ? els.btnOpenDecEditor
               : config.discipline === 'hex'
                 ? els.btnOpenHexEditor
-                : els.btnOpenBinEditor;
+                : config.discipline === 'cards'
+                  ? els.btnOpenCardsEditor
+                  : els.btnOpenBinEditor;
           if (btn) btn.click();
         }
       } else if (normKey === (hk.groups || 'a')) {

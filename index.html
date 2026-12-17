@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=145" />
+  <link rel="stylesheet" href="css/styles.css?v=151" />
   <script>
     (function () {
       try {
@@ -90,7 +90,7 @@
     </nav>
 
     <div class="top-actions">
-      <button id="btn-toggle-zen" class="history-tab-btn" title="Ocultar menús para entrenar sin distracciones">
+      <button id="btn-toggle-zen" class="history-tab-btn hidden" title="Ocultar menús para entrenar sin distracciones" aria-hidden="true">
         Modo Zen <kbd id="kbd-zen">Z</kbd>
       </button>
       <button id="btn-last-attempt" class="history-tab-btn" disabled title="Ver el intento inmediatamente anterior (solo Modo Rápido)">
@@ -610,7 +610,10 @@
         </section>
 
         <section class="control-group hide-in-casillero">
-          <label class="group-label">Agrupación visual</label>
+          <div class="label-row">
+            <label class="group-label">Agrupación visual</label>
+            <button type="button" id="btn-open-cards-editor" class="pool-settings-btn hide-in-casillero" title="Abrir editor de panel">Panel</button>
+          </div>
           <div class="segmented">
             <button type="button" class="cards-group-btn" data-card-group="1">1</button>
             <button type="button" class="cards-group-btn active" data-card-group="2">2</button>
@@ -815,7 +818,6 @@
           </div>
 
           <div class="groups-view-footer">
-            <span>Clic para marcar · Shift+clic (o mantén pulsado en móvil) para rango · Rangos con <code>-</code> y comas</span>
             <span id="groups-view-shown" class="groups-shown-info"></span>
           </div>
         </div>
@@ -1631,6 +1633,8 @@
           document.querySelectorAll('.cards-group-btn').forEach(function (b) {
             b.classList.toggle('active', Number(b.dataset.cardGroup) === cardGrp);
           });
+          var btnCardsEditor = document.getElementById('btn-open-cards-editor');
+          if (btnCardsEditor) btnCardsEditor.classList.toggle('has-custom-filter', Boolean(cfg.cardPanelFree));
           var isEstudioCards = cfg.mode === 'casillero';
           var poolTitle = document.getElementById('cards-pool-title');
           var suitsWrap = document.getElementById('cards-side-suits-wrap');
@@ -2079,7 +2083,32 @@
                     itemEl.className = matRows > 1 ? 'free-item is-matrix' : 'free-item';
                     itemEl.style.left = Math.max(0, Math.min(100, Number(pos.x) || 0)) + '%';
                     itemEl.style.top = Math.max(0, Math.min(100, Number(pos.y) || 0)) + '%';
-                    if (matRows > 1) {
+                    if (snap.disc === 'cards') {
+                      var grpWrap = document.createElement('span');
+                      grpWrap.className = 'cards-slot-group';
+                      var cModeF = snap.colorMode === 2 ? 2 : 4;
+                      var cSuitMeta = { S: { sym: '\u2660', cls: 'card-suit-dark' }, H: { sym: '\u2665', cls: 'card-suit-red' }, D: { sym: '\u2666', cls: cModeF === 4 ? 'card-suit-blue' : 'card-suit-red' }, C: { sym: '\u2663', cls: cModeF === 4 ? 'card-suit-green' : 'card-suit-dark' } };
+                      textStr.split(/\s+/).filter(Boolean).forEach(function (cidF) {
+                        var sidF = cidF.slice(-1);
+                        var rnkF = cidF.slice(0, -1);
+                        var tokF = document.createElement('span');
+                        tokF.className = 'card-token';
+                        var rSF = document.createElement('span');
+                        rSF.className = 'card-rank';
+                        rSF.textContent = rnkF;
+                        var sSF = document.createElement('span');
+                        sSF.className = 'card-suit ' + (cSuitMeta[sidF] ? cSuitMeta[sidF].cls : 'card-suit-dark');
+                        if (window.SpeedMemoryCardSuits) {
+                          sSF.innerHTML = window.SpeedMemoryCardSuits.renderIconHTML(sidF, cModeF);
+                        } else {
+                          sSF.textContent = cSuitMeta[sidF] ? cSuitMeta[sidF].sym : sidF;
+                        }
+                        tokF.appendChild(rSF);
+                        tokF.appendChild(sSF);
+                        grpWrap.appendChild(tokF);
+                      });
+                      itemEl.appendChild(grpWrap);
+                    } else if (matRows > 1) {
                       var matWrap = document.createElement('span');
                       matWrap.className = 'slot-matrix';
                       matWrap.style.setProperty('--matrix-cols', String(matCols));
@@ -2134,12 +2163,6 @@
                     var grpPill = document.createElement('span');
                     grpPill.className = 'card-group-pill';
                     for (var cg = 0; cg < cPerGroup && ci + cg < list.length; cg++) {
-                      if (cg > 0) {
-                        var sep = document.createElement('span');
-                        sep.className = 'card-group-sep';
-                        sep.textContent = '·';
-                        grpPill.appendChild(sep);
-                      }
                       var cid = String(list[ci + cg] || '');
                       var sid = cid.slice(-1);
                       var rnk = cid.slice(0, -1);
@@ -2213,6 +2236,6 @@
   <script src="js/stats.js?v=92"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=72"></script>
-  <script src="js/app.js?v=173"></script>
+  <script src="js/app.js?v=179"></script>
 </body>
 </html>
