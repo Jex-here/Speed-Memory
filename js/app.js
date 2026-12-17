@@ -7725,6 +7725,27 @@
     return formatCardSuitSeqHTML(code, config.cardColorMode);
   }
 
+  function formatCardRevealCodeHTML(code, subKey = getCardsGroupsContext().subKey) {
+    const baseHtml = formatCardStudyItemHTML(code, subKey);
+    if (!String(subKey || '').startsWith('suits')) return baseHtml;
+    const suitBits = window.CasilleroManager?.getCardSuitBits?.() || {
+      S: '00',
+      H: '01',
+      D: '10',
+      C: '11'
+    };
+    const bits = String(code || '')
+      .split('')
+      .map((sid) => suitBits[sid] || '00')
+      .join('');
+    if (!bits) return baseHtml;
+    const bitsHtml =
+      bits.length >= 6
+        ? `<span class="cas-drill-suit-bits is-stacked"><span>${escapeHtml(bits.slice(0, bits.length / 2))}</span><span>${escapeHtml(bits.slice(bits.length / 2))}</span></span>`
+        : `<span class="cas-drill-suit-bits">${escapeHtml(bits)}</span>`;
+    return `<span class="cas-drill-suit-reveal">${baseHtml}${bitsHtml}</span>`;
+  }
+
   function showNextCasDrillStimulus() {
     const d = runtime.casDrill;
     if (!d) return;
@@ -7845,7 +7866,7 @@
       if (els.casDrillRevCode) {
         els.casDrillRevCode.classList.remove('hidden');
         if (isCards) {
-          els.casDrillRevCode.innerHTML = formatCardStudyItemHTML(code, cardSubKey);
+          els.casDrillRevCode.innerHTML = formatCardRevealCodeHTML(code, cardSubKey);
         } else if (rows > 1) {
           const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
           els.casDrillRevCode.innerHTML = mat.html;
@@ -7878,7 +7899,7 @@
           const codeEl = document.createElement('div');
           codeEl.className = 'cas-drill-reveal-code';
           if (isCards) {
-            codeEl.innerHTML = formatCardStudyItemHTML(code, cardSubKey);
+            codeEl.innerHTML = formatCardRevealCodeHTML(code, cardSubKey);
           } else if (rows > 1) {
             const mat = formatSlotContentHTML(code, 0, config.discipline, cols, rows);
             codeEl.innerHTML = mat.html;
