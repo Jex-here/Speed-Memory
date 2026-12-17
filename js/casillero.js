@@ -2102,20 +2102,144 @@
   }
 
   const CARD_SUIT_SVG_PATHS = {
-    S: 'M12 2.2C9.1 5.9 4 10.1 4 14.3c0 2.6 2 4.5 4.4 4.5 1.3 0 2.4-.6 3.1-1.5-.2 1.6-.9 3.1-2.1 4.1h5.2c-1.2-1-1.9-2.5-2.1-4.1.7.9 1.8 1.5 3.1 1.5 2.4 0 4.4-1.9 4.4-4.5C20 10.1 14.9 5.9 12 2.2z',
-    H: 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
-    D: 'M12 2.2L19.5 12 12 21.8 4.5 12 12 2.2z',
-    C: 'M12 2.6a4.1 4.1 0 0 0-4.1 4.1c0 1.2.5 2.3 1.3 3a4.2 4.2 0 0 0-6.2 3.7A4.2 4.2 0 0 0 7.2 17.6c1.4 0 2.6-.7 3.4-1.7-.2 1.8-.9 3.4-2.1 4.5h7c-1.2-1.1-1.9-2.7-2.1-4.5.8 1 2 1.7 3.4 1.7a4.2 4.2 0 0 0 4.2-4.2 4.2 4.2 0 0 0-6.2-3.7c.8-.7 1.3-1.8 1.3-3A4.1 4.1 0 0 0 12 2.6z'
+    S: 'M12 2.2C9.4 6.1 4.4 9.5 4.4 13.7c0 2.4 1.8 4.1 4 4.1 1.3 0 2.4-.6 3.1-1.5-.2 2.1-.9 3.6-2.6 4.7h6.2c-1.7-1.1-2.4-2.6-2.6-4.7.7.9 1.8 1.5 3.1 1.5 2.2 0 4-1.7 4-4.1 0-4.2-5-7.6-7.6-11.5z',
+    H: 'M12 21.3C10.2 18.9 3.5 14.2 3.5 8.5c0-2.8 2-4.8 4.6-4.8 1.8 0 3.2 1.1 3.9 3.6.7-2.5 2.1-3.6 3.9-3.6 2.6 0 4.6 2 4.6 4.8 0 5.7-6.7 10.4-8.5 12.8z',
+    D: 'M12 2.2Q15.1 7.6 19.3 12 15.1 16.4 12 21.8 8.9 16.4 4.7 12 8.9 7.6 12 2.2z',
+    C: 'M12 2.8c-2 0-3.6 1.6-3.6 3.6 0 .8.3 1.5.7 2.1-.4-.1-.8-.2-1.2-.2-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.3 0 2.4-.6 3.1-1.6-.2 2.1-.9 3.6-2.5 4.7h7c-1.6-1.1-2.3-2.6-2.5-4.7.7 1 1.8 1.6 3.1 1.6 2.1 0 3.8-1.7 3.8-3.8s-1.7-3.8-3.8-3.8c-.4 0-.8.1-1.2.2.4-.6.7-1.3.7-2.1 0-2-1.6-3.6-3.6-3.6z'
+  };
+
+  const CARD_SUIT_IMG_CACHE = Object.create(null);
+
+  function getCardSuitHexColor(sid, colorMode) {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const isFour = Number(colorMode) === 4;
+    if (isFour) {
+      if (sid === 'H') return isLight ? '#dc2626' : '#f87171';
+      if (sid === 'D') return isLight ? '#0284c7' : '#38bdf8';
+      if (sid === 'C') return isLight ? '#059669' : '#34d399';
+      return isLight ? '#0f172a' : '#e2e8f0';
+    }
+    if (sid === 'H' || sid === 'D') return isLight ? '#dc2626' : '#f87171';
+    return isLight ? '#0f172a' : '#e2e8f0';
+  }
+
+  const CARD_SUIT_BOUNDS_CACHE = Object.create(null);
+
+  function measureSuitPathBounds(sid, path) {
+    if (CARD_SUIT_BOUNDS_CACHE[sid]) return CARD_SUIT_BOUNDS_CACHE[sid];
+    const mSize = 256;
+    const mc = document.createElement('canvas');
+    mc.width = mSize;
+    mc.height = mSize;
+    const mctx = mc.getContext('2d', { willReadFrequently: true });
+    if (!mctx) return null;
+    mctx.scale(mSize / 24, mSize / 24);
+    mctx.fillStyle = '#ffffff';
+    mctx.fill(new Path2D(path));
+    const data = mctx.getImageData(0, 0, mSize, mSize).data;
+    let minX = mSize;
+    let minY = mSize;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < mSize; y++) {
+      const rowOff = y * mSize * 4;
+      for (let x = 0; x < mSize; x++) {
+        if (data[rowOff + x * 4 + 3] > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+    const inv = 24 / mSize;
+    const bounds = {
+      minX: minX * inv,
+      maxX: (maxX + 1) * inv,
+      minY: minY * inv,
+      maxY: (maxY + 1) * inv
+    };
+    CARD_SUIT_BOUNDS_CACHE[sid] = bounds;
+    return bounds;
+  }
+
+  function getOversampledSuitDataUrl(sid, colorMode) {
+    const path = CARD_SUIT_SVG_PATHS[sid];
+    if (!path) return '';
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const cm = Number(colorMode) === 4 ? 4 : 2;
+    const cacheKey = `${isLight ? 'L' : 'D'}:${cm}:${sid}`;
+    if (CARD_SUIT_IMG_CACHE[cacheKey]) return CARD_SUIT_IMG_CACHE[cacheKey];
+    try {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || typeof Path2D === 'undefined') return '';
+      const color = getCardSuitHexColor(sid, cm);
+      const bounds = measureSuitPathBounds(sid, path);
+      if (bounds) {
+        const bw = bounds.maxX - bounds.minX;
+        const bh = bounds.maxY - bounds.minY;
+        const targetH = 208;
+        const targetMaxW = 220;
+        const pxScale = Math.min(targetH / bh, targetMaxW / bw);
+        const cx = (bounds.minX + bounds.maxX) / 2;
+        const cy = (bounds.minY + bounds.maxY) / 2;
+        ctx.translate(size / 2, size / 2);
+        ctx.scale(pxScale, pxScale);
+        ctx.translate(-cx, -cy);
+      } else {
+        ctx.scale(size / 24, size / 24);
+      }
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 1.6;
+      ctx.fill(new Path2D(path));
+      const url = canvas.toDataURL('image/png');
+      CARD_SUIT_IMG_CACHE[cacheKey] = url;
+      return url;
+    } catch {
+      return '';
+    }
+  }
+
+  function renderSuitIconHTML(sid, colorMode) {
+    const cm = Number(colorMode) === 4 ? 4 : 2;
+    const url = getOversampledSuitDataUrl(sid, cm);
+    if (url) {
+      return `<img class="card-suit-svg" src="${url}" data-suit="${sid}" data-cm="${cm}" alt="" aria-hidden="true" draggable="false" />`;
+    }
+    const path = CARD_SUIT_SVG_PATHS[sid];
+    return path
+      ? `<svg class="card-suit-svg" viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true"><path d="${path}"/></svg>`
+      : '';
+  }
+
+  function refreshSuitImagesForTheme() {
+    document.querySelectorAll('img.card-suit-svg[data-suit]').forEach((img) => {
+      const sid = img.getAttribute('data-suit');
+      const cm = Number(img.getAttribute('data-cm')) === 4 ? 4 : 2;
+      const url = getOversampledSuitDataUrl(sid, cm);
+      if (url && img.getAttribute('src') !== url) {
+        img.setAttribute('src', url);
+      }
+    });
+  }
+
+  window.SpeedMemoryCardSuits = {
+    PATHS: CARD_SUIT_SVG_PATHS,
+    getDataUrl: getOversampledSuitDataUrl,
+    renderIconHTML: renderSuitIconHTML,
+    refreshTheme: refreshSuitImagesForTheme
   };
 
   function formatSuitTokenHTML(sid) {
     const sObj = CARD_SUITS.find((s) => s.id === sid);
-    const path = CARD_SUIT_SVG_PATHS[sid];
-    const inner = path
-      ? `<svg class="card-suit-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${path}"/></svg>`
-      : sObj
-        ? sObj.symbol
-        : sid;
+    const cm = getCasCardColorMode();
+    const inner = renderSuitIconHTML(sid, cm) || (sObj ? sObj.symbol : sid);
     return `<span class="card-suit ${getCardSuitColorCls(sid)}">${inner}</span>`;
   }
 

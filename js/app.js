@@ -46,19 +46,22 @@
     return suitId === 'H' || suitId === 'D' ? 'card-suit-red' : 'card-suit-dark';
   }
 
-  const CARD_SUIT_SVG_PATHS = {
+  const CARD_SUIT_SVG_PATHS = window.SpeedMemoryCardSuits?.PATHS || {
     S: 'M12 2.2C9.4 6.1 4.4 9.5 4.4 13.7c0 2.4 1.8 4.1 4 4.1 1.3 0 2.4-.6 3.1-1.5-.2 2.1-.9 3.6-2.6 4.7h6.2c-1.7-1.1-2.4-2.6-2.6-4.7.7.9 1.8 1.5 3.1 1.5 2.2 0 4-1.7 4-4.1 0-4.2-5-7.6-7.6-11.5z',
     H: 'M12 21.3C10.2 18.9 3.5 14.2 3.5 8.5c0-2.8 2-4.8 4.6-4.8 1.8 0 3.2 1.1 3.9 3.6.7-2.5 2.1-3.6 3.9-3.6 2.6 0 4.6 2 4.6 4.8 0 5.7-6.7 10.4-8.5 12.8z',
-    D: 'M12 2.2L19.2 12 12 21.8 4.8 12 12 2.2z',
+    D: 'M12 2.2Q15.1 7.6 19.3 12 15.1 16.4 12 21.8 8.9 16.4 4.7 12 8.9 7.6 12 2.2z',
     C: 'M12 2.8c-2 0-3.6 1.6-3.6 3.6 0 .8.3 1.5.7 2.1-.4-.1-.8-.2-1.2-.2-2.1 0-3.8 1.7-3.8 3.8s1.7 3.8 3.8 3.8c1.3 0 2.4-.6 3.1-1.6-.2 2.1-.9 3.6-2.5 4.7h7c-1.6-1.1-2.3-2.6-2.5-4.7.7 1 1.8 1.6 3.1 1.6 2.1 0 3.8-1.7 3.8-3.8s-1.7-3.8-3.8-3.8c-.4 0-.8.1-1.2.2.4-.6.7-1.3.7-2.1 0-2-1.6-3.6-3.6-3.6z'
   };
 
   function formatCardSuitTokenHTML(suitId, colorMode = config?.cardColorMode) {
     const suit = CARD_SUITS.find((s) => s.id === suitId);
+    const sharedIcon = window.SpeedMemoryCardSuits?.renderIconHTML?.(suitId, colorMode);
     const path = CARD_SUIT_SVG_PATHS[suitId];
-    const icon = path
-      ? `<svg class="card-suit-svg" viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true"><path d="${path}"/></svg>`
-      : escapeHtml(suit ? suit.symbol : suitId);
+    const icon =
+      sharedIcon ||
+      (path
+        ? `<svg class="card-suit-svg" viewBox="0 0 24 24" fill="currentColor" shape-rendering="geometricPrecision" aria-hidden="true"><path d="${path}"/></svg>`
+        : escapeHtml(suit ? suit.symbol : suitId));
     return `<span class="card-suit ${getCardSuitColorCls(suitId, colorMode)}" aria-label="${suit ? suit.name : escapeHtml(suitId)}">${icon}</span>`;
   }
 
@@ -6657,6 +6660,8 @@
       document.documentElement.removeAttribute('data-theme');
     }
 
+    window.SpeedMemoryCardSuits?.refreshTheme?.();
+
     if (els.metaThemeColor) {
       els.metaThemeColor.setAttribute('content', isLight ? '#eef2f6' : '#0b0f17');
     }
@@ -6855,6 +6860,10 @@
 
     els.inputFontSize.value = config.fontSize;
     els.fontSizeVal.textContent = `${config.fontSize} px`;
+    if (els.views.CAS_DRILL) {
+      const scale = Math.max(0.35, Math.min(2.0, (Number(config.fontSize) || 64) / 64));
+      els.views.CAS_DRILL.style.setProperty('--cas-font-scale', scale.toFixed(3));
+    }
 
     els.sectionDecimals.classList.toggle('hidden', !isDec);
     els.sectionBinaries.classList.toggle('hidden', !isBin);
@@ -7745,6 +7754,10 @@
     }
 
     if (els.casDrillCode) {
+      if (els.views.CAS_DRILL) {
+        const scale = Math.max(0.35, Math.min(2.0, (Number(config.fontSize) || 64) / 64));
+        els.views.CAS_DRILL.style.setProperty('--cas-font-scale', scale.toFixed(3));
+      }
       els.casDrillCode.innerHTML = '';
       els.casDrillCode.classList.remove('hidden');
       els.casDrillCode.classList.toggle('is-multi', isMulti);
@@ -15491,6 +15504,10 @@
     config.fontSize = clamped;
     els.inputFontSize.value = config.fontSize;
     els.fontSizeVal.textContent = `${config.fontSize} px`;
+    if (els.views.CAS_DRILL) {
+      const scale = Math.max(0.35, Math.min(2.0, (Number(config.fontSize) || 64) / 64));
+      els.views.CAS_DRILL.style.setProperty('--cas-font-scale', scale.toFixed(3));
+    }
     persistConfig();
     if (!els.presetsPopover.classList.contains('hidden') && !runtime.renamingPresetId) {
       renderPresetsPopover();
