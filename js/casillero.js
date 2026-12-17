@@ -2229,17 +2229,21 @@
     });
   }
 
-  window.SpeedMemoryCardSuits = {
-    PATHS: CARD_SUIT_SVG_PATHS,
-    getDataUrl: getOversampledSuitDataUrl,
-    renderIconHTML: renderSuitIconHTML,
-    refreshTheme: refreshSuitImagesForTheme
-  };
+  if (!window.SpeedMemoryCardSuits) {
+    window.SpeedMemoryCardSuits = {
+      PATHS: CARD_SUIT_SVG_PATHS,
+      getDataUrl: getOversampledSuitDataUrl,
+      renderIconHTML: renderSuitIconHTML,
+      refreshTheme: refreshSuitImagesForTheme
+    };
+  }
 
   function formatSuitTokenHTML(sid) {
     const sObj = CARD_SUITS.find((s) => s.id === sid);
-    const cm = getCasCardColorMode();
-    const inner = renderSuitIconHTML(sid, cm) || (sObj ? sObj.symbol : sid);
+    const cm = getActiveCardColorMode();
+    const inner =
+      (window.SpeedMemoryCardSuits?.renderIconHTML || renderSuitIconHTML)(sid, cm) ||
+      (sObj ? sObj.symbol : sid);
     return `<span class="card-suit ${getCardSuitColorCls(sid)}">${inner}</span>`;
   }
 
@@ -2259,6 +2263,28 @@
   function getCardsSuitBitsMap() {
     return data.cards?.suitBits || { S: '00', H: '01', D: '10', C: '11' };
   }
+
+  function syncSuitBitsBootCache(bits) {
+    if (!bits || typeof bits !== 'object') return;
+    try {
+      localStorage.setItem('speed_memory_card_suit_bits', JSON.stringify(bits));
+    } catch {}
+  }
+
+  try {
+    const cachedBitsRaw = localStorage.getItem('speed_memory_card_suit_bits');
+    if (cachedBitsRaw) {
+      const parsedBits = JSON.parse(cachedBitsRaw);
+      if (parsedBits && typeof parsedBits === 'object') {
+        if (!data.cards) data.cards = createDefaultCards();
+        ['S', 'H', 'D', 'C'].forEach((sid) => {
+          if (typeof parsedBits[sid] === 'string' && /^[01]{2}$/.test(parsedBits[sid])) {
+            data.cards.suitBits[sid] = parsedBits[sid];
+          }
+        });
+      }
+    }
+  } catch {}
 
   function getCardSuitBitConflicts(suitBits = getCardsSuitBitsMap()) {
     const byBits = new Map();
@@ -2720,6 +2746,7 @@
         if (clean.length === 2) {
           if (!data.cards) data.cards = createDefaultCards();
           data.cards.suitBits[inp.dataset.dbit] = clean;
+          syncSuitBitsBootCache(data.cards.suitBits);
           ui.cardsQuadFilter = '';
           scheduleSave();
         }
@@ -3000,6 +3027,7 @@
             const clean = inp.value.replace(/[^01]/g, '').slice(0, 2);
             if (clean.length === 2) {
               cardsData.suitBits[s.id] = clean;
+              syncSuitBitsBootCache(cardsData.suitBits);
               ui.cardsQuadFilter = '';
               scheduleSave();
             }
@@ -3559,6 +3587,7 @@
   async function loadFromDB() {
     const saved = await window.SpeedMemoryDB.get('casillero', null);
     data = loadLocalStorageData(saved);
+    syncSuitBitsBootCache(data.cards?.suitBits);
   }
 
   async function init() {

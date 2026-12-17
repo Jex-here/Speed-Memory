@@ -15374,23 +15374,15 @@
       btn.addEventListener('click', () => {
         const nextMode = Number(btn.dataset.cardColors) === 2 ? 2 : 4;
         if (nextMode === Number(config.cardColorMode)) return;
+        abortTrainingToIdle();
         config.cardColorMode = nextMode;
         persistConfig();
         syncUI();
+        if (runtime.phase === 'GROUPS') {
+          renderGroupsView();
+        }
         if (window.CasilleroManager && typeof window.CasilleroManager.refresh === 'function') {
           window.CasilleroManager.refresh();
-        }
-        if (runtime.phase === 'CAS_DRILL' && runtime.casDrill) {
-          if (runtime.casDrill.stage === 'STIMULUS') {
-            const d = runtime.casDrill;
-            const tempElapsed = performance.now() - d.startTime;
-            showNextCasDrillStimulus();
-            d.startTime = performance.now() - tempElapsed;
-          } else {
-            revealCasilleroDrill();
-          }
-        } else if (runtime.phase === 'RECALL' && config.discipline === 'cards') {
-          renderCardsRecallUI();
         }
       });
     });
@@ -17512,6 +17504,8 @@
 
       if (!hydratedFromCache || beforeSig !== afterSig) {
         syncUI();
+      } else if (config.discipline === 'cards') {
+        renderCardsSidebarPool();
       }
     } finally {
       document.documentElement.classList.remove('app-first-load');
