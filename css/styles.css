@@ -7967,6 +7967,17 @@ html[data-theme="light"] .groups-view-grid-wrap {
   height: 0.94em;
   display: block;
   flex-shrink: 0;
+  filter: drop-shadow(0 0 0.35px currentColor);
+}
+
+.cas-drill-code:not(.is-multi) .card-suit-seq {
+  gap: 0.16em;
+}
+
+.cas-drill-code:not(.is-multi) .card-suit-seq .card-suit-svg {
+  width: 1.12em;
+  height: 1.12em;
+  filter: drop-shadow(0 0 0.5px currentColor);
 }
 
 .card-token .card-suit-svg {
