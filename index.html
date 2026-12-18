@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=151" />
+  <link rel="stylesheet" href="css/styles.css?v=156" />
   <script>
     (function () {
       try {
@@ -597,10 +597,16 @@
         <section class="control-group hide-in-casillero">
           <div class="label-row">
             <label class="group-label">Cantidad de cartas</label>
-            <label class="cards-norepeat-toggle" title="No repetir ninguna carta en el mismo intento (máx. según cartas activas)">
-              <input type="checkbox" id="chk-cards-norepeat" checked />
-              <span>Sin repetir</span>
-            </label>
+            <div
+              id="cards-repeat-toggle"
+              class="segmented compact-seg cards-repeat-toggle"
+              role="group"
+              aria-label="Repetición de cartas"
+              title="No se repiten cartas"
+            >
+              <button type="button" class="cards-repeat-btn" data-cards-no-repeat="false" aria-pressed="false">Repetir</button>
+              <button type="button" class="cards-repeat-btn active" data-cards-no-repeat="true" aria-pressed="true">Sin repetir</button>
+            </div>
           </div>
           <div class="stepper">
             <button id="btn-cards-len-dec" class="step-btn" type="button">−</button>
@@ -995,12 +1001,51 @@
           <div id="cards-recall-slots" class="cards-recall-slots"></div>
           <div class="cards-recall-pad">
             <div class="cards-recall-pad-head">
-              <span>1. Elige valor <span id="cards-pending-rank" class="cards-pending-rank hidden"></span></span>
-              <button type="button" id="btn-cards-recall-undo" class="auto-btn">Borrar última</button>
+              <div class="cards-recall-method-control">
+                <span class="cards-recall-method-label">Rellenar con</span>
+                <div id="cards-recall-method-group" class="segmented compact-seg cards-recall-method-seg" role="group" aria-label="Forma de responder">
+                  <button type="button" class="cards-recall-method-btn" data-card-recall="keyboard" title="Responder con la carta: número y palo">Simple</button>
+                  <button type="button" class="cards-recall-method-btn" data-card-recall="cas52" title="Responder según el casillero de 52 cartas">52</button>
+                  <button type="button" class="cards-recall-method-btn" data-card-recall="pao" title="Responder según el método PAO">PAO</button>
+                  <button type="button" class="cards-recall-method-btn" data-card-recall="palos4" title="Responder según el método de 4 palos y dos pares">4p·2·2</button>
+                </div>
+              </div>
+              <div id="cards-recall-mode-seg" class="segmented compact-seg cards-recall-mode-seg hidden" role="group" aria-label="Modo de entrada">
+                <button type="button" id="btn-cards-mode-cas" class="cards-input-mode-btn">Casillero</button>
+                <button type="button" id="btn-cards-mode-kbd" class="cards-input-mode-btn active">Teclado</button>
+              </div>
+              <span id="cards-recall-phase-pill" class="cards-recall-phase-pill hidden"></span>
+              <span id="cards-pending-rank" class="cards-pending-rank hidden"></span>
+              <div class="cards-recall-head-actions">
+                <button type="button" id="btn-cards-recall-keys" class="auto-btn">⚙ Teclas</button>
+                <button type="button" id="btn-cards-recall-undo" class="auto-btn">Borrar última</button>
+              </div>
             </div>
-            <div id="cards-recall-ranks" class="cards-recall-ranks"></div>
-            <span class="cards-recall-suits-hint">2. Pulsa el palo (teclas P · C · D · T)</span>
-            <div id="cards-recall-suits" class="cards-recall-suits"></div>
+            <div id="cards-recall-keys-drawer" class="cards-keys-drawer hidden">
+              <div class="cards-keys-presets">
+                <span class="subtle">Preset:</span>
+                <button type="button" class="auto-btn" data-suit-preset="CPDT">C·P·D·T</button>
+                <button type="button" class="auto-btn" data-suit-preset="QWER">Q·W·E·R</button>
+                <button type="button" class="auto-btn" data-suit-preset="ASDF">A·S·D·F</button>
+              </div>
+              <div id="cards-keys-map" class="cards-keys-map"></div>
+            </div>
+            <div id="cards-recall-kbd-pad">
+              <div id="cards-recall-ranks" class="cards-recall-ranks"></div>
+              <div id="cards-recall-suits" class="cards-recall-suits"></div>
+            </div>
+            <div id="cards-recall-cas-pad" class="cards-cas-pad hidden">
+              <div id="cards-cas-steps" class="cards-cas-steps"></div>
+              <input
+                type="text"
+                id="cards-cas-input"
+                class="cards-cas-input"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Escribe consonantes o palabra..."
+              />
+              <div id="cards-cas-matches" class="cards-cas-matches"></div>
+            </div>
           </div>
         </div>
         <button type="button" id="btn-mobile-show-numpad" class="mobile-keyboard-switch-btn hidden">
@@ -1627,8 +1672,16 @@
           });
           var inputCardsLen = document.getElementById('input-cards-length');
           if (inputCardsLen && cfg.cardCount != null) inputCardsLen.value = cfg.cardCount;
-          var chkNoRep = document.getElementById('chk-cards-norepeat');
-          if (chkNoRep && cfg.cardNoRepeat !== undefined) chkNoRep.checked = Boolean(cfg.cardNoRepeat);
+          var cardNoRepeat = cfg.cardNoRepeat !== false;
+          var repeatToggle = document.getElementById('cards-repeat-toggle');
+          if (repeatToggle) {
+            repeatToggle.title = cardNoRepeat ? 'No se repiten cartas' : 'Se pueden repetir cartas';
+          }
+          document.querySelectorAll('.cards-repeat-btn').forEach(function (b) {
+            var selected = (b.dataset.cardsNoRepeat === 'true') === cardNoRepeat;
+            b.classList.toggle('active', selected);
+            b.setAttribute('aria-pressed', selected ? 'true' : 'false');
+          });
           var cardGrp = [1, 2, 3, 4].indexOf(Number(cfg.cardGrouping)) !== -1 ? Number(cfg.cardGrouping) : 2;
           document.querySelectorAll('.cards-group-btn').forEach(function (b) {
             b.classList.toggle('active', Number(b.dataset.cardGroup) === cardGrp);
@@ -2232,10 +2285,10 @@
 
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
-  <script src="js/casillero.js?v=97"></script>
+  <script src="js/casillero.js?v=98"></script>
   <script src="js/stats.js?v=92"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=72"></script>
-  <script src="js/app.js?v=179"></script>
+  <script src="js/app.js?v=184"></script>
 </body>
 </html>

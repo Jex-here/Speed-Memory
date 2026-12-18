@@ -555,6 +555,8 @@
     cardCount: 12,
     cardNoRepeat: true,
     cardGrouping: 2, // 1 | 2 | 3 | 4
+    cardRecallMethod: 'keyboard', // 'keyboard' | 'cas52' | 'pao' | 'palos4'
+    cardSuitKeys: { S: 'P', H: 'C', D: 'D', C: 'T' },
     cardPanelFree: false,
     activeCardsPanelId: null,
     allowedCards: null,
@@ -592,7 +594,11 @@
     fullSequence: '',
     lastAttempt: null,
     cardRecallEntered: [],
+    cardRecallCards: [],
+    cardRecallBlockWords: [],
     cardRecallPendingRank: null,
+    cardRecallActiveInput: 'keyboard',
+    cardRecallKeysOpen: false,
     draftSlots: null,
     selectedSlots: new Set(),
     editorZoom: 1,
@@ -807,7 +813,8 @@
     btnCardsLenDec: document.getElementById('btn-cards-len-dec'),
     btnCardsLenInc: document.getElementById('btn-cards-len-inc'),
     inputCardsLength: document.getElementById('input-cards-length'),
-    chkCardsNoRepeat: document.getElementById('chk-cards-norepeat'),
+    cardsRepeatToggle: document.getElementById('cards-repeat-toggle'),
+    cardsRepeatBtns: document.querySelectorAll('.cards-repeat-btn'),
     cardGroupBtns: document.querySelectorAll('.cards-group-btn'),
     btnOpenCardsEditor: document.getElementById('btn-open-cards-editor'),
     cardsPoolTitle: document.getElementById('cards-pool-title'),
@@ -822,12 +829,25 @@
     cardsRanksPool: document.getElementById('cards-ranks-pool'),
 
     // Recall Cartas
+    cardsRecallMethodBtns: document.querySelectorAll('.cards-recall-method-btn'),
     cardsRecallWrap: document.getElementById('cards-recall-wrap'),
     cardsRecallSlots: document.getElementById('cards-recall-slots'),
+    cardsRecallModeSeg: document.getElementById('cards-recall-mode-seg'),
+    btnCardsModeCas: document.getElementById('btn-cards-mode-cas'),
+    btnCardsModeKbd: document.getElementById('btn-cards-mode-kbd'),
+    cardsRecallPhasePill: document.getElementById('cards-recall-phase-pill'),
     cardsPendingRank: document.getElementById('cards-pending-rank'),
+    btnCardsRecallKeys: document.getElementById('btn-cards-recall-keys'),
     btnCardsRecallUndo: document.getElementById('btn-cards-recall-undo'),
+    cardsRecallKeysDrawer: document.getElementById('cards-recall-keys-drawer'),
+    cardsKeysMap: document.getElementById('cards-keys-map'),
+    cardsRecallKbdPad: document.getElementById('cards-recall-kbd-pad'),
     cardsRecallRanks: document.getElementById('cards-recall-ranks'),
     cardsRecallSuits: document.getElementById('cards-recall-suits'),
+    cardsRecallCasPad: document.getElementById('cards-recall-cas-pad'),
+    cardsCasSteps: document.getElementById('cards-cas-steps'),
+    cardsCasInput: document.getElementById('cards-cas-input'),
+    cardsCasMatches: document.getElementById('cards-cas-matches'),
 
     // Vistas
     views: {
@@ -1374,6 +1394,9 @@
       const cardGrouping = [1, 2, 3, 4].includes(Number(profile.cardGrouping))
         ? Number(profile.cardGrouping)
         : DEFAULT_CONFIG.cardGrouping;
+      const cardRecallMethod = ['keyboard', 'cas52', 'pao', 'palos4'].includes(profile.cardRecallMethod)
+        ? profile.cardRecallMethod
+        : 'keyboard';
       return JSON.stringify({
         disc,
         duration,
@@ -1388,6 +1411,7 @@
         cardCount,
         cardNoRepeat,
         cardGrouping,
+        cardRecallMethod,
         allowedCards: sanitizeCardsSubset(profile.allowedCards, ALL_CARDS_52),
         allowedCardRanks: sanitizeCardsSubset(profile.allowedCardRanks, CARD_RANKS),
         allowedCardRankPairs: sanitizeCardsSubset(profile.allowedCardRankPairs, ALL_CARD_RANK_PAIRS),
@@ -1530,6 +1554,7 @@
         cardCount: DEFAULT_CONFIG.cardCount,
         cardNoRepeat: DEFAULT_CONFIG.cardNoRepeat,
         cardGrouping: DEFAULT_CONFIG.cardGrouping,
+        cardRecallMethod: 'keyboard',
         cardPanelFree: false,
         activeCardsPanelId: null,
         allowedCards: null,
@@ -1778,6 +1803,9 @@
       ) {
         out.cardGrouping = Number(profile.cardGrouping);
       }
+      if (['cas52', 'pao', 'palos4'].includes(profile.cardRecallMethod)) {
+        out.cardRecallMethod = profile.cardRecallMethod;
+      }
       if (profile.cardPanelFree === true) {
         out.cardPanelFree = true;
       }
@@ -1970,6 +1998,9 @@
       expanded.cardGrouping = [1, 2, 3, 4].includes(Number(profile.cardGrouping))
         ? Number(profile.cardGrouping)
         : def.cardGrouping;
+      expanded.cardRecallMethod = ['keyboard', 'cas52', 'pao', 'palos4'].includes(profile.cardRecallMethod)
+        ? profile.cardRecallMethod
+        : 'keyboard';
       expanded.cardPanelFree = Boolean(profile.cardPanelFree);
       expanded.activeCardsPanelId = sanitizeSafeId(profile.activeCardsPanelId);
       expanded.allowedCards = sanitizeCardsSubset(profile.allowedCards, ALL_CARDS_52);
@@ -2029,6 +2060,7 @@
       'cardCount',
       'cardNoRepeat',
       'cardGrouping',
+      'cardRecallMethod',
       'cardPanelFree',
       'activeCardsPanelId',
       'duration',
@@ -2327,6 +2359,7 @@
         cardCount: DEFAULT_CONFIG.cardCount,
         cardNoRepeat: DEFAULT_CONFIG.cardNoRepeat,
         cardGrouping: DEFAULT_CONFIG.cardGrouping,
+        cardRecallMethod: 'keyboard',
         cardPanelFree: false,
         activeCardsPanelId: null,
         allowedCards: null,
@@ -2421,6 +2454,7 @@
         cardCount: config.cardCount,
         cardNoRepeat: config.cardNoRepeat,
         cardGrouping: config.cardGrouping,
+        cardRecallMethod: config.cardRecallMethod || 'keyboard',
         cardPanelFree: Boolean(config.cardPanelFree),
         activeCardsPanelId: config.activeCardsPanelId,
         freeDraftSlots: Array.isArray(config.freeDraftSlotsByDiscipline?.cards)
@@ -2604,6 +2638,9 @@
       if ([1, 2, 3, 4].includes(Number(profile.cardGrouping))) {
         config.cardGrouping = Number(profile.cardGrouping);
       }
+      config.cardRecallMethod = ['keyboard', 'cas52', 'pao', 'palos4'].includes(profile.cardRecallMethod)
+        ? profile.cardRecallMethod
+        : 'keyboard';
       config.cardPanelFree = Boolean(profile.cardPanelFree);
       if ('activeCardsPanelId' in profile) {
         config.activeCardsPanelId = sanitizeSafeId(profile.activeCardsPanelId);
@@ -2711,6 +2748,7 @@
 
   function switchTimeSlot(targetSlot, overrideDuration = null) {
     abortTrainingToIdle();
+    const modeBeforeTimeChange = config.mode;
     const disc = config.discipline;
     const prevSlot = getActiveTimeSlot(disc);
 
@@ -2733,6 +2771,8 @@
         config.activePresetIdByDiscipline[disc] = null;
       }
     }
+
+    config.mode = modeBeforeTimeChange;
 
     if (targetSlot === '1') {
       config.duration = 1;
@@ -2849,6 +2889,16 @@
     merged.cardGrouping = [1, 2, 3, 4].includes(Number(saved.cardGrouping))
       ? Number(saved.cardGrouping)
       : DEFAULT_CONFIG.cardGrouping;
+    merged.cardRecallMethod = ['keyboard', 'cas52', 'pao', 'palos4'].includes(saved.cardRecallMethod)
+      ? saved.cardRecallMethod
+      : 'keyboard';
+    merged.cardSuitKeys = { ...DEFAULT_CONFIG.cardSuitKeys };
+    if (isPlainJsonObj(saved.cardSuitKeys)) {
+      CARD_SUIT_IDS.forEach((sid) => {
+        const k = typeof saved.cardSuitKeys[sid] === 'string' ? saved.cardSuitKeys[sid].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 1) : '';
+        if (k) merged.cardSuitKeys[sid] = k;
+      });
+    }
     merged.cardPanelFree = Boolean(saved.cardPanelFree);
     merged.activeCardsPanelId = sanitizeSafeId(saved.activeCardsPanelId);
     merged.allowedCards = sanitizeCardsSubset(saved.allowedCards, ALL_CARDS_52);
@@ -5765,8 +5815,8 @@
     const gapEmY = 0.42;
     const mobile = isMobileViewport();
     const maxColsByGrp = mobile
-      ? (grp === 1 ? 4 : 2)
-      : (grp === 1 ? 12 : grp === 2 ? 6 : grp === 3 ? 5 : 4);
+      ? (grp === 1 ? 4 : grp === 4 ? 3 : 2)
+      : (grp === 1 ? 12 : grp === 2 ? 6 : grp === 3 ? 5 : 3);
     const maxColsAllowed = Math.min(maxColsByGrp, safeCount);
     let best = null;
     for (let cols = 1; cols <= maxColsAllowed; cols++) {
@@ -5776,7 +5826,7 @@
       const fsFitW = (refW * 0.9) / totalEmW;
       const fsFitH = (refH * 0.84) / totalEmH;
       const fs = Math.max(10, Math.min(maxFs, Math.floor(Math.min(fsFitW, fsFitH) * 2) / 2));
-      if (!best || fs > best.fontSize + 0.25 || (Math.abs(fs - best.fontSize) <= 0.25 && cols < best.numCols)) {
+      if (!best || fs > best.fontSize + 0.25 || (Math.abs(fs - best.fontSize) <= 0.25 && cols > best.numCols)) {
         best = { numCols: cols, numRows: rows, fontSize: fs };
       }
     }
@@ -6009,7 +6059,7 @@
       neededCount,
       undefined,
       undefined,
-      getEditorStandardRefDims()
+      getEditorStandardRefDims(neededCount)
     );
     if (!Array.isArray(slots) || slots.length === 0) {
       return freshLayout;
@@ -6039,7 +6089,7 @@
       if (activePanel && Array.isArray(activePanel.slots) && activePanel.slots.length > 0) {
         working = cloneSlots(activePanel.slots);
       } else {
-        working = buildStandardSlots(disc, count, undefined, undefined, getEditorStandardRefDims());
+        working = buildStandardSlots(disc, count, undefined, undefined, getEditorStandardRefDims(count));
       }
       config.freeDraftSlotsByDiscipline[disc] = working;
     }
@@ -7190,8 +7240,18 @@
           btn.classList.toggle('active', btn.dataset.cardStudy === config.cardStudyTarget)
         );
       }
-      if (els.chkCardsNoRepeat) {
-        els.chkCardsNoRepeat.checked = Boolean(config.cardNoRepeat);
+      if (els.cardsRepeatBtns) {
+        const cardNoRepeat = Boolean(config.cardNoRepeat);
+        els.cardsRepeatBtns.forEach((btn) => {
+          const selected = (btn.dataset.cardsNoRepeat === 'true') === cardNoRepeat;
+          btn.classList.toggle('active', selected);
+          btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
+      }
+      if (els.cardsRepeatToggle) {
+        els.cardsRepeatToggle.title = config.cardNoRepeat
+          ? 'No se repiten cartas'
+          : 'Se pueden repetir cartas';
       }
       if (els.inputCardsLength) {
         els.inputCardsLength.max = config.cardNoRepeat ? '52' : '208';
@@ -7205,6 +7265,7 @@
           btn.classList.toggle('active', Number(btn.dataset.cardGroup) === Number(config.cardGrouping))
         );
       }
+      updateCardsRecallMethodUI();
       renderCardsSidebarPool();
       updateCardsGroupsButtonState();
     }
@@ -9322,17 +9383,292 @@
     }
   }
 
+  function getCardSuitKeyMap() {
+    return { ...DEFAULT_CONFIG.cardSuitKeys, ...(config.cardSuitKeys || {}) };
+  }
+
+  function getCardsRecallMethodAvailability() {
+    const dicts = window.CasilleroManager?.getCardsRecallDicts?.() || {
+      cards52: [],
+      pao: [],
+      suitQuads: [],
+      rankPairs: []
+    };
+    const grp = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+    const can52 = dicts.cards52.length > 0;
+    const canPao = grp === 3 && dicts.pao.length > 0;
+    const canPalos4 = grp === 4 && dicts.suitQuads.length > 0 && dicts.rankPairs.length > 0;
+    return {
+      dicts,
+      keyboard: { ok: true, reason: '' },
+      cas52: { ok: can52, reason: can52 ? '' : 'Rellena el casillero de 52 cartas' },
+      pao: {
+        ok: canPao,
+        reason: grp !== 3 ? 'PAO requiere agrupación 3' : 'Rellena el casillero PAO'
+      },
+      palos4: {
+        ok: canPalos4,
+        reason:
+          grp !== 4
+            ? 'Palos·Par·Par requiere agrupación 4'
+            : 'Rellena Cuartetos de palos y Pares de números'
+      }
+    };
+  }
+
+  function getEffectiveCardRecallMethod() {
+    const avail = getCardsRecallMethodAvailability();
+    const m = config.cardRecallMethod || 'keyboard';
+    return avail[m]?.ok ? m : 'keyboard';
+  }
+
+  function updateCardsRecallMethodUI() {
+    if (!els.cardsRecallMethodBtns) return;
+    const avail = getCardsRecallMethodAvailability();
+    const eff = getEffectiveCardRecallMethod();
+    els.cardsRecallMethodBtns.forEach((btn) => {
+      const m = btn.dataset.cardRecall;
+      const info = avail[m] || { ok: false, reason: '' };
+      btn.disabled = !info.ok;
+      btn.title = info.ok ? '' : info.reason;
+      btn.classList.toggle('active', m === eff);
+    });
+  }
+
+  function syncCardRecallEnteredFromCards() {
+    const cards = runtime.cardRecallCards || [];
+    runtime.cardRecallEntered = cards.map((c) => (c && c.rank && c.suit ? c.rank + c.suit : ''));
+    while (
+      runtime.cardRecallEntered.length > 0 &&
+      !runtime.cardRecallEntered[runtime.cardRecallEntered.length - 1]
+    ) {
+      runtime.cardRecallEntered.pop();
+    }
+  }
+
+  function getFilledCardRecallCount() {
+    return (runtime.cardRecallCards || []).filter((c) => c && c.rank && c.suit).length;
+  }
+
+  function getCardRecallNextCursor() {
+    return (runtime.cardRecallCards || []).findIndex((c) => !c || !c.rank || !c.suit);
+  }
+
+  function getCardCasBlockState(method) {
+    const cards = runtime.cardRecallCards || [];
+    const total = cards.length;
+    if (method === 'palos4') {
+      for (let b = 0; b < total; b += 4) {
+        const bIdx = Math.floor(b / 4);
+        const end = Math.min(total, b + 4);
+        const needSuits = cards.slice(b, end).some((c) => !c.suit);
+        if (needSuits) return { blockStart: b, bIdx, step: 'quad', end };
+        if (b + 1 < end && (!cards[b].rank || !cards[b + 1].rank)) {
+          return { blockStart: b, bIdx, step: 'p1', end };
+        }
+        if (b + 2 < end) {
+          const needP2 = cards.slice(b + 2, end).some((c) => !c.rank);
+          if (needP2) return { blockStart: b, bIdx, step: 'p2', end };
+        }
+      }
+      return { blockStart: -1, bIdx: -1, step: 'done', end: total };
+    }
+    if (method === 'pao') {
+      for (let b = 0; b < total; b += 3) {
+        const bIdx = Math.floor(b / 3);
+        const end = Math.min(total, b + 3);
+        if (b < end && (!cards[b].rank || !cards[b].suit)) return { blockStart: b, bIdx, step: 'p', end };
+        if (b + 1 < end && (!cards[b + 1].rank || !cards[b + 1].suit)) return { blockStart: b, bIdx, step: 'a', end };
+        if (b + 2 < end && (!cards[b + 2].rank || !cards[b + 2].suit)) return { blockStart: b, bIdx, step: 'o', end };
+      }
+      return { blockStart: -1, bIdx: -1, step: 'done', end: total };
+    }
+    const idx = cards.findIndex((c) => !c.rank || !c.suit);
+    return idx === -1
+      ? { blockStart: -1, bIdx: -1, step: 'done', end: total }
+      : { blockStart: idx, bIdx: idx, step: 'card', end: idx + 1 };
+  }
+
+  function extractRecallConsonants(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z]/g, '')
+      .replace(/[aeiou]/g, '');
+  }
+
+  function applyCardsCasEntry(entry) {
+    const method = getEffectiveCardRecallMethod();
+    const st = getCardCasBlockState(method);
+    if (st.step === 'done') return;
+    const cards = runtime.cardRecallCards;
+    if (!runtime.cardRecallBlockWords[st.bIdx]) {
+      runtime.cardRecallBlockWords[st.bIdx] = {};
+    }
+    const bw = runtime.cardRecallBlockWords[st.bIdx];
+    if (method === 'palos4') {
+      if (st.step === 'quad') {
+        entry.code.split('').forEach((sid, k) => {
+          if (st.blockStart + k < cards.length) cards[st.blockStart + k].suit = sid;
+        });
+        bw.quad = entry.word;
+      } else if (st.step === 'p1') {
+        const [r1, r2] = entry.code.split('|');
+        if (st.blockStart < cards.length) cards[st.blockStart].rank = r1;
+        if (st.blockStart + 1 < cards.length) cards[st.blockStart + 1].rank = r2;
+        bw.p1 = entry.word;
+      } else if (st.step === 'p2') {
+        const [r3, r4] = entry.code.split('|');
+        if (st.blockStart + 2 < cards.length) cards[st.blockStart + 2].rank = r3;
+        if (st.blockStart + 3 < cards.length) cards[st.blockStart + 3].rank = r4;
+        bw.p2 = entry.word;
+      }
+    } else if (method === 'pao') {
+      const offset = st.step === 'p' ? 0 : st.step === 'a' ? 1 : 2;
+      const idx = st.blockStart + offset;
+      if (idx < cards.length) {
+        cards[idx] = { rank: entry.code.slice(0, -1), suit: entry.code.slice(-1) };
+      }
+      bw[st.step] = entry.word;
+    } else if (method === 'cas52') {
+      const idx = st.blockStart;
+      if (idx < cards.length) {
+        cards[idx] = { rank: entry.code.slice(0, -1), suit: entry.code.slice(-1) };
+      }
+    }
+    syncCardRecallEnteredFromCards();
+    if (els.cardsCasInput) els.cardsCasInput.value = '';
+    renderCardsRecallUI();
+    updateAnswerCounter();
+    if (els.cardsCasInput && runtime.cardRecallActiveInput === 'casillero') {
+      els.cardsCasInput.focus();
+    }
+  }
+
+  function renderCardsCasMatches() {
+    if (!els.cardsCasMatches || !els.cardsCasInput) return;
+    const method = getEffectiveCardRecallMethod();
+    const st = getCardCasBlockState(method);
+    els.cardsCasMatches.innerHTML = '';
+    if (st.step === 'done') return;
+    const dicts = getCardsRecallMethodAvailability().dicts;
+    let list = [];
+    if (method === 'palos4') {
+      list = st.step === 'quad' ? dicts.suitQuads : dicts.rankPairs;
+    } else if (method === 'pao') {
+      list = dicts.pao
+        .filter((e) => e[st.step])
+        .map((e) => ({ code: e.code, word: e[st.step], cons: e[`${st.step}Cons`] }));
+    } else if (method === 'cas52') {
+      list = dicts.cards52;
+    }
+    const raw = els.cardsCasInput.value.trim();
+    const qCons = extractRecallConsonants(raw);
+    const qLower = raw.toLowerCase();
+    const filtered = raw
+      ? list.filter(
+          (it) =>
+            (qCons && it.cons.startsWith(qCons)) ||
+            it.word.toLowerCase().startsWith(qLower)
+        )
+      : [];
+    if (raw.length >= 2) {
+      const exact = list.filter(
+        (it) => (qCons && it.cons === qCons) || it.word.toLowerCase() === qLower
+      );
+      if (exact.length === 1 && filtered.length === 1) {
+        applyCardsCasEntry(exact[0]);
+        return;
+      }
+    }
+    filtered.slice(0, 8).forEach((it) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'cards-cas-match-chip';
+      let visual = '';
+      if (method === 'palos4' && st.step === 'quad') {
+        visual = formatCardSuitSeqHTML(it.code, config.cardColorMode);
+      } else if (method === 'palos4') {
+        visual = escapeHtml(it.code.replace('|', ' · '));
+      } else {
+        visual = formatCardTokenHTML(it.code, config.cardColorMode);
+      }
+      chip.innerHTML = `<span>${escapeHtml(it.word)}</span> <kbd>${escapeHtml(it.cons)}</kbd> → ${visual}`;
+      chip.addEventListener('click', () => applyCardsCasEntry(it));
+      els.cardsCasMatches.appendChild(chip);
+    });
+  }
+
   function renderCardsRecallUI() {
     if (!els.cardsRecallWrap) return;
     const total = runtime.currentItems.length;
-    const entered = runtime.cardRecallEntered;
+    if (!Array.isArray(runtime.cardRecallCards) || runtime.cardRecallCards.length !== total) {
+      runtime.cardRecallCards = Array.from({ length: total }, () => ({ rank: null, suit: null }));
+    }
+    syncCardRecallEnteredFromCards();
+    const cards = runtime.cardRecallCards;
     const gSize = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+    const method = getEffectiveCardRecallMethod();
+    const hasCasOption = method !== 'keyboard';
+    const useCasPad = hasCasOption && runtime.cardRecallActiveInput === 'casillero';
+    const cursorIdx = getCardRecallNextCursor();
+    const filledCount = getFilledCardRecallCount();
+    const casSt = useCasPad ? getCardCasBlockState(method) : null;
+
+    if (els.cardsRecallModeSeg) {
+      els.cardsRecallModeSeg.classList.toggle('hidden', !hasCasOption);
+      if (els.btnCardsModeCas) els.btnCardsModeCas.classList.toggle('active', useCasPad);
+      if (els.btnCardsModeKbd) els.btnCardsModeKbd.classList.toggle('active', !useCasPad);
+    }
+
+    if (els.cardsRecallPhasePill) {
+      if (useCasPad && casSt && casSt.step !== 'done' && (method === 'palos4' || method === 'pao')) {
+        els.cardsRecallPhasePill.classList.remove('hidden');
+        els.cardsRecallPhasePill.textContent = `Bloque ${casSt.bIdx + 1}`;
+      } else {
+        els.cardsRecallPhasePill.classList.add('hidden');
+      }
+    }
 
     if (els.cardsPendingRank) {
-      const pending = runtime.cardRecallPendingRank;
+      const pending = !useCasPad ? runtime.cardRecallPendingRank : null;
       els.cardsPendingRank.textContent = pending ? pending : '';
       els.cardsPendingRank.classList.toggle('hidden', !pending);
     }
+
+    if (els.btnCardsRecallKeys) {
+      els.btnCardsRecallKeys.classList.toggle('hidden', useCasPad);
+      els.btnCardsRecallKeys.classList.toggle('active', Boolean(runtime.cardRecallKeysOpen));
+    }
+
+    if (els.cardsRecallKeysDrawer) {
+      els.cardsRecallKeysDrawer.classList.toggle('hidden', useCasPad || !runtime.cardRecallKeysOpen);
+    }
+    if (els.cardsKeysMap && !useCasPad && runtime.cardRecallKeysOpen) {
+      els.cardsKeysMap.innerHTML = '';
+      const suitKeys = getCardSuitKeyMap();
+      getOrderedCardSuits().forEach((s) => {
+        const chip = document.createElement('label');
+        chip.className = 'cards-key-chip';
+        chip.innerHTML = `${formatCardSuitTokenHTML(s.id, config.cardColorMode)} <input type="text" maxlength="1" value="${escapeHtml(suitKeys[s.id] || '')}" />`;
+        const inp = chip.querySelector('input');
+        inp.addEventListener('input', () => {
+          const v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 1);
+          inp.value = v;
+          if (v) {
+            if (!config.cardSuitKeys) config.cardSuitKeys = { ...DEFAULT_CONFIG.cardSuitKeys };
+            config.cardSuitKeys[s.id] = v;
+            persistConfig();
+            renderCardsRecallUI();
+          }
+        });
+        els.cardsKeysMap.appendChild(chip);
+      });
+    }
+
+    if (els.cardsRecallKbdPad) els.cardsRecallKbdPad.classList.toggle('hidden', useCasPad);
+    if (els.cardsRecallCasPad) els.cardsRecallCasPad.classList.toggle('hidden', !useCasPad);
 
     if (els.cardsRecallSlots) {
       els.cardsRecallSlots.innerHTML = '';
@@ -9342,64 +9678,135 @@
         pill.className = 'cards-recall-cluster';
         for (let g = 0; g < gSize && i + g < total; g++) {
           const idx = i + g;
-          const cardId = entered[idx];
+          const c = cards[idx] || { rank: null, suit: null };
+          const isFull = Boolean(c.rank && c.suit);
+          const isPartial = Boolean((c.rank || c.suit) && !isFull);
+          const isCur = !useCasPad && idx === cursorIdx;
           const slotBtn = document.createElement('button');
           slotBtn.type = 'button';
-          slotBtn.className = `cards-recall-slot${cardId ? ' is-filled' : idx === entered.length ? ' is-cursor' : ''}`;
-          if (cardId) {
-            slotBtn.innerHTML = formatCardTokenHTML(cardId, config.cardColorMode);
+          slotBtn.className = `cards-recall-slot${isFull ? ' is-filled' : isPartial ? ' is-partial' : isCur ? ' is-cursor' : ''}`;
+          if (isFull) {
+            slotBtn.innerHTML = formatCardTokenHTML(c.rank + c.suit, config.cardColorMode);
             slotBtn.title = 'Clic para quitar esta carta';
+          } else if (c.rank) {
+            slotBtn.innerHTML = `<span class="card-rank">${escapeHtml(c.rank)}</span><span class="cards-slot-placeholder">?</span>`;
+          } else if (c.suit) {
+            slotBtn.innerHTML = `<span class="cards-slot-placeholder">?</span>${formatCardSuitTokenHTML(c.suit, config.cardColorMode)}`;
+          } else {
+            slotBtn.innerHTML = `<span class="cards-slot-placeholder">${idx + 1}</span>`;
+          }
+          if (isFull || isPartial) {
             slotBtn.addEventListener('click', () => {
-              runtime.cardRecallEntered.splice(idx, 1);
+              runtime.cardRecallCards[idx] = { rank: null, suit: null };
               runtime.cardRecallPendingRank = null;
               renderCardsRecallUI();
               updateAnswerCounter();
             });
-          } else {
-            slotBtn.innerHTML = `<span class="cards-slot-placeholder">${idx + 1}</span>`;
           }
           pill.appendChild(slotBtn);
         }
         frag.appendChild(pill);
       }
       els.cardsRecallSlots.appendChild(frag);
+      const cursorEl = els.cardsRecallSlots.querySelector('.cards-recall-slot.is-cursor');
+      if (cursorEl && typeof cursorEl.scrollIntoView === 'function') {
+        cursorEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     }
 
-    if (els.cardsRecallRanks) {
-      els.cardsRecallRanks.innerHTML = '';
-      CARD_RANKS.forEach((rank) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `cards-pad-rank-btn${runtime.cardRecallPendingRank === rank ? ' active' : ''}`;
-        btn.textContent = rank;
-        btn.addEventListener('click', () => handleCardRecallRank(rank));
-        els.cardsRecallRanks.appendChild(btn);
-      });
-    }
+    if (!useCasPad) {
+      if (els.cardsRecallRanks) {
+        els.cardsRecallRanks.innerHTML = '';
+        CARD_RANKS.forEach((rank) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `cards-pad-rank-btn${runtime.cardRecallPendingRank === rank ? ' active' : ''}`;
+          btn.textContent = rank;
+          btn.addEventListener('click', () => handleCardRecallRank(rank));
+          els.cardsRecallRanks.appendChild(btn);
+        });
+        const undoInline = document.createElement('button');
+        undoInline.type = 'button';
+        undoInline.className = 'cards-pad-rank-btn cards-pad-undo-inline';
+        undoInline.setAttribute('aria-label', 'Borrar última');
+        undoInline.textContent = '⌫';
+        undoInline.disabled = filledCount === 0 && !runtime.cardRecallPendingRank && cards.every((c) => !c.rank && !c.suit);
+        undoInline.addEventListener('click', handleCardRecallUndo);
+        els.cardsRecallRanks.appendChild(undoInline);
+      }
 
-    if (els.cardsRecallSuits) {
-      els.cardsRecallSuits.innerHTML = '';
-      const keyHints = { S: 'P', H: 'C', D: 'D', C: 'T' };
-      getOrderedCardSuits().forEach((s) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'cards-pad-suit-btn';
-        btn.disabled = !runtime.cardRecallPendingRank || entered.length >= total;
-        btn.innerHTML = `${formatCardSuitTokenHTML(s.id, config.cardColorMode)} <span class="cards-suit-name">${s.name}</span> <kbd>${keyHints[s.id]}</kbd>`;
-        btn.addEventListener('click', () => handleCardRecallSuit(s.id));
-        els.cardsRecallSuits.appendChild(btn);
-      });
+      if (els.cardsRecallSuits) {
+        els.cardsRecallSuits.innerHTML = '';
+        const keyHints = getCardSuitKeyMap();
+        getOrderedCardSuits().forEach((s) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'cards-pad-suit-btn';
+          btn.disabled = !runtime.cardRecallPendingRank || cursorIdx === -1;
+          btn.innerHTML = `${formatCardSuitTokenHTML(s.id, config.cardColorMode)} <span class="cards-suit-name">${s.name}</span> <kbd>${escapeHtml(keyHints[s.id] || '')}</kbd>`;
+          btn.addEventListener('click', () => handleCardRecallSuit(s.id));
+          els.cardsRecallSuits.appendChild(btn);
+        });
+      }
+    } else if (els.cardsCasSteps && casSt) {
+      const bw = runtime.cardRecallBlockWords[casSt.bIdx] || {};
+      if (method === 'palos4') {
+        els.cardsCasSteps.classList.remove('is-single');
+        els.cardsCasSteps.innerHTML = `
+          <div class="cards-cas-step ${casSt.step === 'quad' ? 'is-now' : bw.quad ? 'is-done' : ''}">
+            <span class="cards-cas-step-lbl">Palos</span>
+            <span class="cards-cas-step-val">${escapeHtml(bw.quad || '—')}</span>
+          </div>
+          <div class="cards-cas-step ${casSt.step === 'p1' ? 'is-now' : bw.p1 ? 'is-done' : ''}">
+            <span class="cards-cas-step-lbl">Primer par</span>
+            <span class="cards-cas-step-val">${escapeHtml(bw.p1 || '—')}</span>
+          </div>
+          <div class="cards-cas-step ${casSt.step === 'p2' ? 'is-now' : bw.p2 ? 'is-done' : ''}">
+            <span class="cards-cas-step-lbl">Segundo par</span>
+            <span class="cards-cas-step-val">${escapeHtml(bw.p2 || '—')}</span>
+          </div>
+        `;
+      } else if (method === 'pao') {
+        els.cardsCasSteps.classList.remove('is-single');
+        els.cardsCasSteps.innerHTML = `
+          <div class="cards-cas-step ${casSt.step === 'p' ? 'is-now' : bw.p ? 'is-done' : ''}">
+            <span class="cards-cas-step-lbl">Persona</span>
+            <span class="cards-cas-step-val">${escapeHtml(bw.p || '—')}</span>
+          </div>
+          <div class="cards-cas-step ${casSt.step === 'a' ? 'is-now' : bw.a ? 'is-done' : ''}">
+            <span class="cards-cas-step-lbl">Acción</span>
+            <span class="cards-cas-step-val">${escapeHtml(bw.a || '—')}</span>
+          </div>
+          <div class="cards-cas-step ${casSt.step === 'o' ? 'is-now' : bw.o ? 'is-done' : ''}">
+            <span class="cards-cas-step-lbl">Objeto</span>
+            <span class="cards-cas-step-val">${escapeHtml(bw.o || '—')}</span>
+          </div>
+        `;
+      } else {
+        els.cardsCasSteps.classList.add('is-single');
+        els.cardsCasSteps.innerHTML = `
+          <div class="cards-cas-step is-now">
+            <span class="cards-cas-step-lbl">${casSt.step === 'done' ? 'Completado' : `Carta ${casSt.bIdx + 1}`}</span>
+            <span class="cards-cas-step-val">${casSt.step === 'done' ? 'Pulsa Comprobar' : 'Escribe palabra o consonantes'}</span>
+          </div>
+        `;
+      }
+      if (els.cardsCasInput) {
+        els.cardsCasInput.disabled = casSt.step === 'done';
+      }
+      renderCardsCasMatches();
     }
 
     if (els.btnCardsRecallUndo) {
-      els.btnCardsRecallUndo.disabled = entered.length === 0 && !runtime.cardRecallPendingRank;
+      els.btnCardsRecallUndo.disabled =
+        filledCount === 0 && !runtime.cardRecallPendingRank && cards.every((c) => !c.rank && !c.suit);
     }
   }
 
   function handleCardRecallRank(rank) {
     if (runtime.phase !== 'RECALL' || config.discipline !== 'cards') return;
     if (!CARD_RANKS.includes(rank)) return;
-    if (runtime.cardRecallEntered.length >= runtime.currentItems.length) return;
+    if (getCardRecallNextCursor() === -1) return;
     runtime.cardRecallPendingRank = rank;
     renderCardsRecallUI();
   }
@@ -9408,8 +9815,9 @@
     if (runtime.phase !== 'RECALL' || config.discipline !== 'cards') return;
     if (!CARD_SUIT_IDS.includes(suitId)) return;
     if (!runtime.cardRecallPendingRank) return;
-    if (runtime.cardRecallEntered.length >= runtime.currentItems.length) return;
-    runtime.cardRecallEntered.push(runtime.cardRecallPendingRank + suitId);
+    const idx = getCardRecallNextCursor();
+    if (idx === -1) return;
+    runtime.cardRecallCards[idx] = { rank: runtime.cardRecallPendingRank, suit: suitId };
     runtime.cardRecallPendingRank = null;
     renderCardsRecallUI();
     updateAnswerCounter();
@@ -9417,10 +9825,50 @@
 
   function handleCardRecallUndo() {
     if (runtime.phase !== 'RECALL' || config.discipline !== 'cards') return;
+    const cards = runtime.cardRecallCards;
+    const method = getEffectiveCardRecallMethod();
+    if (runtime.cardRecallActiveInput === 'casillero' && method === 'palos4') {
+      for (let b = Math.floor((cards.length - 1) / 4) * 4; b >= 0; b -= 4) {
+        const bIdx = Math.floor(b / 4);
+        const bw = runtime.cardRecallBlockWords[bIdx] || {};
+        const end = Math.min(cards.length, b + 4);
+        const hasP2 = b + 2 < end && cards.slice(b + 2, end).some((c) => c.rank);
+        if (hasP2) {
+          for (let k = b + 2; k < end; k++) cards[k].rank = null;
+          bw.p2 = '';
+          renderCardsRecallUI();
+          updateAnswerCounter();
+          return;
+        }
+        const hasP1 = b + 1 < end && (cards[b].rank || cards[b + 1].rank);
+        if (hasP1) {
+          cards[b].rank = null;
+          if (b + 1 < end) cards[b + 1].rank = null;
+          bw.p1 = '';
+          renderCardsRecallUI();
+          updateAnswerCounter();
+          return;
+        }
+        const hasSuits = cards.slice(b, end).some((c) => c.suit);
+        if (hasSuits) {
+          for (let k = b; k < end; k++) cards[k].suit = null;
+          bw.quad = '';
+          renderCardsRecallUI();
+          updateAnswerCounter();
+          return;
+        }
+      }
+      return;
+    }
     if (runtime.cardRecallPendingRank) {
       runtime.cardRecallPendingRank = null;
-    } else if (runtime.cardRecallEntered.length > 0) {
-      runtime.cardRecallEntered.pop();
+    } else {
+      for (let i = cards.length - 1; i >= 0; i--) {
+        if (cards[i].rank || cards[i].suit) {
+          cards[i] = { rank: null, suit: null };
+          break;
+        }
+      }
     }
     renderCardsRecallUI();
     updateAnswerCounter();
@@ -9444,22 +9892,19 @@
 
     if (config.discipline === 'cards') {
       resetRecallSlotsUI();
+      const total = runtime.currentItems.length;
+      runtime.cardRecallCards = Array.from({ length: total }, () => ({ rank: null, suit: null }));
+      runtime.cardRecallBlockWords = [];
       runtime.cardRecallEntered = [];
       runtime.cardRecallPendingRank = null;
+      const effMethod = getEffectiveCardRecallMethod();
+      runtime.cardRecallActiveInput = effMethod === 'keyboard' ? 'keyboard' : 'casillero';
       if (els.answerInput) {
         els.answerInput.value = '';
         els.answerInput.classList.add('hidden');
       }
       if (els.hotkeyHintBar) {
-        els.hotkeyHintBar.innerHTML =
-          'Valor: A, 2-9, 0 (10), J, Q, K · Palo: P/S ' +
-          formatCardSuitTokenHTML('S', config.cardColorMode) +
-          ', C/H ' +
-          formatCardSuitTokenHTML('H', config.cardColorMode) +
-          ', D ' +
-          formatCardSuitTokenHTML('D', config.cardColorMode) +
-          ', T ' +
-          formatCardSuitTokenHTML('C', config.cardColorMode);
+        els.hotkeyHintBar.textContent = '';
       }
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
@@ -9469,9 +9914,14 @@
       if (els.btnMobileShowNumpad) els.btnMobileShowNumpad.classList.add('hidden');
       if (els.btnMobileOpenKeyboardRow) els.btnMobileOpenKeyboardRow.classList.add('hidden');
       if (els.btnMobileBackspaceRow) els.btnMobileBackspaceRow.classList.add('hidden');
+      updateCardsRecallMethodUI();
       if (els.cardsRecallWrap) els.cardsRecallWrap.classList.remove('hidden');
       renderCardsRecallUI();
       updateAnswerCounter();
+      if (runtime.cardRecallActiveInput === 'casillero' && els.cardsCasInput) {
+        els.cardsCasInput.value = '';
+        requestAnimationFrame(() => els.cardsCasInput.focus());
+      }
       return;
     }
 
@@ -9516,7 +9966,7 @@
 
   function updateAnswerCounter() {
     if (config.discipline === 'cards') {
-      els.answerCounter.textContent = `${runtime.cardRecallEntered.length} / ${runtime.currentItems.length} cartas`;
+      els.answerCounter.textContent = `${getFilledCardRecallCount()} / ${runtime.currentItems.length} cartas`;
       return;
     }
     const count = getRecallTypedCount();
@@ -12062,7 +12512,7 @@
         count,
         undefined,
         undefined,
-        getEditorStandardRefDims()
+        getEditorStandardRefDims(count)
       ).map(preserveSize);
     }
 
@@ -12074,7 +12524,7 @@
         count,
         undefined,
         undefined,
-        getEditorStandardRefDims()
+        getEditorStandardRefDims(count)
       ).map(preserveSize);
     }
 
@@ -12098,7 +12548,7 @@
         count,
         getCurrentDisciplineCols(),
         getStandardLayoutForRows(binRowsPerStack),
-        getEditorStandardRefDims()
+        getEditorStandardRefDims(count)
       ).map(preserveSize);
     }
 
@@ -12272,7 +12722,7 @@
         stdCount,
         defBlock,
         getStandardLayoutForRows(rows),
-        getEditorStandardRefDims()
+        getEditorStandardRefDims(stdCount)
       );
       runtime.editorEnteredFromStandard = true;
       runtime.editorDirty = false;
@@ -12375,19 +12825,69 @@
       node.style.height = '';
       node.classList.remove('grid-fit');
     });
-    if (!config.snapToGrid) return;
+    if (!config.snapToGrid) {
+      updateEditorOverlapIndicators();
+      return;
+    }
 
     const cRect = canvas.getBoundingClientRect();
-    if (!cRect.width || !cRect.height) return;
+    if (!cRect.width || !cRect.height) {
+      updateEditorOverlapIndicators();
+      return;
+    }
     const { stepX, stepY } = getEditorGridSteps();
     const cellW = (cRect.width * stepX) / 100;
     const cellH = (cRect.height * stepY) / 100;
-    if (cellW < 1 || cellH < 1) return;
+    if (cellW < 1 || cellH < 1) {
+      updateEditorOverlapIndicators();
+      return;
+    }
 
     Array.from(nodes).forEach((node) => {
       const r = node.getBoundingClientRect();
       node.dataset.gridCols = String(Math.max(1, Math.round(r.width / cellW)));
       node.dataset.gridRows = String(Math.max(1, Math.round(r.height / cellH)));
+    });
+    updateEditorOverlapIndicators();
+  }
+
+  function updateEditorOverlapIndicators() {
+    const nodes = Array.from(els.layoutCanvas?.querySelectorAll('.draggable-slot') || []);
+    const boxes = nodes
+      .map((node) => {
+        const rect = node.getBoundingClientRect();
+        return {
+          node,
+          idx: Number(node.dataset.slotIdx),
+          left: rect.left,
+          right: rect.right,
+          top: rect.top,
+          bottom: rect.bottom
+        };
+      })
+      .filter((box) => box.right > box.left && box.bottom > box.top)
+      .sort((a, b) => a.left - b.left);
+    const conflicts = new Map();
+
+    for (let i = 0; i < boxes.length; i++) {
+      const current = boxes[i];
+      for (let j = i + 1; j < boxes.length && boxes[j].left < current.right; j++) {
+        const other = boxes[j];
+        if (Math.min(current.bottom, other.bottom) - Math.max(current.top, other.top) <= 1) continue;
+        if (Math.min(current.right, other.right) - Math.max(current.left, other.left) <= 1) continue;
+        if (!conflicts.has(current.idx)) conflicts.set(current.idx, []);
+        if (!conflicts.has(other.idx)) conflicts.set(other.idx, []);
+        conflicts.get(current.idx).push(other.idx + 1);
+        conflicts.get(other.idx).push(current.idx + 1);
+      }
+    }
+
+    nodes.forEach((node) => {
+      const overlappingWith = conflicts.get(Number(node.dataset.slotIdx)) || [];
+      node.classList.toggle('is-overlapping', overlappingWith.length > 0);
+      node.title = overlappingWith.length > 0
+        ? `Se solapa con ${overlappingWith.slice(0, 5).map((idx) => `#${idx}`).join(', ')}${overlappingWith.length > 5 ? ` y ${overlappingWith.length - 5} más` : ''}`
+        : '';
     });
   }
 
@@ -12851,6 +13351,7 @@
       if (moved) {
         runtime.editorDirty = true;
         pushEditorUndoSnapshot(snapBeforeDrag);
+        updateEditorOverlapIndicators();
         syncActivePanelMatch(config.discipline);
         persistConfig();
         updateEditorPanelHeaderUI();
@@ -15365,7 +15866,7 @@
           const newCount = Math.ceil(config.binaryLength / (nextCols * rows));
           const layout = rows === 2 ? 'stack2' : rows === 3 ? 'stack3' : 'inline';
           setEditorTargetSlots(
-            buildStandardSlots('binaries', newCount, nextCols, layout, getEditorStandardRefDims()),
+            buildStandardSlots('binaries', newCount, nextCols, layout, getEditorStandardRefDims(newCount)),
             {
               markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
             }
@@ -15395,7 +15896,7 @@
         const newCount = Math.ceil(config.binaryLength / (cols * nextRows));
         const layout = nextRows === 2 ? 'stack2' : nextRows === 3 ? 'stack3' : 'inline';
         setEditorTargetSlots(
-          buildStandardSlots('binaries', newCount, cols, layout, getEditorStandardRefDims()),
+          buildStandardSlots('binaries', newCount, cols, layout, getEditorStandardRefDims(newCount)),
           {
             markDirty: !runtime.editorEnteredFromStandard || runtime.editorDirty
           }
@@ -15781,16 +16282,20 @@
     });
   }
 
-  if (els.chkCardsNoRepeat) {
-    els.chkCardsNoRepeat.addEventListener('change', () => {
-      abortTrainingToIdle();
-      config.cardNoRepeat = Boolean(els.chkCardsNoRepeat.checked);
-      if (config.cardNoRepeat && config.cardCount > 52) {
-        config.cardCount = 52;
-      }
-      showWarning('');
-      persistConfig();
-      syncUI();
+  if (els.cardsRepeatBtns) {
+    els.cardsRepeatBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextNoRepeat = btn.dataset.cardsNoRepeat === 'true';
+        if (nextNoRepeat === Boolean(config.cardNoRepeat)) return;
+        abortTrainingToIdle();
+        config.cardNoRepeat = nextNoRepeat;
+        if (config.cardNoRepeat && config.cardCount > 52) {
+          config.cardCount = 52;
+        }
+        showWarning('');
+        persistConfig();
+        syncUI();
+      });
     });
   }
 
@@ -15859,6 +16364,84 @@
     });
   }
 
+  if (els.cardsRecallMethodBtns) {
+    els.cardsRecallMethodBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        const m = btn.dataset.cardRecall;
+        if (!['keyboard', 'cas52', 'pao', 'palos4'].includes(m)) return;
+        const isCardRecallActive = runtime.phase === 'RECALL' && config.discipline === 'cards';
+        if (!isCardRecallActive) abortTrainingToIdle();
+        config.cardRecallMethod = m;
+        if (isCardRecallActive) {
+          runtime.cardRecallActiveInput = m === 'keyboard' ? 'keyboard' : 'casillero';
+          runtime.cardRecallPendingRank = null;
+          runtime.cardRecallBlockWords = [];
+          if (els.cardsCasInput) els.cardsCasInput.value = '';
+        }
+        persistConfig();
+        if (isCardRecallActive) {
+          updateCardsRecallMethodUI();
+          renderCardsRecallUI();
+          if (runtime.cardRecallActiveInput === 'casillero' && els.cardsCasInput) {
+            requestAnimationFrame(() => els.cardsCasInput.focus());
+          }
+        } else {
+          syncUI();
+        }
+      });
+    });
+  }
+  if (els.btnCardsModeCas) {
+    els.btnCardsModeCas.addEventListener('click', () => {
+      if (getEffectiveCardRecallMethod() === 'keyboard') return;
+      runtime.cardRecallActiveInput = 'casillero';
+      runtime.cardRecallPendingRank = null;
+      renderCardsRecallUI();
+      if (els.cardsCasInput) requestAnimationFrame(() => els.cardsCasInput.focus());
+    });
+  }
+  if (els.btnCardsModeKbd) {
+    els.btnCardsModeKbd.addEventListener('click', () => {
+      runtime.cardRecallActiveInput = 'keyboard';
+      renderCardsRecallUI();
+    });
+  }
+  if (els.btnCardsRecallKeys) {
+    els.btnCardsRecallKeys.addEventListener('click', () => {
+      runtime.cardRecallKeysOpen = !runtime.cardRecallKeysOpen;
+      renderCardsRecallUI();
+    });
+  }
+  document.querySelectorAll('[data-suit-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.suitPreset;
+      if (p === 'CPDT') config.cardSuitKeys = { S: 'P', H: 'C', D: 'D', C: 'T' };
+      else if (p === 'QWER') config.cardSuitKeys = { H: 'Q', S: 'W', D: 'E', C: 'R' };
+      else if (p === 'ASDF') config.cardSuitKeys = { H: 'A', S: 'S', D: 'D', C: 'F' };
+      persistConfig();
+      renderCardsRecallUI();
+    });
+  });
+  if (els.cardsCasInput) {
+    els.cardsCasInput.addEventListener('input', renderCardsCasMatches);
+    els.cardsCasInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !els.cardsCasInput.value) {
+        e.preventDefault();
+        handleCardRecallUndo();
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        const val = els.cardsCasInput.value.trim();
+        if (val) {
+          e.preventDefault();
+          const first = els.cardsCasMatches?.querySelector('.cards-cas-match-chip');
+          if (first) first.click();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          submitSlowAnswer();
+        }
+      }
+    });
+  }
   if (els.btnCardsRecallUndo) {
     els.btnCardsRecallUndo.addEventListener('click', handleCardRecallUndo);
   }
@@ -16075,7 +16658,7 @@
         const count = Math.ceil(config.decimalLength / (cols * rows));
         const layout = getStandardLayoutForRows(rows);
         config.freeDraftSlotsByDiscipline.decimals = cloneSlots(
-          buildStandardSlots('decimals', count, cols, layout, getEditorStandardRefDims())
+          buildStandardSlots('decimals', count, cols, layout, getEditorStandardRefDims(count))
         );
         persistConfig();
         syncUI();
@@ -16116,7 +16699,7 @@
         const count = Math.ceil(config.binaryLength / (cols * rows));
         const layout = getStandardLayoutForRows(rows);
         config.freeDraftSlotsByDiscipline.binaries = cloneSlots(
-          buildStandardSlots('binaries', count, cols, layout, getEditorStandardRefDims())
+          buildStandardSlots('binaries', count, cols, layout, getEditorStandardRefDims(count))
         );
         persistConfig();
         syncUI();
@@ -16157,7 +16740,7 @@
         const count = Math.ceil(config.hexLength / (cols * rows));
         const layout = getStandardLayoutForRows(rows);
         config.freeDraftSlotsByDiscipline.hex = cloneSlots(
-          buildStandardSlots('hex', count, cols, layout, getEditorStandardRefDims())
+          buildStandardSlots('hex', count, cols, layout, getEditorStandardRefDims(count))
         );
         persistConfig();
         syncUI();
@@ -16194,7 +16777,7 @@
         const cols = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
         const count = Math.ceil(Math.max(1, Number(config.cardCount) || 12) / cols);
         config.freeDraftSlotsByDiscipline.cards = cloneSlots(
-          buildStandardSlots('cards', count, cols, 'inline', getEditorStandardRefDims())
+          buildStandardSlots('cards', count, cols, 'inline', getEditorStandardRefDims(count))
         );
         persistConfig();
         syncUI();
@@ -17513,12 +18096,23 @@
         return;
       }
       if (runtime.phase === 'RECALL' && config.discipline === 'cards') {
+        if (document.activeElement?.tagName === 'INPUT') return;
+        if (runtime.cardRecallActiveInput === 'casillero') return;
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         const kUp = e.key.toUpperCase();
         if (e.key === 'Backspace') {
           e.preventDefault();
           handleCardRecallUndo();
           return;
+        }
+        const suitKeys = getCardSuitKeyMap();
+        if (runtime.cardRecallPendingRank) {
+          const matchedSuit = CARD_SUIT_IDS.find((sid) => suitKeys[sid] === kUp);
+          if (matchedSuit) {
+            e.preventDefault();
+            handleCardRecallSuit(matchedSuit);
+            return;
+          }
         }
         if (kUp === 'A') {
           e.preventDefault();
@@ -17540,24 +18134,10 @@
           handleCardRecallRank(kUp);
           return;
         }
-        if (kUp === 'P' || kUp === 'S') {
+        const fallbackSuit = CARD_SUIT_IDS.find((sid) => suitKeys[sid] === kUp);
+        if (fallbackSuit) {
           e.preventDefault();
-          handleCardRecallSuit('S');
-          return;
-        }
-        if (kUp === 'C' || kUp === 'H') {
-          e.preventDefault();
-          handleCardRecallSuit('H');
-          return;
-        }
-        if (kUp === 'D') {
-          e.preventDefault();
-          handleCardRecallSuit('D');
-          return;
-        }
-        if (kUp === 'T') {
-          e.preventDefault();
-          handleCardRecallSuit('C');
+          handleCardRecallSuit(fallbackSuit);
           return;
         }
       }
@@ -17919,6 +18499,7 @@
       internalPresets = mergeInternalPresets(savedPresets);
       reconcileSlotPresets();
       saveCurrentIntoActiveTimeSlot(config.discipline);
+      updateCardsRecallMethodUI();
 
       const afterSig = JSON.stringify({ config, panels, internalPresets });
       writeBootCache();

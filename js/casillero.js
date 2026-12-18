@@ -3798,6 +3798,45 @@
     return 'Atajos: ' + keys.map((k) => `${k}→${byTarget.get(k).join(',')}`).join(' · ');
   }
 
+  function getCardsRecallDicts() {
+    const cData = data.cards || {};
+    const toCons = (w) => extractPhoneticConsonants(w).join('');
+    const cards52 = [];
+    Object.entries(cData.words || {}).forEach(([code, raw]) => {
+      const word = String(raw || '').trim();
+      if (word) cards52.push({ code, word, cons: toCons(word) });
+    });
+    const pao = [];
+    Object.entries(cData.pao || {}).forEach(([code, entry]) => {
+      if (!entry || typeof entry !== 'object') return;
+      const p = String(entry.p || '').trim();
+      const a = String(entry.a || '').trim();
+      const o = String(entry.o || '').trim();
+      if (p || a || o) {
+        pao.push({
+          code,
+          p,
+          pCons: p ? toCons(p) : '',
+          a,
+          aCons: a ? toCons(a) : '',
+          o,
+          oCons: o ? toCons(o) : ''
+        });
+      }
+    });
+    const suitQuads = [];
+    Object.entries(cData.suitQuadWords || {}).forEach(([code, raw]) => {
+      const word = String(raw || '').trim();
+      if (word) suitQuads.push({ code, word, cons: toCons(word) });
+    });
+    const rankPairs = [];
+    Object.entries(cData.rankPairWords || {}).forEach(([code, raw]) => {
+      const word = String(raw || '').trim();
+      if (word) rankPairs.push({ code, word, cons: toCons(word) });
+    });
+    return { cards52, pao, suitQuads, rankPairs };
+  }
+
   window.CasilleroManager = {
     init,
     reload,
@@ -3820,6 +3859,7 @@
     getBinaryDisplayWord,
     getWordForDrill,
     getCardSuitBits: getCardsSuitBitsMap,
-    getCardPao: (cardId) => data.cards?.pao?.[cardId] || null
+    getCardPao: (cardId) => data.cards?.pao?.[cardId] || null,
+    getCardsRecallDicts
   };
 })();
