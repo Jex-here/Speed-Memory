@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=156" />
+  <link rel="stylesheet" href="css/styles.css?v=158" />
   <script>
     (function () {
       try {
@@ -1244,6 +1244,9 @@
             </div>
             <div class="cas-cards-toolbar-right">
               <span id="cas-cards-status" class="cas-cards-status"></span>
+              <button type="button" id="btn-cas-cards-export" class="icon-btn cas-io-btn" title="Exportar casillero de cartas (.json)" aria-label="Exportar casillero de cartas">↓</button>
+              <button type="button" id="btn-cas-cards-import" class="icon-btn cas-io-btn" title="Importar casillero de cartas (.json)" aria-label="Importar casillero de cartas">↑</button>
+              <input type="file" id="input-cas-cards-import" accept=".json" hidden />
               <button type="button" id="btn-cas-cards-clear" class="auto-btn hidden">Vaciar</button>
               <button type="button" id="btn-cas-cards-derive" class="auto-btn cas-derive-toggle-btn">Traer de otro casillero…</button>
             </div>
@@ -2285,10 +2288,10 @@
 
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
-  <script src="js/casillero.js?v=98"></script>
+  <script src="js/casillero.js?v=99"></script>
   <script src="js/stats.js?v=92"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=72"></script>
-  <script src="js/app.js?v=184"></script>
+  <script src="js/app.js?v=186"></script>
 </body>
 </html>

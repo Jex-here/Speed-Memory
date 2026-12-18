@@ -639,6 +639,7 @@
     mobileUseSystemKeyboard: false,
     binaryRecallInputMode: 'bits',
     resultReviewingCorrect: false,
+    cardsRecallDisplayLayout: null,
     capturingHotkey: null,
     startKeyArmed: false,
     exitHintTimer: null,
@@ -5830,11 +5831,15 @@
         best = { numCols: cols, numRows: rows, fontSize: fs };
       }
     }
-    const { numCols, numRows, fontSize } = best;
+    const { numRows, fontSize } = best;
+    const numCols = Math.max(1, Math.ceil(safeCount / numRows));
     const pitchXPct = (((slotEmW + gapEmX) * fontSize) / refW) * 100;
     const pitchYPct = (((slotEmH + gapEmY) * fontSize) / refH) * 100;
     const halfW = (((slotEmW * fontSize) / refW) * 100) / 2;
     const halfH = (((slotEmH * fontSize) / refH) * 100) / 2;
+    const lastColumnStart = (numCols - 1) * numRows;
+    const lastColumnCount = safeCount - lastColumnStart;
+    const lastColumnRowOffset = lastColumnCount < numRows ? (numRows - lastColumnCount) / 2 : 0;
     const totalW = (numCols - 1) * pitchXPct;
     const totalH = (numRows - 1) * pitchYPct;
     const startX = 50 - totalW / 2;
@@ -5846,13 +5851,22 @@
     const slots = [];
     for (let i = 0; i < safeCount; i++) {
       const col = Math.floor(i / numRows);
-      const row = i % numRows;
+      const row =
+        col === numCols - 1 && lastColumnCount < numRows
+          ? lastColumnRowOffset + (i - lastColumnStart)
+          : i % numRows;
       slots.push({
         x: roundCoord(Math.max(minX, Math.min(maxX, startX + col * pitchXPct))),
         y: roundCoord(Math.max(minY, Math.min(maxY, startY + row * pitchYPct)))
       });
     }
     return { numCols, numRows, fontSize, slots };
+  }
+
+  function getCardsStandardLayoutForViewport(cardCount, baseFs = getEffectiveFontSize(config.fontSize, false), refDims = getStageReferenceDimensions()) {
+    const groupSize = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+    const groupCount = Math.ceil(Math.max(1, Number(cardCount) || 1) / groupSize);
+    return computeCardsStandardLayout(groupCount, groupSize, refDims.refW, refDims.refH, baseFs);
   }
 
   function buildCardsStandardSlots(count, groupSize = 2, refDims = null) {
@@ -5968,6 +5982,63 @@
       cursor += grp;
     }
     return out;
+  }
+
+  function getCardsSequenceDisplayLayout(items, { baseFs, refDims } = {}) {
+    const list = Array.isArray(items) ? items : [];
+    const isPanelLayout = isFreeModeActive();
+    const measuredRef = refDims || getStageReferenceDimensions();
+    let standard = null;
+    let slots = null;
+
+    if (isPanelLayout) {
+      slots = getWorkingFreeSlots('cards');
+    } else {
+      standard = getCardsStandardLayoutForViewport(list.length, baseFs, measuredRef);
+      slots = standard.slots;
+    }
+
+    const targetWidth = Math.min(760, Math.max(220, measuredRef.refW - (isMobileViewport() ? 24 : 0)));
+    let trainingFontSize = standard?.fontSize || getEffectiveFontSize(config.fontSize, true);
+    let trainingFrameWidth = measuredRef.refW;
+    if (isPanelLayout && !isMobileViewport()) {
+      const frame = getDesktopFreeFrameMetrics(measuredRef.refW, measuredRef.refH, config.fontSize);
+      trainingFontSize = frame.fontSize;
+      trainingFrameWidth = frame.frameW;
+    }
+    const displayFontSize = Math.max(8, trainingFontSize * Math.min(1, targetWidth / Math.max(1, trainingFrameWidth)));
+
+    if (!Array.isArray(slots) || slots.length === 0) {
+      return {
+        isPanelLayout,
+        groupSize: Math.max(1, Math.min(4, Number(config.cardGrouping) || 2)),
+        groups: [],
+        slots: [],
+        standard,
+        refDims: measuredRef,
+        displayFontSize,
+        panelAspect: isMobileViewport()
+          ? measuredRef.refW / measuredRef.refH
+          : DESKTOP_FREE_REF_W / DESKTOP_FREE_REF_H
+      };
+    }
+
+    const groups = packCardsForSlots(list, slots)
+      .map((group) => group.trim().split(/\s+/).filter(Boolean))
+      .filter((group) => group.length > 0);
+
+    return {
+      isPanelLayout,
+      groupSize: Math.max(1, Math.min(4, Number(config.cardGrouping) || 2)),
+      groups,
+      slots: slots.slice(0, groups.length),
+      standard,
+      refDims: measuredRef,
+      displayFontSize,
+      panelAspect: isMobileViewport()
+        ? measuredRef.refW / measuredRef.refH
+        : DESKTOP_FREE_REF_W / DESKTOP_FREE_REF_H
+    };
   }
 
   function formatSlotContentHTML(
@@ -6658,10 +6729,8 @@
       const boxHeight = box.clientHeight || Math.round(boxWidth / CANVAS_ASPECT_RATIO);
       const { refW, refH } = getStageReferenceDimensions();
       const previewScale = Math.min(boxWidth / refW, boxHeight / refH);
-      const grp = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
-      const groupCount = Math.ceil(items.length / grp);
       const baseFs = getEffectiveFontSize(config.fontSize, false);
-      const std = computeCardsStandardLayout(groupCount, grp, refW, refH, baseFs);
+      const std = getCardsStandardLayoutForViewport(items.length, baseFs, { refW, refH });
       const scaledSize = Math.max(6, Math.round(std.fontSize * previewScale * 10) / 10);
       const renderItems = packCardsForSlots(items, std.slots);
       const { html: htmlItems, safeCoords } = buildPositionedItemsHTML(renderItems, std.slots);
@@ -7663,10 +7732,8 @@
     if (config.discipline === 'cards' && !freeActive) {
       applyMemorizeFreeFrame(el, false, config.fontSize);
       const { refW, refH } = getStageReferenceDimensions();
-      const grp = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
-      const groupCount = Math.ceil(items.length / grp);
       const baseFs = getEffectiveFontSize(config.fontSize, false);
-      const std = computeCardsStandardLayout(groupCount, grp, refW, refH, baseFs);
+      const std = getCardsStandardLayoutForViewport(items.length, baseFs, { refW, refH });
       const renderItems = packCardsForSlots(items, std.slots);
       el.classList.add('free-mode');
       el.style.fontSize = `${std.fontSize}px`;
@@ -9609,6 +9676,8 @@
     syncCardRecallEnteredFromCards();
     const cards = runtime.cardRecallCards;
     const gSize = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
+    const cardsLayout = getCardsSequenceDisplayLayout(runtime.currentItems);
+    runtime.cardsRecallDisplayLayout = cardsLayout;
     const method = getEffectiveCardRecallMethod();
     const hasCasOption = method !== 'keyboard';
     const useCasPad = hasCasOption && runtime.cardRecallActiveInput === 'casillero';
@@ -9672,12 +9741,34 @@
 
     if (els.cardsRecallSlots) {
       els.cardsRecallSlots.innerHTML = '';
+      els.cardsRecallSlots.classList.toggle('uses-training-layout', !cardsLayout.isPanelLayout);
+      els.cardsRecallSlots.classList.toggle('uses-panel-layout', cardsLayout.isPanelLayout);
+      if (cardsLayout.isPanelLayout) {
+        els.cardsRecallSlots.style.setProperty('--cards-layout-aspect', String(cardsLayout.panelAspect));
+        els.cardsRecallSlots.style.removeProperty('--cards-recall-rows');
+      } else {
+        els.cardsRecallSlots.style.setProperty('--cards-recall-rows', String(cardsLayout.standard?.numRows || 1));
+        els.cardsRecallSlots.style.removeProperty('--cards-layout-aspect');
+      }
+      els.cardsRecallSlots.style.setProperty('--cards-display-font-size', `${cardsLayout.displayFontSize}px`);
       const frag = document.createDocumentFragment();
-      for (let i = 0; i < total; i += gSize) {
+      let cardIdx = 0;
+      cardsLayout.groups.forEach((group, groupIdx) => {
+        const layoutSlot = cardsLayout.slots[groupIdx] || {};
+        const plannedGroupSize = Math.max(1, Number(layoutSlot.size) || gSize);
         const pill = document.createElement('div');
-        pill.className = 'cards-recall-cluster';
-        for (let g = 0; g < gSize && i + g < total; g++) {
-          const idx = i + g;
+        pill.className = `cards-recall-cluster${cardsLayout.isPanelLayout ? ' is-positioned' : ''}`;
+        pill.style.setProperty('--cards-group-size', String(plannedGroupSize));
+        if (group.length < plannedGroupSize) pill.classList.add('is-partial-group');
+        if (cardsLayout.isPanelLayout) {
+          pill.style.left = `${roundCoord(Number(layoutSlot.x) || 50)}%`;
+          pill.style.top = `${roundCoord(Number(layoutSlot.y) || 50)}%`;
+        }
+
+        const groupContent = group.length < plannedGroupSize ? document.createElement('div') : pill;
+        if (groupContent !== pill) groupContent.className = 'cards-recall-partial';
+        group.forEach(() => {
+          const idx = cardIdx++;
           const c = cards[idx] || { rank: null, suit: null };
           const isFull = Boolean(c.rank && c.suit);
           const isPartial = Boolean((c.rank || c.suit) && !isFull);
@@ -9695,6 +9786,9 @@
           } else {
             slotBtn.innerHTML = `<span class="cards-slot-placeholder">${idx + 1}</span>`;
           }
+          if (groupContent !== pill) {
+            slotBtn.style.flex = `0 0 ${100 / plannedGroupSize}%`;
+          }
           if (isFull || isPartial) {
             slotBtn.addEventListener('click', () => {
               runtime.cardRecallCards[idx] = { rank: null, suit: null };
@@ -9703,15 +9797,12 @@
               updateAnswerCounter();
             });
           }
-          pill.appendChild(slotBtn);
-        }
+          groupContent.appendChild(slotBtn);
+        });
+        if (groupContent !== pill) pill.appendChild(groupContent);
         frag.appendChild(pill);
-      }
+      });
       els.cardsRecallSlots.appendChild(frag);
-      const cursorEl = els.cardsRecallSlots.querySelector('.cards-recall-slot.is-cursor');
-      if (cursorEl && typeof cursorEl.scrollIntoView === 'function') {
-        cursorEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      }
     }
 
     if (!useCasPad) {
@@ -10147,34 +10238,60 @@
     if (config.discipline === 'cards') {
       if (els.views.RESULT) els.views.RESULT.classList.remove('spatial-result-mode');
       container.classList.remove('is-spatial');
+      container.classList.add('cards-result-mode');
       resetBoxFrameStyles(container);
       container.style.fontSize = '';
       const entered = runtime.cardRecallEntered || [];
       const gSize = Math.max(1, Math.min(4, Number(config.cardGrouping) || 2));
-      let html = '<div class="cards-diff-wrap">';
-      for (let i = 0; i < items.length; i += gSize) {
-        html += '<div class="cards-diff-cluster">';
-        for (let g = 0; g < gSize && i + g < items.length; g++) {
-          const idx = i + g;
+      const cachedLayout = runtime.cardsRecallDisplayLayout;
+      const cachedCardCount = cachedLayout?.groups?.reduce((sum, group) => sum + group.length, 0) || 0;
+      const cardsLayout =
+        cachedLayout &&
+        cachedCardCount === items.length &&
+        cachedLayout.groupSize === gSize &&
+        cachedLayout.isPanelLayout === isFreeModeActive()
+          ? cachedLayout
+          : getCardsSequenceDisplayLayout(items);
+      const wrapperClass = cardsLayout.isPanelLayout
+        ? 'cards-diff-wrap is-panel-layout'
+        : 'cards-diff-wrap uses-training-layout';
+      let html = `<div class="${wrapperClass}" style="--cards-recall-rows:${cardsLayout.standard?.numRows || 1};--cards-layout-aspect:${cardsLayout.panelAspect};--cards-display-font-size:${cardsLayout.displayFontSize}px;">`;
+      let cardIdx = 0;
+      cardsLayout.groups.forEach((group, groupIdx) => {
+        const layoutSlot = cardsLayout.slots[groupIdx] || {};
+        const plannedGroupSize = Math.max(1, Number(layoutSlot.size) || gSize);
+        const positionedStyle = cardsLayout.isPanelLayout
+          ? `left:${roundCoord(Number(layoutSlot.x) || 50)}%;top:${roundCoord(Number(layoutSlot.y) || 50)}%;`
+          : '';
+        html += `<div class="cards-diff-cluster${cardsLayout.isPanelLayout ? ' is-positioned' : ''}" style="--cards-group-size:${plannedGroupSize};${positionedStyle}">`;
+        const usePartialCenter = group.length < plannedGroupSize;
+        if (usePartialCenter) html += '<div class="cards-diff-partial">';
+        group.forEach(() => {
+          const idx = cardIdx++;
           const expId = items[idx];
           const typId = entered[idx] || '';
           const ok = typId === expId;
+          const partialStyle = usePartialCenter
+            ? ` style="flex:0 0 ${100 / plannedGroupSize}%"`
+            : '';
           if (ok) {
-            html += `<div class="diff-card-slot ok">${formatCardTokenHTML(expId, config.cardColorMode)}</div>`;
+            html += `<div class="diff-card-slot ok"${partialStyle}>${formatCardTokenHTML(expId, config.cardColorMode)}</div>`;
           } else {
             const typHtml = typId
               ? formatCardTokenHTML(typId, config.cardColorMode)
               : '<span class="diff-card-empty">—</span>';
-            html += `<div class="diff-card-slot err" data-expected-card="${escapeHtml(expId)}" data-typed-card="${escapeHtml(typId)}" title="Esperada: ${escapeHtml(expId)}">${typHtml}</div>`;
+            html += `<div class="diff-card-slot err"${partialStyle} data-expected-card="${escapeHtml(expId)}" data-typed-card="${escapeHtml(typId)}" title="Esperada: ${escapeHtml(expId)}">${typHtml}</div>`;
           }
-        }
+        });
+        if (usePartialCenter) html += '</div>';
         html += '</div>';
-      }
+      });
       html += '</div>';
       container.innerHTML = html;
       return;
     }
 
+    container.classList.remove('cards-result-mode');
     if (true) {
       if (els.views.RESULT) els.views.RESULT.classList.add('spatial-result-mode');
       container.classList.add('is-spatial');
@@ -18316,14 +18433,6 @@
   initZenFocalMark();
 
   const hydratedFromCache = hydrateFromBootCacheSync();
-  if (hydratedFromCache) {
-    document.documentElement.classList.remove('app-first-load');
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        document.documentElement.classList.remove('app-hydrating');
-      });
-    });
-  }
 
   function hasMeaningfulLocalData() {
     if (panels.length > 0) return true;
@@ -18515,7 +18624,9 @@
     } finally {
       document.documentElement.classList.remove('app-first-load');
       requestAnimationFrame(() => {
-        document.documentElement.classList.remove('app-hydrating');
+        requestAnimationFrame(() => {
+          document.documentElement.classList.remove('app-hydrating');
+        });
       });
       if (window.CloudSync && typeof window.CloudSync.init === 'function') {
         window.CloudSync.init();

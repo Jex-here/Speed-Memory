@@ -923,6 +923,9 @@
     cardsSearchInput: document.getElementById('cas-cards-search'),
     btnCardsSearchClear: document.getElementById('btn-cas-cards-search-clear'),
     cardsStatus: document.getElementById('cas-cards-status'),
+    btnCardsExport: document.getElementById('btn-cas-cards-export'),
+    btnCardsImport: document.getElementById('btn-cas-cards-import'),
+    inputCardsImport: document.getElementById('input-cas-cards-import'),
     btnCardsClear: document.getElementById('btn-cas-cards-clear'),
     btnCardsDerive: document.getElementById('btn-cas-cards-derive'),
     cardsDeriveDrawer: document.getElementById('cas-cards-derive-drawer'),
@@ -2820,6 +2823,15 @@
       els.cardsStatus.textContent = ui.cardsDeriveMsg || '';
       els.cardsStatus.classList.toggle('hidden', !ui.cardsDeriveMsg);
     }
+    if (els.btnCardsExport) {
+      const scope = getCardsExportScopeInfo();
+      els.btnCardsExport.title = `Exportar ${scope.label} (.json)`;
+      els.btnCardsExport.setAttribute('aria-label', `Exportar ${scope.label}`);
+    }
+    if (els.btnCardsImport) {
+      els.btnCardsImport.title = 'Importar un casillero de cartas (.json); se combinan sus asociaciones';
+      els.btnCardsImport.setAttribute('aria-label', 'Importar casillero de cartas');
+    }
     if (els.btnCardsSearchClear) {
       els.btnCardsSearchClear.classList.toggle('hidden', !ui.cardsSearch);
     }
@@ -3166,18 +3178,118 @@
     }
   }
 
+  function mergeCardsPayload(existing, raw) {
+    if (!isPlainObject(raw) || hasDangerousKeys(raw)) return null;
+    const incoming = validateCardsPayload(raw);
+    if (!incoming) return null;
+    const next = { ...(existing || createDefaultCards()) };
+    const mapFields = [
+      'words',
+      'rankWords',
+      'rankPairWords',
+      'suitPairConsonants',
+      'suitTripleWords',
+      'suitQuadWords'
+    ];
+
+    mapFields.forEach((field) => {
+      if (Object.prototype.hasOwnProperty.call(raw, field)) {
+        next[field] = { ...(next[field] || {}), ...incoming[field] };
+      }
+    });
+
+    if (Object.prototype.hasOwnProperty.call(raw, 'pao')) {
+      next.pao = { ...(next.pao || {}) };
+      Object.entries(incoming.pao).forEach(([cardId, entry]) => {
+        next.pao[cardId] = { ...(next.pao[cardId] || {}), ...entry };
+      });
+    }
+
+    if (isPlainObject(raw.rankMap)) {
+      next.rankMap = { ...(next.rankMap || DEFAULT_CARD_RANK_MAP) };
+      CARD_RANKS.forEach((rank) => {
+        if (Object.prototype.hasOwnProperty.call(raw.rankMap, rank)) {
+          next.rankMap[rank] = incoming.rankMap[rank];
+        }
+      });
+    }
+
+    if (isPlainObject(raw.suitBits)) {
+      next.suitBits = { ...(next.suitBits || createDefaultCards().suitBits) };
+      CARD_SUITS.forEach((suit) => {
+        if (Object.prototype.hasOwnProperty.call(raw.suitBits, suit.id)) {
+          next.suitBits[suit.id] = incoming.suitBits[suit.id];
+        }
+      });
+    }
+
+    return validateCardsPayload(next);
+  }
+
+  function mergeBinariesPayload(existing, raw) {
+    if (!isPlainObject(raw) || hasDangerousKeys(raw)) return null;
+    const incoming = validateBinariesPayload(raw);
+    if (!incoming) return null;
+    const next = { ...(existing || createDefaultBinaries()) };
+    if (raw.mode === 'simple' || raw.mode === 'advanced') next.mode = raw.mode;
+
+    ['simpleNumbersByBits', 'simpleLettersByBits', 'wordsByBits'].forEach((field) => {
+      if (!Object.prototype.hasOwnProperty.call(raw, field)) return;
+      next[field] = { ...(next[field] || {}) };
+      ['2', '3', '4'].forEach((bits) => {
+        if (!isPlainObject(raw[field]?.[bits])) return;
+        next[field][bits] = { ...(next[field][bits] || {}), ...incoming[field][bits] };
+      });
+    });
+
+    return validateBinariesPayload(next);
+  }
+
+  function getCardsExportScopeInfo() {
+    const cards = data.cards || createDefaultCards();
+    if (ui.cardsTab === 'pao') return { label: 'PAO', fileLabel: 'pao', data: { pao: cards.pao } };
+    if (ui.cardsTab === 'cards') return { label: '52 cartas', fileLabel: 'cartas-52', data: { words: cards.words } };
+    if (ui.cardsTab === 'ranks') {
+      return ui.cardsRankMode === '169'
+        ? { label: 'pares de números', fileLabel: 'pares-numeros', data: { rankPairWords: cards.rankPairWords } }
+        : { label: 'números', fileLabel: 'numeros', data: { rankWords: cards.rankWords } };
+    }
+    if (ui.cardsSuitMode === '64') {
+      return { label: 'tríos de palos', fileLabel: 'palos-trios', data: { suitTripleWords: cards.suitTripleWords } };
+    }
+    if (ui.cardsSuitMode === '256') {
+      return {
+        label: 'cuartetos y pares para 4 cartas',
+        fileLabel: 'palos-cuartetos-y-pares',
+        data: { suitQuadWords: cards.suitQuadWords, rankPairWords: cards.rankPairWords }
+      };
+    }
+    if (ui.cardsSuitMode === '16') {
+      return { label: 'pares de palos', fileLabel: 'pares-palos', data: { suitPairConsonants: cards.suitPairConsonants } };
+    }
+    return { label: 'palos', fileLabel: 'palos', data: { suitBits: cards.suitBits } };
+  }
+
   // --- EXPORTAR / IMPORTAR CASILLERO (SOLO DISCIPLINA ACTIVA + VALIDACIÓN ESTRICTA) ---
   function exportCasilleroFile() {
     saveNow();
     const disc = ui.discipline;
-    const discLabel =
-      disc === 'decimals' ? 'decimales' : disc === 'hex' ? 'hex' : 'binarios';
+    const cardsScope = disc === 'cards' ? getCardsExportScopeInfo() : null;
+    const discLabel = disc === 'decimals'
+      ? 'decimales'
+      : disc === 'hex'
+        ? 'hex'
+        : disc === 'cards'
+          ? cardsScope.fileLabel
+          : 'binarios';
     const compactData =
       disc === 'decimals'
         ? compactDecimalsForExport(data.decimals) || {}
         : disc === 'hex'
           ? compactDecimalsForExport(data.hex) || {}
-          : compactBinariesForExport(data.binaries) || {};
+          : disc === 'cards'
+            ? compactCardsForExport(cardsScope.data) || {}
+            : compactBinariesForExport(data.binaries) || {};
     const payload = {
       type: 'speed-memory-casillero',
       version: CASILLERO_VERSION,
@@ -3201,8 +3313,13 @@
 
     const showImportError = (msg) => {
       ui.importError = msg;
-      els.advWarning.textContent = msg;
-      els.advWarning.classList.remove('hidden');
+      if (ui.discipline === 'cards') {
+        ui.cardsDeriveMsg = msg;
+        renderCardsCasilleroView();
+      } else {
+        els.advWarning.textContent = msg;
+        els.advWarning.classList.remove('hidden');
+      }
     };
 
     if (file.size > MAX_IMPORT_BYTES) {
@@ -3230,7 +3347,9 @@
             ? 'Decimales'
             : ui.discipline === 'hex'
               ? 'Hex'
-              : 'Binarios';
+              : ui.discipline === 'cards'
+                ? 'Cartas'
+                : 'Binarios';
         showImportError(
           `Archivo incompatible con esta pestaña: este archivo no corresponde a ${expected}.`
         );
@@ -3242,7 +3361,9 @@
           ? validateDecimalsPayload(parsed.data)
           : ui.discipline === 'hex'
             ? validateHexPayload(parsed.data)
-            : validateBinariesPayload(parsed.data);
+            : ui.discipline === 'cards'
+              ? mergeCardsPayload(data.cards, parsed.data)
+              : mergeBinariesPayload(data.binaries, parsed.data);
 
       if (!validated) {
         showImportError(
@@ -3253,6 +3374,9 @@
 
       data[ui.discipline] = validated;
       ui.editingChipDigit = null;
+      if (ui.discipline === 'cards') {
+        ui.cardsDeriveMsg = 'Casillero de cartas importado; las asociaciones se combinaron con las actuales.';
+      }
       await saveNow();
       renderAll();
     } catch {
@@ -3510,6 +3634,19 @@
       const file = e.target.files[0];
       await importCasilleroFile(file);
       els.inputCasImport.value = '';
+    });
+  }
+
+  if (els.btnCardsExport) {
+    els.btnCardsExport.addEventListener('click', exportCasilleroFile);
+  }
+
+  if (els.btnCardsImport && els.inputCardsImport) {
+    els.btnCardsImport.addEventListener('click', () => els.inputCardsImport.click());
+    els.inputCardsImport.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      await importCasilleroFile(file);
+      els.inputCardsImport.value = '';
     });
   }
 
