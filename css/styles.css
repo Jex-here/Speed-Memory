@@ -7154,6 +7154,48 @@ html[data-theme="light"] .stats-cas-drill-inline-input:focus {
   gap: 14px;
 }
 
+.stats-cas-list-head {
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.stats-cas-list-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 420px;
+  width: min(420px, 100%);
+  min-width: 0;
+}
+
+.stats-cas-search {
+  max-width: 270px;
+}
+
+.stats-cas-active-only {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.stats-cas-active-only:not(.active) {
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.stats-cas-active-only:not(.active):hover {
+  border-color: var(--muted);
+  background: var(--surface);
+}
+
+.stats-cas-active-only.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
 .stats-cas-time-pill {
   font-family: var(--mono);
   font-size: 0.78rem;
@@ -7179,6 +7221,10 @@ html[data-theme="light"] .stats-cas-drill-inline-input:focus {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 8px;
+}
+
+.stats-cas-filter-empty {
+  grid-column: 1 / -1;
 }
 
 .stats-cas-tile {
@@ -7443,6 +7489,15 @@ html[data-theme="light"] .stats-cas-tile {
 }
 
 @media (max-width: 720px) {
+  .stats-cas-list-tools {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .stats-cas-search {
+    max-width: none;
+  }
+
   .stats-cas-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;

@@ -4492,9 +4492,9 @@
     if (!query) return true;
 
     const assoc = getAssociatedCodesForGroup(ctx.disc, ctx.cols, code);
-    const word = (
+    const word = normalizeSearchText(
       window.CasilleroManager?.getWordForDrill?.(ctx.disc, code, ctx.cols, ctx.rows) || ''
-    ).toLowerCase();
+    );
     const hexVal = parseRangeEndpointValue(ctx.disc, ctx.cols, assoc.hexCode);
     const numVal = assoc.numCode
       ? parseRangeEndpointValue(ctx.disc, ctx.cols, assoc.numCode)
@@ -4531,7 +4531,7 @@
       }
 
       const qUp = part.toUpperCase();
-      const qLo = part.toLowerCase();
+      const qLo = normalizeSearchText(part);
       return (
         code.includes(qUp) ||
         assoc.hexCode.includes(qUp) ||
@@ -4539,6 +4539,69 @@
         (word && word.includes(qLo))
       );
     });
+  }
+
+  function getCasilleroStatsSearchContext(discipline, format) {
+    if (discipline === 'cards') {
+      return { disc: 'cards', subKey: format, cols: 13, rows: 1 };
+    }
+    if (!['decimals', 'binaries', 'hex'].includes(discipline)) return null;
+    const match = /^(\d+)x(\d+)$/.exec(String(format || ''));
+    if (!match) return null;
+    return { disc: discipline, cols: Number(match[1]), rows: Number(match[2]) };
+  }
+
+  function matchesCasilleroStatsSearch(discipline, format, code, query) {
+    const searchQuery = String(query || '').trim();
+    if (!searchQuery) return true;
+    const ctx = getCasilleroStatsSearchContext(discipline, format);
+    if (!ctx) {
+      const word = window.CasilleroManager?.getWordForDrill?.(discipline, code) || '';
+      const searchable = normalizeSearchText(`${code} ${word}`);
+      return normalizeSearchText(searchQuery)
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .some((part) => searchable.includes(part));
+    }
+    return matchesGroupViewSearch(ctx, code, query);
+  }
+
+  function isCasilleroStatsCodeActive(discipline, format, code) {
+    if (discipline === 'cards') {
+      const cardFields = {
+        cards52: 'allowedCards',
+        ranks13: 'allowedCardRanks',
+        ranks169: 'allowedCardRankPairs',
+        suits4: 'allowedCardSuits',
+        suits16: 'allowedCardSuitPairs',
+        suits64: 'allowedCardSuitTriples',
+        suits256: 'allowedCardSuitQuads'
+      };
+      const field = cardFields[format];
+      if (!field) return true;
+      const allowed = config[field];
+      return !Array.isArray(allowed) || allowed.includes(code);
+    }
+
+    const ctx = getCasilleroStatsSearchContext(discipline, format);
+    if (!ctx) return true;
+    if (discipline === 'binaries') {
+      const custom = getCustomBinaryGroupPool(ctx.cols, ctx.rows);
+      if (custom !== null) return custom.includes(code);
+      const allowed = new Set(config.allowedBinariesByBits?.[ctx.cols] || generateAllBinaryStrings(ctx.cols));
+      return splitCodeIntoRows(code, ctx.cols).every((part) => allowed.has(part));
+    }
+    if (discipline === 'decimals') {
+      const custom = getCustomDecimalGroupPool(ctx.cols, ctx.rows);
+      if (custom !== null) return custom.includes(code);
+      const allowed = new Set(config.allowedDecimals || []);
+      return [...String(code)].every((digit) => allowed.has(Number(digit)));
+    }
+    const custom = getCustomHexGroupPool(ctx.cols, ctx.rows);
+    if (custom !== null) return custom.includes(code);
+    const allowed = new Set(config.allowedHex || HEX_DIGITS);
+    return [...String(code).toUpperCase()].every((digit) => allowed.has(digit));
   }
 
   function computeDivisibleGroupsGridCols(discOrCtx, cols) {
@@ -18583,6 +18646,8 @@
     hasMeaningfulLocalData,
     applyTargetedDrill,
     startCasilleroDrillForCodes,
+    matchesCasilleroStatsSearch,
+    isCasilleroStatsCodeActive,
     closeMobileDrawers,
     syncMobileBackGuard,
     getCardColorMode: () => (Number(config.cardColorMode) === 2 ? 2 : 4)

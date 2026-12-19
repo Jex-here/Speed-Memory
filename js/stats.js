@@ -24,6 +24,8 @@
     confirmClear: false,
     lastWorstCodes: [],
     casFormat: '',
+    casSearch: '',
+    casActiveOnly: false,
     confirmCasClear: false,
     lastCasSlowestCodes: [],
     lastCasFormat: '',
@@ -64,7 +66,8 @@
     btnCasClear: document.getElementById('btn-stats-cas-clear'),
     casEmpty: document.getElementById('stats-cas-empty'),
     casContent: document.getElementById('stats-cas-content'),
-    casAllCount: document.getElementById('stats-cas-all-count'),
+    casSearch: document.getElementById('stats-cas-search'),
+    btnCasActiveOnly: document.getElementById('btn-stats-cas-active-only'),
     casAll: document.getElementById('stats-cas-all'),
 
     kpiGrid: document.getElementById('stats-kpi-grid'),
@@ -1213,6 +1216,13 @@
     if (els.casEmpty) els.casEmpty.classList.toggle('hidden', hasData);
     if (els.casContent) els.casContent.classList.toggle('hidden', !hasData);
     if (els.casDrillGroup) els.casDrillGroup.classList.toggle('hidden', !hasData);
+    if (els.casSearch && els.casSearch.value !== ui.casSearch) {
+      els.casSearch.value = ui.casSearch;
+    }
+    if (els.btnCasActiveOnly) {
+      els.btnCasActiveOnly.classList.toggle('active', ui.casActiveOnly);
+      els.btnCasActiveOnly.setAttribute('aria-pressed', ui.casActiveOnly ? 'true' : 'false');
+    }
     if (els.casDrillCountInput) {
       els.casDrillCountInput.value = String(ui.casDrillCount);
     }
@@ -1229,13 +1239,34 @@
       return;
     }
 
-    const sortedSlow = [...items].sort((a, b) => b.avgMs - a.avgMs || b.weight - a.weight);
+    const searchMatcher = window.SpeedMemoryApp?.matchesCasilleroStatsSearch;
+    const activeMatcher = window.SpeedMemoryApp?.isCasilleroStatsCodeActive;
+    const filteredItems = items.filter((item) => {
+      if (
+        ui.casSearch.trim() &&
+        !(searchMatcher
+          ? searchMatcher(ui.discipline, ui.casFormat, item.code, ui.casSearch)
+          : normalizeSearch(`${item.code} ${item.word}`).includes(normalizeSearch(ui.casSearch)))
+      ) {
+        return false;
+      }
+      if (
+        ui.casActiveOnly &&
+        activeMatcher &&
+        !activeMatcher(ui.discipline, ui.casFormat, item.code)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    const sortedSlow = [...filteredItems].sort((a, b) => b.avgMs - a.avgMs || b.weight - a.weight);
     ui.lastCasSlowestCodes = sortedSlow.map((it) => it.code);
     ui.lastCasFormat = ui.casFormat;
-
-    if (els.casAllCount) {
-      els.casAllCount.textContent = `${items.length} códigos · pulsa uno para ver su evolución`;
+    if (!sortedSlow.some((item) => item.code === ui.selectedCasCode)) {
+      ui.selectedCasCode = '';
     }
+    if (els.btnCasDrill) els.btnCasDrill.disabled = sortedSlow.length === 0;
+    if (els.btnCasDrillTail) els.btnCasDrillTail.disabled = sortedSlow.length === 0;
 
     const buildInlineDetailCard = (sel) => {
       const card = document.createElement('div');
@@ -1387,6 +1418,15 @@
 
     if (els.casAll) {
       els.casAll.innerHTML = '';
+      if (sortedSlow.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'stats-mini-empty stats-cas-filter-empty';
+        empty.textContent = ui.casActiveOnly
+          ? 'No hay códigos activos que coincidan con estos filtros.'
+          : 'No hay códigos que coincidan con esta búsqueda.';
+        els.casAll.appendChild(empty);
+        return;
+      }
       const frag = document.createDocumentFragment();
       const selIdx = sortedSlow.findIndex((it) => it.code === ui.selectedCasCode);
       sortedSlow.forEach((it) => {
@@ -1648,6 +1688,20 @@
         renderAll();
       });
     }
+    if (els.casSearch) {
+      els.casSearch.addEventListener('input', () => {
+        ui.casSearch = els.casSearch.value;
+        ui.selectedCasCode = '';
+        renderCasilleroStats();
+      });
+    }
+    if (els.btnCasActiveOnly) {
+      els.btnCasActiveOnly.addEventListener('click', () => {
+        ui.casActiveOnly = !ui.casActiveOnly;
+        ui.selectedCasCode = '';
+        renderCasilleroStats();
+      });
+    }
     const launchCasDrill = () => {
       if (ui.lastCasSlowestCodes.length === 0) return;
       const rawN = parseInt(els.casDrillCountInput?.value || String(ui.casDrillCount), 10);
@@ -1786,8 +1840,11 @@
     ui.discipline = VALID_DISCIPLINES.has(discipline) ? discipline : 'decimals';
     ui.granularityAutoPicked = false;
     ui.search = '';
+    ui.casSearch = '';
+    ui.casActiveOnly = false;
     ui.selectedCasCode = '';
     if (els.elementsSearch) els.elementsSearch.value = '';
+    if (els.casSearch) els.casSearch.value = '';
     resetClearConfirm();
     ui.open = true;
     els.modal.classList.remove('hidden');

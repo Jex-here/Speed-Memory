@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=158" />
+  <link rel="stylesheet" href="css/styles.css?v=160" />
   <script>
     (function () {
       try {
@@ -1579,10 +1579,24 @@
 
           <div id="stats-cas-content" class="stats-cas-content">
             <div class="stats-card">
-              <div class="stats-card-head">
-                <div>
-                  <h3 class="stats-card-title">Códigos practicados</h3>
-                  <span id="stats-cas-all-count" class="subtle"></span>
+              <div class="stats-card-head stats-cas-list-head">
+                <h3 class="stats-card-title">Códigos practicados</h3>
+                <div class="stats-cas-list-tools">
+                  <input
+                    type="text"
+                    id="stats-cas-search"
+                    class="text-input groups-search-input stats-cas-search"
+                    placeholder="Buscar palabra o rango..."
+                    autocomplete="off"
+                    aria-label="Buscar códigos, rangos o palabras"
+                  />
+                  <button
+                    type="button"
+                    id="btn-stats-cas-active-only"
+                    class="outline-btn stats-cas-active-only"
+                    aria-pressed="false"
+                    title="Mostrar solo elementos permitidos en los ajustes actuales"
+                  >Solo activos</button>
                 </div>
               </div>
               <div id="stats-cas-all" class="stats-cas-grid"></div>
@@ -2289,9 +2303,9 @@
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
   <script src="js/casillero.js?v=99"></script>
-  <script src="js/stats.js?v=92"></script>
+  <script src="js/stats.js?v=93"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=72"></script>
-  <script src="js/app.js?v=186"></script>
+  <script src="js/app.js?v=187"></script>
 </body>
 </html>
