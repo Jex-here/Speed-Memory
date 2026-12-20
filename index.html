@@ -1015,20 +1015,21 @@
                 <button type="button" id="btn-cards-mode-kbd" class="cards-input-mode-btn active">Teclado</button>
               </div>
               <span id="cards-recall-phase-pill" class="cards-recall-phase-pill hidden"></span>
-              <span id="cards-pending-rank" class="cards-pending-rank hidden"></span>
+              <div id="cards-keys-map" class="cards-keys-map cards-keys-inline"></div>
+              <span id="cards-pending-rank" class="cards-pending-rank is-empty"></span>
+              <div id="cards-cas-inline-wrap" class="cards-cas-inline-wrap hidden">
+                <input
+                  type="text"
+                  id="cards-cas-input"
+                  class="cards-cas-input"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Escribe consonantes o palabra..."
+                />
+              </div>
               <div class="cards-recall-head-actions">
-                <button type="button" id="btn-cards-recall-keys" class="auto-btn">⚙ Teclas</button>
                 <button type="button" id="btn-cards-recall-undo" class="auto-btn">Borrar última</button>
               </div>
-            </div>
-            <div id="cards-recall-keys-drawer" class="cards-keys-drawer hidden">
-              <div class="cards-keys-presets">
-                <span class="subtle">Preset:</span>
-                <button type="button" class="auto-btn" data-suit-preset="CPDT">C·P·D·T</button>
-                <button type="button" class="auto-btn" data-suit-preset="QWER">Q·W·E·R</button>
-                <button type="button" class="auto-btn" data-suit-preset="ASDF">A·S·D·F</button>
-              </div>
-              <div id="cards-keys-map" class="cards-keys-map"></div>
             </div>
             <div id="cards-recall-kbd-pad">
               <div id="cards-recall-ranks" class="cards-recall-ranks"></div>
@@ -1036,14 +1037,6 @@
             </div>
             <div id="cards-recall-cas-pad" class="cards-cas-pad hidden">
               <div id="cards-cas-steps" class="cards-cas-steps"></div>
-              <input
-                type="text"
-                id="cards-cas-input"
-                class="cards-cas-input"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="Escribe consonantes o palabra..."
-              />
               <div id="cards-cas-matches" class="cards-cas-matches"></div>
             </div>
           </div>

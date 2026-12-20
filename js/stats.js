@@ -1762,6 +1762,7 @@
         }
       });
       let wheelAccum = 0;
+      let suppressDrillClickUntil = 0;
       const wheelTarget = els.casDrillGroup || els.casDrillCountInput;
       wheelTarget.addEventListener(
         'wheel',
@@ -1777,17 +1778,88 @@
         },
         { passive: false }
       );
+
+      // Arrastre vertical táctil (móvil) para subir/bajar la cantidad X
+      let touchDragActive = false;
+      let touchDragMoved = false;
+      let touchStartY = 0;
+      let touchStartVal = 12;
+      wheelTarget.addEventListener(
+        'touchstart',
+        (e) => {
+          if (!e.touches || e.touches.length !== 1) return;
+          touchDragActive = true;
+          touchDragMoved = false;
+          touchStartY = e.touches[0].clientY;
+          const cur = parseInt(els.casDrillCountInput.value, 10);
+          touchStartVal = Number.isFinite(cur) ? cur : Number(ui.casDrillCount) || 12;
+        },
+        { passive: true }
+      );
+      wheelTarget.addEventListener(
+        'touchmove',
+        (e) => {
+          if (!touchDragActive || !e.touches || e.touches.length !== 1) return;
+          const dy = e.touches[0].clientY - touchStartY;
+          if (!touchDragMoved && Math.abs(dy) < 10) return;
+          touchDragMoved = true;
+          e.preventDefault();
+          const steps = Math.round(dy / 14);
+          const next = Math.max(6, Math.min(504, touchStartVal + steps));
+          if (next !== ui.casDrillCount) {
+            ui.casDrillCount = next;
+            els.casDrillCountInput.value = String(next);
+            try {
+              localStorage.setItem('sm_stats_cas_drill_count', String(next));
+            } catch {}
+          }
+        },
+        { passive: false }
+      );
+      const finishTouchDrag = () => {
+        if (!touchDragActive) return;
+        touchDragActive = false;
+        if (touchDragMoved) {
+          suppressDrillClickUntil = Date.now() + 350;
+          if (document.activeElement === els.casDrillCountInput) {
+            els.casDrillCountInput.blur();
+          }
+        }
+        touchDragMoved = false;
+      };
+      wheelTarget.addEventListener('touchend', finishTouchDrag, { passive: true });
+      wheelTarget.addEventListener('touchcancel', finishTouchDrag, { passive: true });
+
       els.casDrillCountInput.addEventListener('input', syncDrillCount);
       els.casDrillCountInput.addEventListener('change', () => {
         syncDrillCount();
         els.casDrillCountInput.value = String(ui.casDrillCount);
       });
-    }
-    if (els.btnCasDrill) {
-      els.btnCasDrill.addEventListener('click', launchCasDrill);
-    }
-    if (els.btnCasDrillTail) {
-      els.btnCasDrillTail.addEventListener('click', launchCasDrill);
+
+      const handleDrillClick = () => {
+        if (Date.now() < suppressDrillClickUntil) return;
+        launchCasDrill();
+      };
+      if (els.casDrillGroup) {
+        els.casDrillGroup.addEventListener('click', (e) => {
+          if (e.target === els.casDrillCountInput) return;
+          if (e.target.closest('button')) return;
+          handleDrillClick();
+        });
+      }
+      if (els.btnCasDrill) {
+        els.btnCasDrill.addEventListener('click', handleDrillClick);
+      }
+      if (els.btnCasDrillTail) {
+        els.btnCasDrillTail.addEventListener('click', handleDrillClick);
+      }
+    } else {
+      if (els.btnCasDrill) {
+        els.btnCasDrill.addEventListener('click', launchCasDrill);
+      }
+      if (els.btnCasDrillTail) {
+        els.btnCasDrillTail.addEventListener('click', launchCasDrill);
+      }
     }
     if (els.btnCasClear) {
       els.btnCasClear.addEventListener('click', () => {

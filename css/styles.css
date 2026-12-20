@@ -546,6 +546,7 @@ body.zen-active .stage {
   font-size: 1rem;
   font-weight: 700;
   outline: none;
+  touch-action: none;
   -moz-appearance: textfield;
   appearance: textfield;
 }
@@ -2395,6 +2396,13 @@ html[data-theme="light"] .cas-tile.conflict {
   font-family: var(--mono);
   font-weight: 700;
   color: #ffffff;
+}
+
+.idle-preview-free.is-proportional-frame {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
 }
 
 .idle-preview-empty {
@@ -7036,6 +7044,7 @@ html[data-theme="light"] .cas-drill-fail-btn {
   padding: 2px 4px;
   gap: 2px;
   height: 36px;
+  cursor: pointer;
   transition: filter 0.14s ease, transform 0.12s ease;
 }
 
@@ -7075,6 +7084,7 @@ html[data-theme="light"] .cas-drill-fail-btn {
   text-align: center;
   font-variant-numeric: tabular-nums;
   outline: none;
+  touch-action: none;
   -moz-appearance: textfield;
   appearance: textfield;
 }
@@ -7145,6 +7155,16 @@ html[data-theme="light"] .stats-cas-drill-inline-input:focus {
     width: 100%;
     justify-content: center;
     height: 38px;
+  }
+
+  #btn-stats-cas-drill {
+    flex: 1 1 0;
+    justify-content: flex-end;
+  }
+
+  #btn-stats-cas-drill-tail {
+    flex: 1 1 0;
+    justify-content: flex-start;
   }
 }
 
@@ -8111,7 +8131,7 @@ html[data-theme="light"] .groups-view-grid-wrap {
 }
 
 .card-token .card-suit-svg {
-  transform: none;
+  transform: translateY(0.06em);
 }
 
 .card-suit-red {
@@ -8189,7 +8209,14 @@ html[data-theme="light"] .card-suit-dark {
 }
 
 /* --- BARRA LATERAL CARTAS --- */
+#section-cards-top .label-row {
+  position: relative;
+}
+
 .cards-color-seg {
+  position: absolute;
+  right: 0;
+  bottom: -3px;
   flex: 0 0 auto;
 }
 
@@ -8211,7 +8238,14 @@ html[data-theme="light"] .card-suit-dark {
   cursor: not-allowed;
 }
 
+#section-cards .label-row:has(.cards-repeat-toggle) {
+  position: relative;
+}
+
 .cards-repeat-toggle {
+  position: absolute;
+  right: 0;
+  bottom: -3px;
   flex: 0 0 auto;
   max-width: 100%;
 }
@@ -8395,15 +8429,17 @@ html[data-theme="light"] .groups-size-opt.active {
 }
 
 .cards-slot-group {
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: repeat(var(--cards-group-size, 1), 1.82em);
   align-items: center;
+  justify-items: center;
   gap: 0.14em;
   white-space: nowrap;
   line-height: 1.08;
 }
 
 .draggable-slot:has(.cards-slot-group) {
-  padding: 0.14em 0.3em;
+  padding: 0.14em 0.08em;
 }
 
 html[data-theme="light"] .card-group-pill {
@@ -8424,14 +8460,23 @@ html[data-theme="light"] .card-group-pill {
   align-content: center;
   gap: 0.42em 0.72em;
   width: 100%;
-  max-width: 760px;
   margin: 0 auto;
   font-size: var(--cards-display-font-size, 1rem);
 }
 
 .result-diff.cards-result-mode {
   display: block;
+  width: 100%;
+  margin: 0 auto;
   padding: 12px;
+}
+
+.result-diff.cards-result-mode.is-spatial {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .cards-diff-wrap.uses-training-layout {
@@ -8441,9 +8486,11 @@ html[data-theme="light"] .card-group-pill {
 .cards-diff-wrap.is-panel-layout {
   position: relative;
   display: block;
-  aspect-ratio: var(--cards-layout-aspect, 16 / 9);
-  min-height: 220px;
-  overflow: hidden;
+  flex: 0 0 auto;
+  width: 100%;
+  height: 100%;
+  margin: auto;
+  overflow: visible;
 }
 
 .cards-diff-cluster {
@@ -8453,32 +8500,30 @@ html[data-theme="light"] .card-group-pill {
   gap: 0.14em;
   width: 100%;
   min-width: 0;
-  padding: 0.14em 0.3em;
-  border-radius: 0.36em;
-  background: rgba(15, 23, 42, 0.4);
-  border: 1px solid var(--border);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
 }
 
 .cards-diff-cluster.is-positioned {
   position: absolute;
   display: grid;
-  grid-template-columns: repeat(var(--cards-group-size, 3), 2em);
+  grid-template-columns: repeat(var(--cards-group-size, 3), 1.82em);
+  gap: 0.14em;
   width: max-content;
   max-width: 100%;
   transform: translate(-50%, -50%);
 }
 
-.cards-diff-partial {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.14em;
-  width: 100%;
+.cards-diff-wrap.uses-training-layout .cards-diff-cluster.is-partial-group {
+  grid-template-columns: repeat(var(--cards-actual-size, 1), minmax(0, 1fr));
+  width: calc(100% * var(--cards-actual-size, 1) / var(--cards-group-size, 1));
+  justify-self: start;
 }
 
 html[data-theme="light"] .cards-diff-cluster {
-  background: #f8fafc;
+  background: transparent;
 }
 
 .diff-card-slot {
@@ -8487,12 +8532,22 @@ html[data-theme="light"] .cards-diff-cluster {
   justify-content: center;
   width: 100%;
   min-width: 0;
-  min-height: 1.2em;
-  padding: 0.08em 0.22em;
+  height: 1.42em;
+  min-height: 1.42em;
+  box-sizing: border-box;
+  line-height: 1;
+  padding: 0 0.08em;
   border-radius: 7px;
   font-size: 1em;
   font-weight: 700;
   border: 1px solid transparent;
+  overflow: hidden;
+}
+
+.diff-card-slot .card-token {
+  font-size: 0.86em;
+  min-width: 0;
+  line-height: 1;
 }
 
 .cards-diff-cluster.is-positioned .diff-card-slot {
@@ -8574,10 +8629,10 @@ html[data-theme="light"] .cards-recall-slots {
   display: inline-flex;
   align-items: center;
   gap: 0.14em;
-  padding: 0.14em 0.3em;
-  border-radius: 0.36em;
-  background: rgba(30, 41, 59, 0.5);
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
 }
 
 .cards-recall-slots.uses-training-layout .cards-recall-cluster {
@@ -8590,19 +8645,17 @@ html[data-theme="light"] .cards-recall-slots {
 .cards-recall-slots.uses-panel-layout .cards-recall-cluster.is-positioned {
   position: absolute;
   display: grid;
-  grid-template-columns: repeat(var(--cards-group-size, 3), 2em);
+  grid-template-columns: repeat(var(--cards-group-size, 3), 1.82em);
+  gap: 0.14em;
   transform: translate(-50%, -50%);
   width: max-content;
   max-width: 100%;
 }
 
-.cards-recall-partial {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  width: 100%;
+.cards-recall-slots.uses-training-layout .cards-recall-cluster.is-partial-group {
+  grid-template-columns: repeat(var(--cards-actual-size, 1), minmax(0, 1fr));
+  width: calc(100% * var(--cards-actual-size, 1) / var(--cards-group-size, 1));
+  justify-self: start;
 }
 
 .cards-recall-slots.uses-training-layout .cards-recall-cluster {
@@ -8611,25 +8664,100 @@ html[data-theme="light"] .cards-recall-slots {
 }
 
 html[data-theme="light"] .cards-recall-cluster {
-  background: #ffffff;
-  border-color: #cbd5e1;
+  background: transparent;
+  border-color: transparent;
+}
+
+@media (min-width: 961px) {
+  #view-recall-slow.slot-recall-mode .cards-recall-wrap {
+    max-width: none;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  #view-recall-slow.slot-recall-mode .cards-recall-slots {
+    flex: 0 0 auto;
+    width: 100%;
+    margin: auto;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  #view-recall-slow.slot-recall-mode .cards-recall-slots.uses-panel-layout {
+    aspect-ratio: auto;
+    overflow: visible;
+  }
+
+  #view-recall-slow.slot-recall-mode .cards-recall-pad {
+    position: relative;
+    max-width: 780px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 8px 12px;
+    flex-shrink: 0;
+  }
+
+  #view-recall-slow.slot-recall-mode .cards-recall-pad-head {
+    flex-wrap: nowrap;
+  }
+
+  #view-recall-slow.slot-recall-mode #cards-recall-mode-seg,
+  #view-recall-slow.slot-recall-mode #cards-recall-phase-pill,
+  #view-recall-slow.slot-recall-mode #cards-recall-kbd-pad,
+  #view-recall-slow.slot-recall-mode #cards-cas-steps {
+    display: none !important;
+  }
+
+  #view-recall-slow.slot-recall-mode #cards-recall-cas-pad {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 100%;
+    z-index: 20;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  #view-recall-slow.slot-recall-mode #cards-recall-cas-pad:not(.has-matches) {
+    display: none;
+  }
 }
 
 .cards-recall-slot {
-  min-width: 1.78em;
-  min-height: 1.2em;
-  height: auto;
-  padding: 0.05em 0.12em;
+  width: 100%;
+  min-width: 0;
+  height: 1.42em;
+  min-height: 1.42em;
+  box-sizing: border-box;
+  line-height: 1;
+  padding: 0 0.08em;
   border-radius: 7px;
   border: 1px dashed rgba(148, 163, 184, 0.3);
   background: transparent;
   color: var(--text);
   font-size: 1em;
   font-weight: 700;
-  cursor: default;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+}
+
+.cards-recall-slot .card-token {
+  font-size: 0.86em;
+  min-width: 0;
+  line-height: 1;
 }
 
 .cards-recall-slots.uses-training-layout .cards-recall-slot {
@@ -8688,6 +8816,60 @@ html[data-theme="light"] .cards-recall-cluster {
   align-items: center;
   gap: 6px;
   margin-left: auto;
+  flex-shrink: 0;
+}
+
+.cards-keys-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cards-keys-inline.hidden {
+  display: none;
+}
+
+.cards-pending-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.cards-pending-rank.is-empty {
+  visibility: hidden;
+}
+
+.cards-pending-rank.hidden {
+  display: none;
+}
+
+.cards-cas-inline-wrap {
+  flex: 1 1 180px;
+  min-width: 140px;
+  display: flex;
+  align-items: center;
+}
+
+.cards-cas-inline-wrap.hidden {
+  display: none;
+}
+
+.cards-cas-inline-wrap .cards-cas-input {
+  width: 100%;
+  padding: 5px 10px;
+  font-size: 0.84rem;
 }
 
 .cards-recall-method-control {
@@ -9506,51 +9688,85 @@ html[data-theme="light"] .cards-recall-cluster {
   }
 
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-slots {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
+    margin: auto;
     min-height: 0;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-    align-content: flex-start;
-    padding: 8px;
-    gap: 6px;
+    overflow: visible;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
   }
 
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-slots.uses-panel-layout {
     aspect-ratio: auto;
     min-height: 0;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
+    margin: auto;
+    overflow: visible;
   }
 
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-cluster {
-    padding: 0.14em 0.3em;
+    padding: 0;
     gap: 0.14em;
-    border-radius: 0.36em;
+    border-radius: 0;
   }
 
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-slots.uses-training-layout {
     gap: 0.42em 0.72em;
   }
 
-  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-slot {
-    min-width: 1.78em;
-    min-height: 1.2em;
-    height: auto;
-    padding: 0.05em 0.12em;
-    font-size: 1em;
-  }
-
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-pad {
+    position: relative;
     flex-shrink: 0;
     padding: 8px;
     gap: 6px;
+  }
+
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) #cards-recall-mode-seg,
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) #cards-recall-phase-pill,
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) #cards-cas-steps {
+    display: none !important;
+  }
+
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) #cards-recall-cas-pad {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) #cards-recall-cas-pad:not(.has-matches) {
+    display: none;
+  }
+
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-pending-rank {
+    display: none;
+  }
+
+  #view-result.spatial-result-mode:has(.cards-result-mode) {
+    height: 100%;
+    min-height: 0;
+    gap: 8px;
+  }
+
+  #view-result.spatial-result-mode .result-diff.cards-result-mode.is-spatial {
+    flex: 1 1 auto;
+    min-height: 200px;
   }
 
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-pad-head {
     justify-content: space-between;
   }
 
-  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-head-actions {
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-head-actions,
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-keys-inline {
     display: none;
   }
 
@@ -9585,18 +9801,18 @@ html[data-theme="light"] .cards-recall-cluster {
   }
 
   .cards-pad-rank-btn {
-    padding: 9px 2px;
-    font-size: 0.9rem;
+    padding: 7px 2px;
+    font-size: 0.88rem;
   }
 
   .cards-recall-suits {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: 5px;
   }
 
   .cards-pad-suit-btn {
-    padding: 9px 4px;
-    font-size: 1.08rem;
+    padding: 7px 4px;
+    font-size: 1.04rem;
   }
 
   .cards-pad-suit-btn .cards-suit-name,
