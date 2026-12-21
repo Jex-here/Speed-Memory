@@ -6844,6 +6844,11 @@ body.casillero-mode #view-idle {
   .cas-drill-card {
     padding: 36px 10px 54px;
     min-height: 235px;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .cas-drill-code {
+    max-width: 100%;
   }
   .cas-drill-code.is-multi,
   .cas-drill-word.is-multi {
@@ -8509,8 +8514,8 @@ html[data-theme="light"] .card-group-pill {
 .cards-diff-cluster.is-positioned {
   position: absolute;
   display: grid;
-  grid-template-columns: repeat(var(--cards-group-size, 3), 1.82em);
-  gap: 0.14em;
+  grid-template-columns: repeat(var(--cards-group-size, 3), 1.74em);
+  gap: 0.1em;
   width: max-content;
   max-width: 100%;
   transform: translate(-50%, -50%);
@@ -8532,12 +8537,12 @@ html[data-theme="light"] .cards-diff-cluster {
   justify-content: center;
   width: 100%;
   min-width: 0;
-  height: 1.42em;
-  min-height: 1.42em;
+  height: 1.18em;
+  min-height: 1.18em;
   box-sizing: border-box;
   line-height: 1;
-  padding: 0 0.08em;
-  border-radius: 7px;
+  padding: 0 0.04em;
+  border-radius: 6px;
   font-size: 1em;
   font-weight: 700;
   border: 1px solid transparent;
@@ -8545,7 +8550,7 @@ html[data-theme="light"] .cards-diff-cluster {
 }
 
 .diff-card-slot .card-token {
-  font-size: 0.86em;
+  font-size: 0.8em;
   min-width: 0;
   line-height: 1;
 }
@@ -8645,8 +8650,8 @@ html[data-theme="light"] .cards-recall-slots {
 .cards-recall-slots.uses-panel-layout .cards-recall-cluster.is-positioned {
   position: absolute;
   display: grid;
-  grid-template-columns: repeat(var(--cards-group-size, 3), 1.82em);
-  gap: 0.14em;
+  grid-template-columns: repeat(var(--cards-group-size, 3), 1.74em);
+  gap: 0.1em;
   transform: translate(-50%, -50%);
   width: max-content;
   max-width: 100%;
@@ -8736,12 +8741,12 @@ html[data-theme="light"] .cards-recall-cluster {
 .cards-recall-slot {
   width: 100%;
   min-width: 0;
-  height: 1.42em;
-  min-height: 1.42em;
+  height: 1.18em;
+  min-height: 1.18em;
   box-sizing: border-box;
   line-height: 1;
-  padding: 0 0.08em;
-  border-radius: 7px;
+  padding: 0 0.04em;
+  border-radius: 6px;
   border: 1px dashed rgba(148, 163, 184, 0.3);
   background: transparent;
   color: var(--text);
@@ -8755,7 +8760,7 @@ html[data-theme="light"] .cards-recall-cluster {
 }
 
 .cards-recall-slot .card-token {
-  font-size: 0.86em;
+  font-size: 0.8em;
   min-width: 0;
   line-height: 1;
 }
@@ -8785,7 +8790,8 @@ html[data-theme="light"] .cards-recall-cluster {
 
 .cards-slot-placeholder {
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: 0.56em;
+  line-height: 1;
   color: var(--muted);
   opacity: 0.65;
 }
@@ -9696,6 +9702,7 @@ html[data-theme="light"] .cards-recall-cluster {
     border: none;
     border-radius: 0;
     background: transparent;
+    transition: width 0.16s ease-out, height 0.16s ease-out;
   }
 
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-slots.uses-panel-layout {
@@ -9818,6 +9825,16 @@ html[data-theme="light"] .cards-recall-cluster {
   .cards-pad-suit-btn .cards-suit-name,
   .cards-pad-suit-btn kbd {
     display: none;
+  }
+
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-cas-inline-wrap {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-cas-inline-wrap .cards-cas-input {
+    padding: 5px 10px;
+    font-size: 0.86rem;
   }
 
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .action-row {

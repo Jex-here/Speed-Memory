@@ -8230,6 +8230,7 @@
         els.views.CAS_DRILL.style.setProperty('--cas-font-scale', scale.toFixed(3));
       }
       els.casDrillCode.innerHTML = '';
+      els.casDrillCode.style.fontSize = '';
       els.casDrillCode.classList.remove('hidden');
       els.casDrillCode.classList.toggle('is-multi', isMulti);
       els.casDrillCode.dataset.blocks = String(codes.length);
@@ -8263,6 +8264,26 @@
         });
         els.casDrillCode.appendChild(frag);
       }
+      requestAnimationFrame(() => {
+        if (!els.casDrillCode || !els.casDrillCard) return;
+        const computedFs = parseFloat(getComputedStyle(els.casDrillCode).fontSize) || 0;
+        if (computedFs <= 12) return;
+        let ratio = 1;
+        if (!isMulti) {
+          const availW = Math.max(120, els.casDrillCard.clientWidth - 24);
+          const contentW = els.casDrillCode.scrollWidth;
+          if (contentW > availW) ratio = Math.min(ratio, availW / contentW);
+        } else {
+          els.casDrillCode.querySelectorAll('.cas-drill-multi-block').forEach((blk) => {
+            const availW = Math.max(60, blk.clientWidth - 10);
+            const contentW = blk.scrollWidth;
+            if (contentW > availW) ratio = Math.min(ratio, availW / contentW);
+          });
+        }
+        if (ratio < 0.995) {
+          els.casDrillCode.style.fontSize = `${Math.max(12, Math.floor(computedFs * ratio * 10) / 10)}px`;
+        }
+      });
     }
 
     if (els.casDrillReveal) els.casDrillReveal.classList.add('hidden');
@@ -9915,18 +9936,7 @@
       els.cardsRecallSlots.classList.toggle('uses-panel-layout', useSpatialBoard);
       els.cardsRecallSlots.style.setProperty('--cards-layout-aspect', String(cardsLayout.panelAspect));
       els.cardsRecallSlots.style.removeProperty('--cards-recall-rows');
-      const mobile = isMobileViewport();
-      const wrapW = els.cardsRecallWrap?.clientWidth || els.stage?.clientWidth || (mobile ? 360 : 760);
-      const stageH = els.stage?.clientHeight || (mobile ? 620 : 500);
-      const padH = els.cardsRecallWrap?.querySelector('.cards-recall-pad')?.offsetHeight || (mobile ? 170 : 52);
-      const wrapH = els.cardsRecallWrap?.clientHeight
-        ? Math.max(150, els.cardsRecallWrap.clientHeight - padH - (mobile ? 14 : 22))
-        : Math.max(180, stageH - padH - (mobile ? 90 : 120));
-      const pf = computeCardsProportionalFrame(cardsLayout, wrapW, wrapH);
-      const recallFontSize = pf.fontSize;
-      els.cardsRecallSlots.style.width = `${pf.fitW}px`;
-      els.cardsRecallSlots.style.height = `${pf.fitH}px`;
-      els.cardsRecallSlots.style.setProperty('--cards-display-font-size', `${recallFontSize}px`);
+      els.cardsRecallSlots.style.setProperty('--cards-display-font-size', `${cardsLayout.displayFontSize}px`);
       const frag = document.createDocumentFragment();
       let cardIdx = 0;
       cardsLayout.groups.forEach((group, groupIdx) => {
@@ -10096,6 +10106,34 @@
     if (els.btnCardsRecallUndo) {
       els.btnCardsRecallUndo.disabled =
         filledCount === 0 && !runtime.cardRecallPendingRank && cards.every((c) => !c.rank && !c.suit);
+    }
+
+    if (els.cardsRecallSlots) {
+      const applyRecallFrame = () => {
+        if (!els.cardsRecallSlots || runtime.phase !== 'RECALL' || config.discipline !== 'cards') return;
+        const mobile = isMobileViewport();
+        const wrapW = els.cardsRecallWrap?.clientWidth || els.stage?.clientWidth || (mobile ? 360 : 760);
+        const stageH = els.stage?.clientHeight || (mobile ? 620 : 500);
+        const padEl = els.cardsRecallWrap?.querySelector('.cards-recall-pad');
+        const padH = padEl ? padEl.offsetHeight : (mobile ? 170 : 52);
+        let wrapH = els.cardsRecallWrap?.clientHeight
+          ? Math.max(140, els.cardsRecallWrap.clientHeight - padH - (mobile ? 14 : 22))
+          : Math.max(160, stageH - padH - (mobile ? 90 : 120));
+        if (
+          mobile &&
+          runtime.cardRecallAwaitingMobileKbdUntil &&
+          Date.now() < runtime.cardRecallAwaitingMobileKbdUntil &&
+          runtime.cardRecallLockedMaxH > 0
+        ) {
+          wrapH = Math.min(wrapH, runtime.cardRecallLockedMaxH);
+        }
+        const pf = computeCardsProportionalFrame(cardsLayout, wrapW, wrapH);
+        els.cardsRecallSlots.style.width = `${pf.fitW}px`;
+        els.cardsRecallSlots.style.height = `${pf.fitH}px`;
+        els.cardsRecallSlots.style.setProperty('--cards-display-font-size', `${pf.fontSize}px`);
+      };
+      applyRecallFrame();
+      requestAnimationFrame(applyRecallFrame);
     }
   }
 
@@ -10506,6 +10544,20 @@
       });
       html += '</div>';
       container.innerHTML = html;
+      requestAnimationFrame(() => {
+        if (runtime.phase !== 'RESULT' || config.discipline !== 'cards') return;
+        const wrap = container.querySelector('.cards-diff-wrap.is-panel-layout');
+        if (!wrap) return;
+        const m = isMobileViewport();
+        const sW = els.stage.clientWidth || getStageReferenceDimensions().refW;
+        const sH = els.stage.clientHeight || getStageReferenceDimensions().refH;
+        const bW = container.clientWidth > 120 ? container.clientWidth : sW - (m ? 24 : 40);
+        const bH = container.clientHeight >= 220 ? container.clientHeight : Math.max(220, sH - (m ? 185 : 190));
+        const settled = computeCardsProportionalFrame(cardsLayout, bW, bH);
+        wrap.style.width = `${settled.fitW}px`;
+        wrap.style.height = `${settled.fitH}px`;
+        wrap.style.setProperty('--cards-display-font-size', `${settled.fontSize}px`);
+      });
       return;
     }
 
@@ -13337,7 +13389,20 @@
     }
   }
 
+  function syncMobileEditorCanvasAspect() {
+    if (!els.layoutCanvas) return;
+    if (isMobileViewport()) {
+      const { refW, refH } = getStageReferenceDimensions();
+      if (refW > 0 && refH > 0) {
+        els.layoutCanvas.style.aspectRatio = `${Math.round(refW)} / ${Math.round(refH)}`;
+        return;
+      }
+    }
+    els.layoutCanvas.style.aspectRatio = '';
+  }
+
   function renderEditorCanvas() {
+    syncMobileEditorCanvasAspect();
     const count = getSlotCountForCurrentConfig();
     const targetSlots = getEditorTargetSlots();
     const visibleSlots = targetSlots.slice(0, count);
@@ -13890,6 +13955,15 @@
     renderEditorCanvas();
   }
 
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => {
+      if (runtime.phase === 'RECALL' && config.discipline === 'cards' && isMobileViewport()) {
+        runtime.cardRecallAwaitingMobileKbdUntil = 0;
+        runtime.cardRecallLockedMaxH = 0;
+        renderCardsRecallUI();
+      }
+    });
+  }
   let lastResizeViewportWidth = window.innerWidth;
   window.addEventListener('resize', () => {
     const prevWidth = lastResizeViewportWidth;
@@ -13899,6 +13973,7 @@
     }
     updateZenState();
     if (runtime.phase === 'EDITOR') {
+      syncMobileEditorCanvasAspect();
       updateEditorGridVisuals();
       updateEditorSlotFontSizes();
     } else if (runtime.phase === 'IDLE' && !runtime.zenPinned) {
@@ -13907,6 +13982,8 @@
       renderLastAttemptView();
     } else if (runtime.phase === 'RECALL') {
       if (config.discipline === 'cards') {
+        runtime.cardRecallAwaitingMobileKbdUntil = 0;
+        runtime.cardRecallLockedMaxH = 0;
         if (els.recallSlotsBoard) {
           els.recallSlotsBoard.innerHTML = '';
           els.recallSlotsBoard.classList.add('hidden');
@@ -16744,10 +16821,20 @@
         }
         persistConfig();
         if (isCardRecallActive) {
+          if (runtime.cardRecallActiveInput === 'casillero' && isMobileViewport() && els.cardsRecallSlots) {
+            const curH = els.cardsRecallSlots.offsetHeight;
+            if (curH > 0) {
+              runtime.cardRecallLockedMaxH = curH;
+              runtime.cardRecallAwaitingMobileKbdUntil = Date.now() + 500;
+            }
+          } else {
+            runtime.cardRecallAwaitingMobileKbdUntil = 0;
+            runtime.cardRecallLockedMaxH = 0;
+          }
           updateCardsRecallMethodUI();
           renderCardsRecallUI();
           if (runtime.cardRecallActiveInput === 'casillero' && els.cardsCasInput) {
-            requestAnimationFrame(() => els.cardsCasInput.focus());
+            els.cardsCasInput.focus();
           }
         } else {
           syncUI();
@@ -16761,7 +16848,7 @@
       runtime.cardRecallActiveInput = 'casillero';
       runtime.cardRecallPendingRank = null;
       renderCardsRecallUI();
-      if (els.cardsCasInput) requestAnimationFrame(() => els.cardsCasInput.focus());
+      if (els.cardsCasInput) els.cardsCasInput.focus();
     });
   }
   if (els.btnCardsModeKbd) {
