@@ -832,7 +832,10 @@
     // Recall Cartas
     cardsRecallMethodBtns: document.querySelectorAll('.cards-recall-method-btn'),
     cardsRecallWrap: document.getElementById('cards-recall-wrap'),
+    cardsRecallStageFit: document.getElementById('cards-recall-stage-fit'),
     cardsRecallSlots: document.getElementById('cards-recall-slots'),
+    btnCardsCasCancelInline: document.getElementById('btn-cards-cas-cancel-inline'),
+    btnCardsCasSubmitInline: document.getElementById('btn-cards-cas-submit-inline'),
     cardsRecallModeSeg: document.getElementById('cards-recall-mode-seg'),
     btnCardsModeCas: document.getElementById('btn-cards-mode-cas'),
     btnCardsModeKbd: document.getElementById('btn-cards-mode-kbd'),
@@ -6902,6 +6905,7 @@
   }
 
   function setView(viewKey) {
+    if (viewKey !== 'RECALL') document.body.classList.remove('mobile-cards-kbd-open');
     Object.values(els.views).forEach((v) => v.classList.remove('active'));
     els.views[viewKey].classList.add('active');
     document.body.classList.toggle('editor-active', viewKey === 'EDITOR');
@@ -8962,6 +8966,7 @@
     runtime.mobileSlotReplaceOnNextDigit = false;
     if (els.stage) els.stage.classList.remove('recall-slots-stage');
     if (els.views?.RECALL) els.views.RECALL.classList.remove('slot-recall-mode');
+    document.body.classList.remove('mobile-cards-kbd-open');
     if (els.recallSlotsBoard) {
       els.recallSlotsBoard.classList.add('hidden');
       els.recallSlotsBoard.classList.remove('free-mode', 'bin-stacked-mode');
@@ -9705,10 +9710,23 @@
     const safeAvailH = Math.max(140, availH || Math.max(180, stageH - (mobile ? 230 : 160)));
     const scale = Math.min(1, safeAvailW / Math.max(1, origW), safeAvailH / Math.max(1, origH));
     return {
+      origW: Math.round(origW),
+      origH: Math.round(origH),
+      origFs: Math.max(8, Math.round(origFs * 10) / 10),
+      scale,
       fitW: Math.round(origW * scale),
       fitH: Math.round(origH * scale),
       fontSize: Math.max(7, Math.round(origFs * scale * 10) / 10)
     };
+  }
+
+  function syncMobileCardsKbdChrome() {
+    const active =
+      runtime.phase === 'RECALL' &&
+      config.discipline === 'cards' &&
+      isMobileViewport() &&
+      runtime.cardRecallActiveInput === 'casillero';
+    document.body.classList.toggle('mobile-cards-kbd-open', active);
   }
 
   function extractRecallConsonants(str) {
@@ -10108,6 +10126,8 @@
         filledCount === 0 && !runtime.cardRecallPendingRank && cards.every((c) => !c.rank && !c.suit);
     }
 
+    syncMobileCardsKbdChrome();
+
     if (els.cardsRecallSlots) {
       const applyRecallFrame = () => {
         if (!els.cardsRecallSlots || runtime.phase !== 'RECALL' || config.discipline !== 'cards') return;
@@ -10117,8 +10137,8 @@
         const padEl = els.cardsRecallWrap?.querySelector('.cards-recall-pad');
         const padH = padEl ? padEl.offsetHeight : (mobile ? 170 : 52);
         let wrapH = els.cardsRecallWrap?.clientHeight
-          ? Math.max(140, els.cardsRecallWrap.clientHeight - padH - (mobile ? 14 : 22))
-          : Math.max(160, stageH - padH - (mobile ? 90 : 120));
+          ? Math.max(120, els.cardsRecallWrap.clientHeight - padH - (mobile ? 10 : 22))
+          : Math.max(150, stageH - padH - (mobile ? 80 : 120));
         if (
           mobile &&
           runtime.cardRecallAwaitingMobileKbdUntil &&
@@ -10128,9 +10148,23 @@
           wrapH = Math.min(wrapH, runtime.cardRecallLockedMaxH);
         }
         const pf = computeCardsProportionalFrame(cardsLayout, wrapW, wrapH);
-        els.cardsRecallSlots.style.width = `${pf.fitW}px`;
-        els.cardsRecallSlots.style.height = `${pf.fitH}px`;
-        els.cardsRecallSlots.style.setProperty('--cards-display-font-size', `${pf.fontSize}px`);
+        if (els.cardsRecallStageFit) {
+          els.cardsRecallStageFit.style.width = `${pf.fitW}px`;
+          els.cardsRecallStageFit.style.height = `${pf.fitH}px`;
+        }
+        if (mobile) {
+          els.cardsRecallSlots.style.width = `${pf.origW}px`;
+          els.cardsRecallSlots.style.height = `${pf.origH}px`;
+          els.cardsRecallSlots.style.transformOrigin = 'top left';
+          els.cardsRecallSlots.style.transform = `scale(${pf.scale.toFixed(4)})`;
+          els.cardsRecallSlots.style.setProperty('--cards-display-font-size', `${pf.origFs}px`);
+        } else {
+          els.cardsRecallSlots.style.width = `${pf.fitW}px`;
+          els.cardsRecallSlots.style.height = `${pf.fitH}px`;
+          els.cardsRecallSlots.style.transformOrigin = '';
+          els.cardsRecallSlots.style.transform = '';
+          els.cardsRecallSlots.style.setProperty('--cards-display-font-size', `${pf.fontSize}px`);
+        }
       };
       applyRecallFrame();
       requestAnimationFrame(applyRecallFrame);
@@ -14049,6 +14083,7 @@
   });
 
   function goToIdle() {
+    document.body.classList.remove('mobile-cards-kbd-open');
     if (runtime.phase === 'EDITOR') {
       const disc = config.discipline;
       if (runtime.editorEnteredFromStandard && !runtime.editorDirty) {
@@ -16821,8 +16856,8 @@
         }
         persistConfig();
         if (isCardRecallActive) {
-          if (runtime.cardRecallActiveInput === 'casillero' && isMobileViewport() && els.cardsRecallSlots) {
-            const curH = els.cardsRecallSlots.offsetHeight;
+          if (runtime.cardRecallActiveInput === 'casillero' && isMobileViewport()) {
+            const curH = (els.cardsRecallStageFit || els.cardsRecallSlots)?.offsetHeight || 0;
             if (curH > 0) {
               runtime.cardRecallLockedMaxH = curH;
               runtime.cardRecallAwaitingMobileKbdUntil = Date.now() + 500;
@@ -16894,6 +16929,12 @@
   }
   if (els.btnCardsRecallUndo) {
     els.btnCardsRecallUndo.addEventListener('click', handleCardRecallUndo);
+  }
+  if (els.btnCardsCasCancelInline) {
+    els.btnCardsCasCancelInline.addEventListener('click', abortTrainingToIdle);
+  }
+  if (els.btnCardsCasSubmitInline) {
+    els.btnCardsCasSubmitInline.addEventListener('click', submitSlowAnswer);
   }
 
   // Tamaño de dígitos

@@ -8597,6 +8597,13 @@ html[data-theme="light"] .cards-diff-cluster {
   gap: 12px;
 }
 
+.cards-recall-stage-fit {
+  position: relative;
+  flex: 0 0 auto;
+  margin: auto;
+  overflow: visible;
+}
+
 .cards-recall-slots {
   display: flex;
   flex-wrap: wrap;
@@ -8866,6 +8873,31 @@ html[data-theme="light"] .cards-recall-cluster {
   min-width: 140px;
   display: flex;
   align-items: center;
+  gap: 6px;
+}
+
+.cards-cas-inline-btn {
+  display: none;
+  flex-shrink: 0;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cards-cas-inline-btn.is-cancel {
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2, rgba(30, 41, 59, 0.7));
+  color: var(--text);
+}
+
+.cards-cas-inline-btn.is-submit {
+  padding: 0 11px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #0b0f17;
 }
 
 .cards-cas-inline-wrap.hidden {
@@ -9695,14 +9727,38 @@ html[data-theme="light"] .cards-recall-cluster {
 
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-slots {
     flex: 0 0 auto;
-    margin: auto;
+    margin: 0;
     min-height: 0;
     overflow: visible;
     padding: 0;
     border: none;
     border-radius: 0;
     background: transparent;
-    transition: width 0.16s ease-out, height 0.16s ease-out;
+  }
+
+  /* Opción C: al abrir modo casillero (52 / PAO / 4p·2·2) en móvil, ocultar barras para ganar +60% de alto */
+  body.mobile-cards-kbd-open .topbar,
+  body.mobile-cards-kbd-open #view-recall-slow .recall-header-bar,
+  body.mobile-cards-kbd-open #view-recall-slow .action-row {
+    display: none !important;
+  }
+
+  body.mobile-cards-kbd-open .workspace {
+    height: 100dvh !important;
+  }
+
+  body.mobile-cards-kbd-open .stage {
+    padding: 4px !important;
+  }
+
+  body.mobile-cards-kbd-open #view-recall-slow {
+    gap: 4px !important;
+  }
+
+  body.mobile-cards-kbd-open .cards-cas-inline-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   #view-recall-slow.active:has(#cards-recall-wrap:not(.hidden)) .cards-recall-slots.uses-panel-layout {

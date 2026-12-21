@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=160" />
+  <link rel="stylesheet" href="css/styles.css?v=161" />
   <script>
     (function () {
       try {
@@ -998,7 +998,9 @@
           <button type="button" class="bin-input-mode-btn" data-bin-input-mode="casillero">Casillero (0–9)</button>
         </div>
         <div id="cards-recall-wrap" class="cards-recall-wrap hidden" aria-label="Entrada de cartas">
-          <div id="cards-recall-slots" class="cards-recall-slots"></div>
+          <div id="cards-recall-stage-fit" class="cards-recall-stage-fit">
+            <div id="cards-recall-slots" class="cards-recall-slots"></div>
+          </div>
           <div class="cards-recall-pad">
             <div class="cards-recall-pad-head">
               <div class="cards-recall-method-control">
@@ -1026,6 +1028,8 @@
                   spellcheck="false"
                   placeholder="Escribe consonantes o palabra..."
                 />
+                <button type="button" id="btn-cards-cas-cancel-inline" class="cards-cas-inline-btn is-cancel" title="Cancelar" aria-label="Cancelar">✕</button>
+                <button type="button" id="btn-cards-cas-submit-inline" class="cards-cas-inline-btn is-submit" title="Comprobar" aria-label="Comprobar">OK</button>
               </div>
               <div class="cards-recall-head-actions">
                 <button type="button" id="btn-cards-recall-undo" class="auto-btn">Borrar última</button>
@@ -2296,9 +2300,9 @@
   <script id="supabase-sdk-script" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" async></script>
   <script src="js/db.js"></script>
   <script src="js/casillero.js?v=99"></script>
-  <script src="js/stats.js?v=93"></script>
+  <script src="js/stats.js?v=94"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=72"></script>
-  <script src="js/app.js?v=187"></script>
+  <script src="js/app.js?v=188"></script>
 </body>
 </html>
