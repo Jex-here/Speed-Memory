@@ -9695,28 +9695,75 @@
     const mobile = isMobileViewport();
     const stageW = els.stage?.clientWidth || cardsLayout.refDims?.refW || (mobile ? 360 : 760);
     const stageH = els.stage?.clientHeight || cardsLayout.refDims?.refH || (mobile ? 600 : 500);
-    let origW = cardsLayout.refDims?.refW || stageW;
-    let origH = cardsLayout.refDims?.refH || stageH;
+    let fullW = cardsLayout.refDims?.refW || stageW;
+    let fullH = cardsLayout.refDims?.refH || stageH;
     let origFs = cardsLayout.isPanelLayout
       ? getEffectiveFontSize(config.fontSize, true)
       : (cardsLayout.standard?.fontSize || cardsLayout.displayFontSize);
     if (cardsLayout.isPanelLayout && !mobile) {
       const frame = getDesktopFreeFrameMetrics(stageW, stageH, config.fontSize);
-      origW = frame.frameW;
-      origH = frame.frameH;
+      fullW = frame.frameW;
+      fullH = frame.frameH;
       origFs = frame.fontSize;
     }
+
+    // Recortar el marco útil al bounding box real donde existen grupos de cartas
+    let cropLeft = 0;
+    let cropTop = 0;
+    let boxW = fullW;
+    let boxH = fullH;
+    const groups = Array.isArray(cardsLayout.groups) ? cardsLayout.groups : [];
+    const slots = Array.isArray(cardsLayout.slots) ? cardsLayout.slots : [];
+    if (groups.length > 0 && slots.length > 0) {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      const fallbackGrp = Math.max(1, Number(cardsLayout.groupSize) || 2);
+      groups.forEach((group, i) => {
+        const sl = slots[i];
+        if (!sl) return;
+        const planned = Math.max(1, Number(sl.size) || fallbackGrp);
+        const cx = ((Number(sl.x) || 50) / 100) * fullW;
+        const cy = ((Number(sl.y) || 50) / 100) * fullH;
+        const slotW = (planned * 1.74 + Math.max(0, planned - 1) * 0.1) * origFs;
+        const slotH = 1.12 * origFs;
+        minX = Math.min(minX, cx - slotW / 2);
+        maxX = Math.max(maxX, cx + slotW / 2);
+        minY = Math.min(minY, cy - slotH / 2);
+        maxY = Math.max(maxY, cy + slotH / 2);
+      });
+      if (Number.isFinite(minX) && Number.isFinite(maxX) && Number.isFinite(minY) && Number.isFinite(maxY)) {
+        const pad = 10;
+        cropLeft = Math.max(0, minX - pad);
+        const cropRight = Math.min(fullW, maxX + pad);
+        cropTop = Math.max(0, minY - pad);
+        const cropBottom = Math.min(fullH, maxY + pad);
+        boxW = Math.max(40, cropRight - cropLeft);
+        boxH = Math.max(40, cropBottom - cropTop);
+      }
+    }
+
     const safeAvailW = Math.max(160, availW || stageW);
     const safeAvailH = Math.max(140, availH || Math.max(180, stageH - (mobile ? 230 : 160)));
-    const scale = Math.min(1, safeAvailW / Math.max(1, origW), safeAvailH / Math.max(1, origH));
+    const scale = Math.min(1, safeAvailW / Math.max(1, boxW), safeAvailH / Math.max(1, boxH));
+    const mapSlot = (sl) => {
+      const cx = ((Number(sl?.x) || 50) / 100) * fullW;
+      const cy = ((Number(sl?.y) || 50) / 100) * fullH;
+      return {
+        x: roundCoord(((cx - cropLeft) / Math.max(1, boxW)) * 100),
+        y: roundCoord(((cy - cropTop) / Math.max(1, boxH)) * 100)
+      };
+    };
     return {
-      origW: Math.round(origW),
-      origH: Math.round(origH),
+      origW: Math.round(boxW),
+      origH: Math.round(boxH),
       origFs: Math.max(8, Math.round(origFs * 10) / 10),
       scale,
-      fitW: Math.round(origW * scale),
-      fitH: Math.round(origH * scale),
-      fontSize: Math.max(7, Math.round(origFs * scale * 10) / 10)
+      fitW: Math.round(boxW * scale),
+      fitH: Math.round(boxH * scale),
+      fontSize: Math.max(7, Math.round(origFs * scale * 10) / 10),
+      mapSlot
     };
   }
 
@@ -9959,6 +10006,7 @@
       els.cardsRecallSlots.style.setProperty('--cards-layout-aspect', String(cardsLayout.panelAspect));
       els.cardsRecallSlots.style.removeProperty('--cards-recall-rows');
       els.cardsRecallSlots.style.setProperty('--cards-display-font-size', `${cardsLayout.displayFontSize}px`);
+      const cropMetrics = computeCardsProportionalFrame(cardsLayout);
       const frag = document.createDocumentFragment();
       let cardIdx = 0;
       cardsLayout.groups.forEach((group, groupIdx) => {
@@ -9970,8 +10018,9 @@
         pill.style.setProperty('--cards-actual-size', String(group.length));
         if (group.length < plannedGroupSize) pill.classList.add('is-partial-group');
         if (useSpatialBoard) {
-          pill.style.left = `${roundCoord(Number(layoutSlot.x) || 50)}%`;
-          pill.style.top = `${roundCoord(Number(layoutSlot.y) || 50)}%`;
+          const mapped = cropMetrics.mapSlot(layoutSlot);
+          pill.style.left = `${mapped.x}%`;
+          pill.style.top = `${mapped.y}%`;
         }
 
         group.forEach(() => {
@@ -10574,8 +10623,9 @@
       cardsLayout.groups.forEach((group, groupIdx) => {
         const layoutSlot = cardsLayout.slots[groupIdx] || {};
         const plannedGroupSize = Math.max(1, Number(layoutSlot.size) || gSize);
+        const mapped = useSpatialResult ? pf.mapSlot(layoutSlot) : null;
         const positionedStyle = useSpatialResult
-          ? `left:${roundCoord(Number(layoutSlot.x) || 50)}%;top:${roundCoord(Number(layoutSlot.y) || 50)}%;`
+          ? `left:${mapped.x}%;top:${mapped.y}%;`
           : '';
         const isPartialGroup = group.length < plannedGroupSize;
         html += `<div class="cards-diff-cluster${useSpatialResult ? ' is-positioned' : ''}${isPartialGroup ? ' is-partial-group' : ''}" style="--cards-group-size:${plannedGroupSize};--cards-actual-size:${group.length};${positionedStyle}">`;
