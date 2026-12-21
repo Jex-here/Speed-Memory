@@ -834,8 +834,6 @@
     cardsRecallWrap: document.getElementById('cards-recall-wrap'),
     cardsRecallStageFit: document.getElementById('cards-recall-stage-fit'),
     cardsRecallSlots: document.getElementById('cards-recall-slots'),
-    btnCardsCasCancelInline: document.getElementById('btn-cards-cas-cancel-inline'),
-    btnCardsCasSubmitInline: document.getElementById('btn-cards-cas-submit-inline'),
     cardsRecallModeSeg: document.getElementById('cards-recall-mode-seg'),
     btnCardsModeCas: document.getElementById('btn-cards-mode-cas'),
     btnCardsModeKbd: document.getElementById('btn-cards-mode-kbd'),
@@ -6905,7 +6903,6 @@
   }
 
   function setView(viewKey) {
-    if (viewKey !== 'RECALL') document.body.classList.remove('mobile-cards-kbd-open');
     Object.values(els.views).forEach((v) => v.classList.remove('active'));
     els.views[viewKey].classList.add('active');
     document.body.classList.toggle('editor-active', viewKey === 'EDITOR');
@@ -8966,7 +8963,6 @@
     runtime.mobileSlotReplaceOnNextDigit = false;
     if (els.stage) els.stage.classList.remove('recall-slots-stage');
     if (els.views?.RECALL) els.views.RECALL.classList.remove('slot-recall-mode');
-    document.body.classList.remove('mobile-cards-kbd-open');
     if (els.recallSlotsBoard) {
       els.recallSlotsBoard.classList.add('hidden');
       els.recallSlotsBoard.classList.remove('free-mode', 'bin-stacked-mode');
@@ -9720,13 +9716,17 @@
     };
   }
 
-  function syncMobileCardsKbdChrome() {
-    const active =
-      runtime.phase === 'RECALL' &&
-      config.discipline === 'cards' &&
-      isMobileViewport() &&
-      runtime.cardRecallActiveInput === 'casillero';
-    document.body.classList.toggle('mobile-cards-kbd-open', active);
+  function scrollActiveCardSlotIntoView() {
+    if (!els.cardsRecallStageFit || !els.cardsRecallSlots) return;
+    if (!els.cardsRecallStageFit.classList.contains('is-mobile-scroll')) return;
+    const activeSlot = els.cardsRecallSlots.querySelector('.cards-recall-slot.is-cursor');
+    if (!activeSlot) return;
+    const hostRect = els.cardsRecallStageFit.getBoundingClientRect();
+    const slotRect = activeSlot.getBoundingClientRect();
+    if (!hostRect.height) return;
+    const relTop = slotRect.top - hostRect.top + els.cardsRecallStageFit.scrollTop;
+    const targetTop = Math.max(0, relTop - hostRect.height / 2 + slotRect.height / 2);
+    els.cardsRecallStageFit.scrollTo({ top: targetTop, behavior: 'smooth' });
   }
 
   function extractRecallConsonants(str) {
@@ -10126,8 +10126,6 @@
         filledCount === 0 && !runtime.cardRecallPendingRank && cards.every((c) => !c.rank && !c.suit);
     }
 
-    syncMobileCardsKbdChrome();
-
     if (els.cardsRecallSlots) {
       const applyRecallFrame = () => {
         if (!els.cardsRecallSlots || runtime.phase !== 'RECALL' || config.discipline !== 'cards') return;
@@ -10136,17 +10134,34 @@
         const stageH = els.stage?.clientHeight || (mobile ? 620 : 500);
         const padEl = els.cardsRecallWrap?.querySelector('.cards-recall-pad');
         const padH = padEl ? padEl.offsetHeight : (mobile ? 170 : 52);
-        let wrapH = els.cardsRecallWrap?.clientHeight
+
+        // Opción A en móvil (modo casillero con teclado nativo): tamaño fijo legible + auto-scroll sin scrollbar
+        if (mobile && useCasPad) {
+          const basePf = computeCardsProportionalFrame(cardsLayout, wrapW, 9999);
+          const fixedScale = Math.min(1, wrapW / Math.max(1, basePf.origW));
+          const fixedW = Math.round(basePf.origW * fixedScale);
+          const fixedH = Math.round(basePf.origH * fixedScale);
+          const fixedFs = Math.max(11, Math.round(basePf.origFs * fixedScale * 10) / 10);
+          if (els.cardsRecallStageFit) {
+            els.cardsRecallStageFit.classList.add('is-mobile-scroll');
+            els.cardsRecallStageFit.style.width = '';
+            els.cardsRecallStageFit.style.height = '';
+          }
+          els.cardsRecallSlots.style.width = `${fixedW}px`;
+          els.cardsRecallSlots.style.height = `${fixedH}px`;
+          els.cardsRecallSlots.style.transformOrigin = '';
+          els.cardsRecallSlots.style.transform = '';
+          els.cardsRecallSlots.style.setProperty('--cards-display-font-size', `${fixedFs}px`);
+          scrollActiveCardSlotIntoView();
+          return;
+        }
+
+        if (els.cardsRecallStageFit) {
+          els.cardsRecallStageFit.classList.remove('is-mobile-scroll');
+        }
+        const wrapH = els.cardsRecallWrap?.clientHeight
           ? Math.max(120, els.cardsRecallWrap.clientHeight - padH - (mobile ? 10 : 22))
           : Math.max(150, stageH - padH - (mobile ? 80 : 120));
-        if (
-          mobile &&
-          runtime.cardRecallAwaitingMobileKbdUntil &&
-          Date.now() < runtime.cardRecallAwaitingMobileKbdUntil &&
-          runtime.cardRecallLockedMaxH > 0
-        ) {
-          wrapH = Math.min(wrapH, runtime.cardRecallLockedMaxH);
-        }
         const pf = computeCardsProportionalFrame(cardsLayout, wrapW, wrapH);
         if (els.cardsRecallStageFit) {
           els.cardsRecallStageFit.style.width = `${pf.fitW}px`;
@@ -13428,11 +13443,14 @@
     if (isMobileViewport()) {
       const { refW, refH } = getStageReferenceDimensions();
       if (refW > 0 && refH > 0) {
-        els.layoutCanvas.style.aspectRatio = `${Math.round(refW)} / ${Math.round(refH)}`;
+        const ratioStr = `${Math.round(refW)} / ${Math.round(refH)}`;
+        els.layoutCanvas.style.aspectRatio = ratioStr;
+        if (els.layoutViewport) els.layoutViewport.style.aspectRatio = ratioStr;
         return;
       }
     }
     els.layoutCanvas.style.aspectRatio = '';
+    if (els.layoutViewport) els.layoutViewport.style.aspectRatio = '';
   }
 
   function renderEditorCanvas() {
@@ -13686,21 +13704,21 @@
         dx = snapped.x - anchor.x;
         dy = snapped.y - anchor.y;
 
-        if (selBoxBase.left + dx < 0.4) {
-          dx += Math.ceil((0.4 - (selBoxBase.left + dx)) / stepX) * stepX;
-        } else if (selBoxBase.right + dx > 99.6) {
-          dx -= Math.ceil((selBoxBase.right + dx - 99.6) / stepX) * stepX;
+        if (selBoxBase.left + dx < 1.2) {
+          dx += Math.ceil((1.2 - (selBoxBase.left + dx)) / stepX) * stepX;
+        } else if (selBoxBase.right + dx > 98.8) {
+          dx -= Math.ceil((selBoxBase.right + dx - 98.8) / stepX) * stepX;
         }
-        if (selBoxBase.top + dy < 0.6) {
-          dy += Math.ceil((0.6 - (selBoxBase.top + dy)) / stepY) * stepY;
-        } else if (selBoxBase.bottom + dy > 99.4) {
-          dy -= Math.ceil((selBoxBase.bottom + dy - 99.4) / stepY) * stepY;
+        if (selBoxBase.top + dy < 1.2) {
+          dy += Math.ceil((1.2 - (selBoxBase.top + dy)) / stepY) * stepY;
+        } else if (selBoxBase.bottom + dy > 98.8) {
+          dy -= Math.ceil((selBoxBase.bottom + dy - 98.8) / stepY) * stepY;
         }
       } else {
-        const minDx = 0.4 - selBoxBase.left;
-        const maxDx = 99.6 - selBoxBase.right;
-        const minDy = 0.6 - selBoxBase.top;
-        const maxDy = 99.4 - selBoxBase.bottom;
+        const minDx = 1.2 - selBoxBase.left;
+        const maxDx = 98.8 - selBoxBase.right;
+        const minDy = 1.2 - selBoxBase.top;
+        const maxDy = 98.8 - selBoxBase.bottom;
         dx = minDx <= maxDx ? Math.max(minDx, Math.min(maxDx, dx)) : (minDx + maxDx) / 2;
         dy = minDy <= maxDy ? Math.max(minDy, Math.min(maxDy, dy)) : (minDy + maxDy) / 2;
 
@@ -13934,10 +13952,10 @@
       bMaxY = Math.max(bMaxY, p.y + h.halfH);
     });
 
-    const minDx = 0.4 - bMinX;
-    const maxDx = 99.6 - bMaxX;
-    const minDy = 0.6 - bMinY;
-    const maxDy = 99.4 - bMaxY;
+    const minDx = 1.2 - bMinX;
+    const maxDx = 98.8 - bMaxX;
+    const minDy = 1.2 - bMinY;
+    const maxDy = 98.8 - bMaxY;
     let clampedDx = 0;
     let clampedDy = 0;
 
@@ -13992,9 +14010,11 @@
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', () => {
       if (runtime.phase === 'RECALL' && config.discipline === 'cards' && isMobileViewport()) {
-        runtime.cardRecallAwaitingMobileKbdUntil = 0;
-        runtime.cardRecallLockedMaxH = 0;
-        renderCardsRecallUI();
+        if (runtime.cardRecallActiveInput === 'casillero') {
+          scrollActiveCardSlotIntoView();
+        } else {
+          renderCardsRecallUI();
+        }
       }
     });
   }
@@ -14016,8 +14036,10 @@
       renderLastAttemptView();
     } else if (runtime.phase === 'RECALL') {
       if (config.discipline === 'cards') {
-        runtime.cardRecallAwaitingMobileKbdUntil = 0;
-        runtime.cardRecallLockedMaxH = 0;
+        if (isMobileViewport() && runtime.cardRecallActiveInput === 'casillero' && window.innerWidth === prevWidth) {
+          scrollActiveCardSlotIntoView();
+          return;
+        }
         if (els.recallSlotsBoard) {
           els.recallSlotsBoard.innerHTML = '';
           els.recallSlotsBoard.classList.add('hidden');
@@ -14083,7 +14105,6 @@
   });
 
   function goToIdle() {
-    document.body.classList.remove('mobile-cards-kbd-open');
     if (runtime.phase === 'EDITOR') {
       const disc = config.discipline;
       if (runtime.editorEnteredFromStandard && !runtime.editorDirty) {
@@ -16856,16 +16877,6 @@
         }
         persistConfig();
         if (isCardRecallActive) {
-          if (runtime.cardRecallActiveInput === 'casillero' && isMobileViewport()) {
-            const curH = (els.cardsRecallStageFit || els.cardsRecallSlots)?.offsetHeight || 0;
-            if (curH > 0) {
-              runtime.cardRecallLockedMaxH = curH;
-              runtime.cardRecallAwaitingMobileKbdUntil = Date.now() + 500;
-            }
-          } else {
-            runtime.cardRecallAwaitingMobileKbdUntil = 0;
-            runtime.cardRecallLockedMaxH = 0;
-          }
           updateCardsRecallMethodUI();
           renderCardsRecallUI();
           if (runtime.cardRecallActiveInput === 'casillero' && els.cardsCasInput) {
@@ -16929,12 +16940,6 @@
   }
   if (els.btnCardsRecallUndo) {
     els.btnCardsRecallUndo.addEventListener('click', handleCardRecallUndo);
-  }
-  if (els.btnCardsCasCancelInline) {
-    els.btnCardsCasCancelInline.addEventListener('click', abortTrainingToIdle);
-  }
-  if (els.btnCardsCasSubmitInline) {
-    els.btnCardsCasSubmitInline.addEventListener('click', submitSlowAnswer);
   }
 
   // Tamaño de dígitos
