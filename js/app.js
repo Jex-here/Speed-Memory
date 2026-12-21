@@ -7083,7 +7083,7 @@
     els.idleWarning.classList.remove('hidden');
   }
 
-  function applyTheme(instant = false) {
+  function applyTheme(instant = false, { deferMetaColor = false } = {}) {
     const isLight = config.theme === 'light';
     if (instant) {
       document.documentElement.classList.add('theme-switching');
@@ -7097,7 +7097,7 @@
 
     window.SpeedMemoryCardSuits?.refreshTheme?.();
 
-    if (els.metaThemeColor) {
+    if (els.metaThemeColor && !deferMetaColor) {
       els.metaThemeColor.setAttribute('content', isLight ? '#eef2f6' : '#0b0f17');
     }
 
@@ -9652,11 +9652,13 @@
         }
         return null;
       };
-      if (Number.isInteger(pref) && pref >= 0 && pref < total) {
-        const prefRes = checkBlock(Math.floor(pref / 4) * 4);
-        if (prefRes) return prefRes;
+      const startBlock =
+        Number.isInteger(pref) && pref >= 0 && pref < total ? Math.floor(pref / 4) * 4 : 0;
+      for (let b = startBlock; b < total; b += 4) {
+        const res = checkBlock(b);
+        if (res) return res;
       }
-      for (let b = 0; b < total; b += 4) {
+      for (let b = 0; b < startBlock; b += 4) {
         const res = checkBlock(b);
         if (res) return res;
       }
@@ -9671,11 +9673,13 @@
         if (b + 2 < end && (!cards[b + 2].rank || !cards[b + 2].suit)) return { blockStart: b, bIdx, step: 'o', end };
         return null;
       };
-      if (Number.isInteger(pref) && pref >= 0 && pref < total) {
-        const prefRes = checkBlock(Math.floor(pref / 3) * 3);
-        if (prefRes) return prefRes;
+      const startBlock =
+        Number.isInteger(pref) && pref >= 0 && pref < total ? Math.floor(pref / 3) * 3 : 0;
+      for (let b = startBlock; b < total; b += 3) {
+        const res = checkBlock(b);
+        if (res) return res;
       }
-      for (let b = 0; b < total; b += 3) {
+      for (let b = 0; b < startBlock; b += 3) {
         const res = checkBlock(b);
         if (res) return res;
       }
@@ -15495,32 +15499,47 @@
         Math.max(cy, window.innerHeight - cy)
       );
       const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const commitTheme = () => {
+      const toDark = nextTheme === 'dark';
+      const syncMetaColor = () => {
+        if (els.metaThemeColor) {
+          els.metaThemeColor.setAttribute('content', nextTheme === 'light' ? '#eef2f6' : '#0b0f17');
+        }
+      };
+      const commitTheme = (deferMetaColor = false) => {
         config.theme = nextTheme;
         persistConfig();
-        applyTheme(true);
+        applyTheme(true, { deferMetaColor });
       };
       if (typeof document.startViewTransition === 'function' && !reduceMotion) {
+        document.documentElement.classList.toggle('theme-transition-reverse', toDark);
         const transition = document.startViewTransition(() => {
-          commitTheme();
+          commitTheme(true);
         });
         transition.ready.then(() => {
-          document.documentElement.animate(
-            {
-              clipPath: [
+          const clipPath = toDark
+            ? [
+                `circle(${endRadius}px at ${cx}px ${cy}px)`,
+                `circle(0px at ${cx}px ${cy}px)`
+              ]
+            : [
                 `circle(0px at ${cx}px ${cy}px)`,
                 `circle(${endRadius}px at ${cx}px ${cy}px)`
-              ]
-            },
+              ];
+          document.documentElement.animate(
+            { clipPath },
             {
               duration: 420,
               easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-              pseudoElement: '::view-transition-new(root)'
+              pseudoElement: toDark ? '::view-transition-old(root)' : '::view-transition-new(root)'
             }
           );
         }).catch(() => {});
+        transition.finished.finally(() => {
+          document.documentElement.classList.remove('theme-transition-reverse');
+          syncMetaColor();
+        });
       } else {
-        commitTheme();
+        commitTheme(false);
       }
     });
   }
