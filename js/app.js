@@ -15485,10 +15485,43 @@
 
   if (els.btnToggleTheme) {
     els.btnToggleTheme.addEventListener('click', () => {
-      config.theme = config.theme === 'light' ? 'dark' : 'light';
+      const nextTheme = config.theme === 'light' ? 'dark' : 'light';
       els.btnToggleTheme.blur();
-      persistConfig();
-      applyTheme(true);
+      const rect = els.btnToggleTheme.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const endRadius = Math.hypot(
+        Math.max(cx, window.innerWidth - cx),
+        Math.max(cy, window.innerHeight - cy)
+      );
+      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const commitTheme = () => {
+        config.theme = nextTheme;
+        persistConfig();
+        applyTheme(true);
+      };
+      if (typeof document.startViewTransition === 'function' && !reduceMotion) {
+        const transition = document.startViewTransition(() => {
+          commitTheme();
+        });
+        transition.ready.then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${cx}px ${cy}px)`,
+                `circle(${endRadius}px at ${cx}px ${cy}px)`
+              ]
+            },
+            {
+              duration: 420,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              pseudoElement: '::view-transition-new(root)'
+            }
+          );
+        }).catch(() => {});
+      } else {
+        commitTheme();
+      }
     });
   }
 

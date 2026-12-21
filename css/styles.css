@@ -8537,8 +8537,8 @@ html[data-theme="light"] .cards-diff-cluster {
   justify-content: center;
   width: 100%;
   min-width: 0;
-  height: 1.18em;
-  min-height: 1.18em;
+  height: 1.02em;
+  min-height: 1.02em;
   box-sizing: border-box;
   line-height: 1;
   padding: 0 0.04em;
@@ -8550,7 +8550,7 @@ html[data-theme="light"] .cards-diff-cluster {
 }
 
 .diff-card-slot .card-token {
-  font-size: 0.8em;
+  font-size: 0.78em;
   min-width: 0;
   line-height: 1;
 }
@@ -8765,8 +8765,8 @@ html[data-theme="light"] .cards-recall-cluster {
 .cards-recall-slot {
   width: 100%;
   min-width: 0;
-  height: 1.18em;
-  min-height: 1.18em;
+  height: 1.02em;
+  min-height: 1.02em;
   box-sizing: border-box;
   line-height: 1;
   padding: 0 0.04em;
@@ -8784,7 +8784,7 @@ html[data-theme="light"] .cards-recall-cluster {
 }
 
 .cards-recall-slot .card-token {
-  font-size: 0.8em;
+  font-size: 0.78em;
   min-width: 0;
   line-height: 1;
 }
@@ -9865,4 +9865,19 @@ html[data-theme="light"] .cards-recall-cluster {
     width: 100%;
     margin-top: 0;
   }
+}
+
+/* Transición circular limpia de cambio de tema (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
