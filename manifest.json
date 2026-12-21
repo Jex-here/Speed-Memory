@@ -4,7 +4,7 @@
   "description": "Entrenador profesional de memoria rápida",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",
   "lang": "es",

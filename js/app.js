@@ -15502,15 +15502,24 @@
   }
 
   if (els.btnToggleTheme) {
+    let activeThemeTransition = null;
     els.btnToggleTheme.addEventListener('click', () => {
+      if (activeThemeTransition) {
+        try {
+          activeThemeTransition.skipTransition();
+        } catch {}
+        activeThemeTransition = null;
+      }
       const nextTheme = config.theme === 'light' ? 'dark' : 'light';
       els.btnToggleTheme.blur();
       const rect = els.btnToggleTheme.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const endRadius = Math.hypot(
-        Math.max(cx, window.innerWidth - cx),
-        Math.max(cy, window.innerHeight - cy)
+      const cx = Math.round(rect.left + rect.width / 2);
+      const cy = Math.round(rect.top + rect.height / 2);
+      const endRadius = Math.ceil(
+        Math.hypot(
+          Math.max(cx, window.innerWidth - cx),
+          Math.max(cy, window.innerHeight - cy)
+        )
       );
       const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const toDark = nextTheme === 'dark';
@@ -15525,37 +15534,27 @@
         applyTheme(true, { deferMetaColor });
       };
       if (typeof document.startViewTransition === 'function' && !reduceMotion) {
-        document.documentElement.classList.toggle('theme-transition-reverse', toDark);
+        const root = document.documentElement;
+        root.style.setProperty('--vt-x', `${cx}px`);
+        root.style.setProperty('--vt-y', `${cy}px`);
+        root.style.setProperty('--vt-r', `${endRadius}px`);
+        root.classList.remove('theme-vt-to-light', 'theme-vt-to-dark');
+        root.classList.add(toDark ? 'theme-vt-to-dark' : 'theme-vt-to-light');
+        let metaTimer = null;
         const transition = document.startViewTransition(() => {
           commitTheme(true);
         });
-        let metaTimer = null;
+        activeThemeTransition = transition;
         transition.ready.then(() => {
-          const clipPath = toDark
-            ? [
-                `circle(${endRadius}px at ${cx}px ${cy}px)`,
-                `circle(0px at ${cx}px ${cy}px)`
-              ]
-            : [
-                `circle(0px at ${cx}px ${cy}px)`,
-                `circle(${endRadius}px at ${cx}px ${cy}px)`
-              ];
-          document.documentElement.animate(
-            { clipPath },
-            {
-              duration: 460,
-              easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
-              fill: 'forwards',
-              pseudoElement: toDark ? '::view-transition-old(root)' : '::view-transition-new(root)'
-            }
-          );
-          // Sincronizar la barra del sistema justo cuando la onda toca/deja el borde inferior
-          metaTimer = setTimeout(syncMetaColor, toDark ? 130 : 210);
+          metaTimer = setTimeout(syncMetaColor, toDark ? 120 : 195);
         }).catch(() => {});
         transition.finished.finally(() => {
           if (metaTimer) clearTimeout(metaTimer);
-          document.documentElement.classList.remove('theme-transition-reverse');
+          root.classList.remove('theme-vt-to-light', 'theme-vt-to-dark');
           syncMetaColor();
+          if (activeThemeTransition === transition) {
+            activeThemeTransition = null;
+          }
         });
       } else {
         commitTheme(false);
