@@ -15543,14 +15543,14 @@
           document.documentElement.animate(
             { clipPath },
             {
-              duration: 420,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              duration: 460,
+              easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
               fill: 'forwards',
               pseudoElement: toDark ? '::view-transition-old(root)' : '::view-transition-new(root)'
             }
           );
           // Sincronizar la barra del sistema justo cuando la onda toca/deja el borde inferior
-          metaTimer = setTimeout(syncMetaColor, toDark ? 120 : 165);
+          metaTimer = setTimeout(syncMetaColor, toDark ? 130 : 210);
         }).catch(() => {});
         transition.finished.finally(() => {
           if (metaTimer) clearTimeout(metaTimer);
