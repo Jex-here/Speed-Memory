@@ -3723,6 +3723,11 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     color: var(--accent);
   }
 
+  html,
+  body {
+    touch-action: manipulation;
+  }
+
   .mobile-history-fab:disabled {
     opacity: 0.35;
     cursor: not-allowed;

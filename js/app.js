@@ -14022,6 +14022,20 @@
       }
     });
   }
+  // Evitar zoom táctil del navegador en móvil (pinch-to-zoom / gesturestart)
+  document.addEventListener('gesturestart', (e) => {
+    if (isMobileViewport()) e.preventDefault();
+  });
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      if (isMobileViewport() && e.touches && e.touches.length > 1) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
   let lastResizeViewportWidth = window.innerWidth;
   window.addEventListener('resize', () => {
     const prevWidth = lastResizeViewportWidth;
@@ -15536,7 +15550,7 @@
             }
           );
           // Sincronizar la barra del sistema justo cuando la onda toca/deja el borde inferior
-          metaTimer = setTimeout(syncMetaColor, toDark ? 120 : 235);
+          metaTimer = setTimeout(syncMetaColor, toDark ? 120 : 165);
         }).catch(() => {});
         transition.finished.finally(() => {
           if (metaTimer) clearTimeout(metaTimer);
