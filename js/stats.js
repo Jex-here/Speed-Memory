@@ -1904,12 +1904,20 @@
     return structuredClone(sessions);
   }
 
-  function open(discipline = 'decimals') {
+  function open(discipline = 'decimals', opts = {}) {
     if (!els.modal) return;
     if (window.SpeedMemoryApp && typeof window.SpeedMemoryApp.closeMobileDrawers === 'function') {
       window.SpeedMemoryApp.closeMobileDrawers();
     }
     ui.discipline = VALID_DISCIPLINES.has(discipline) ? discipline : 'decimals';
+    if (opts && typeof opts === 'object') {
+      if (['overview', 'elements', 'log', 'casillero'].includes(opts.tab)) {
+        ui.tab = opts.tab;
+      }
+      if (typeof opts.casFormat === 'string' && opts.casFormat) {
+        ui.casFormat = opts.casFormat;
+      }
+    }
     ui.granularityAutoPicked = false;
     ui.search = '';
     ui.casSearch = '';

@@ -8194,6 +8194,7 @@
   }
 
   function recordCasDrillOutcome(code, elapsedMs, isError) {
+    const cappedMs = Math.min(10000, Math.max(50, Math.round(elapsedMs)));
     const srsMap = loadCasDrillSrs();
     const key = getCasDrillSrsKey(code);
     const prev = srsMap[key] || { weight: 1.4, lastMs: 0, avgMs: 0, count: 0 };
@@ -8201,17 +8202,17 @@
 
     if (isError) {
       nextWeight = Math.min(6.0, Math.max(2.2, prev.weight * 1.8));
-    } else if (elapsedMs < 700) {
+    } else if (cappedMs < 700) {
       nextWeight = Math.max(0.25, prev.weight * 0.65);
-    } else if (elapsedMs < 1300) {
+    } else if (cappedMs < 1300) {
       nextWeight = Math.max(0.45, prev.weight * 0.85);
-    } else if (elapsedMs < 2200) {
+    } else if (cappedMs < 2200) {
       nextWeight = Math.min(5.0, prev.weight * 1.25);
     } else {
       nextWeight = Math.min(6.0, prev.weight * 1.6);
     }
 
-    const effectiveMs = isError ? Math.max(elapsedMs, 3000) : elapsedMs;
+    const effectiveMs = isError ? Math.min(10000, Math.max(cappedMs, 3000)) : cappedMs;
     const nextCount = (prev.count || 0) + 1;
     const nextAvg =
       prev.count > 0 ? Math.round(prev.avgMs * 0.7 + effectiveMs * 0.3) : effectiveMs;
@@ -8393,16 +8394,16 @@
   function revealCasilleroDrill() {
     const d = runtime.casDrill;
     if (!d || d.stage !== 'STIMULUS') return;
-    const elapsedMs = Math.max(50, Math.round(performance.now() - d.startTime));
-    d.lastElapsedMs = elapsedMs;
-    d.stage = 'REVEAL';
-
     const codes =
       Array.isArray(d.currentCodes) && d.currentCodes.length > 0
         ? d.currentCodes
         : d.currentCode
           ? [d.currentCode]
           : [];
+    const n = Math.max(1, codes.length);
+    const elapsedMs = Math.min(10000 * n, Math.max(50, Math.round(performance.now() - d.startTime)));
+    d.lastElapsedMs = elapsedMs;
+    d.stage = 'REVEAL';
     const isMulti = codes.length > 1;
     const isCards = config.discipline === 'cards';
     const cardSubKey = isCards ? getCardsGroupsContext().subKey : '';
@@ -15712,6 +15713,69 @@
 
   els.btnToggleZen.addEventListener('click', toggleZenPinned);
 
+  function getActiveCasilleroOpenOptions() {
+    const disc = config.discipline;
+    if (disc === 'decimals') {
+      const len = Math.max(1, Math.min(3, (Number(config.decimalCols) || 2) * (Number(config.decimalRows) || 1)));
+      return { subview: String(len) };
+    }
+    if (disc === 'binaries') {
+      return { subview: String(Math.max(1, Math.min(3, Number(config.binaryRows) || 1))) };
+    }
+    if (disc === 'hex') {
+      const len = Math.max(1, Math.min(3, (Number(config.hexCols) || 2) * (Number(config.hexRows) || 1)));
+      return { subview: String(len) };
+    }
+    if (disc === 'cards') {
+      if (config.mode === 'casillero') {
+        if (config.cardStudyTarget === 'ranks') {
+          return {
+            cardsTab: 'ranks',
+            cardsRankMode: Number(config.cardRankUnitSize) === 2 ? '169' : '13'
+          };
+        }
+        if (config.cardStudyTarget === 'suits') {
+          const suitMode = ({ 1: '4', 2: '16', 3: '64', 4: '256' })[Number(config.cardSuitUnitSize)] || '4';
+          return {
+            cardsTab: 'suits',
+            cardsSuitMode: suitMode
+          };
+        }
+      }
+      return {
+        cardsTab: config.cardRecallMethod === 'pao' ? 'pao' : 'cards'
+      };
+    }
+    return {};
+  }
+
+  function getActiveStatsOpenOptions() {
+    if (config.mode === 'casillero') {
+      const casFormat =
+        config.discipline === 'cards'
+          ? getCardsGroupsContext().subKey
+          : `${getCurrentDisciplineCols()}x${getCurrentDisciplineRows()}`;
+      return { tab: 'casillero', casFormat };
+    }
+    return { tab: 'overview' };
+  }
+
+  function commitCurrentCasDrillIfRevealed() {
+    const d = runtime.casDrill;
+    if (runtime.phase !== 'CAS_DRILL' || !d || d.stage !== 'REVEAL') return;
+    const codes =
+      Array.isArray(d.currentCodes) && d.currentCodes.length > 0
+        ? d.currentCodes
+        : d.currentCode
+          ? [d.currentCode]
+          : [];
+    if (codes.length === 0) return;
+    const n = Math.max(1, codes.length);
+    const perBlockMs = Math.min(10000, Math.max(50, Math.round(d.lastElapsedMs / n)));
+    codes.forEach((code) => recordCasDrillOutcome(code, perBlockMs, false));
+    d.stage = 'COMMITTED';
+  }
+
   function openCasilleroFromAnyPhase() {
     closeDesktopMenu();
     closeMobileDrawers();
@@ -15721,8 +15785,13 @@
     } else if (runtime.phase === 'GROUPS') {
       goToIdle();
     }
+    commitCurrentCasDrillIfRevealed();
     abortTrainingToIdle();
-    window.CasilleroManager.open(config.discipline, getCurrentBinaryGroupSize());
+    window.CasilleroManager.open(
+      config.discipline,
+      getCurrentBinaryGroupSize(),
+      getActiveCasilleroOpenOptions()
+    );
   }
 
   els.btnOpenCasillero.addEventListener('click', openCasilleroFromAnyPhase);
@@ -15746,9 +15815,10 @@
   function openStatsFromAnyPhase() {
     closeDesktopMenu();
     closeMobileDrawers();
+    commitCurrentCasDrillIfRevealed();
     abortTrainingToIdle();
     if (window.StatsManager && typeof window.StatsManager.open === 'function') {
-      window.StatsManager.open(config.discipline);
+      window.StatsManager.open(config.discipline, getActiveStatsOpenOptions());
     }
   }
 

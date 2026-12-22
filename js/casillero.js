@@ -3743,11 +3743,30 @@
     return structuredClone(data);
   }
 
-  function open(discipline = 'decimals', binaryBits = 3) {
+  function open(discipline = 'decimals', binaryBits = 3, opts = {}) {
     ui.discipline = ['binaries', 'decimals', 'hex', 'cards'].includes(discipline)
       ? discipline
       : 'decimals';
     ui.binaryBits = [2, 3, 4].includes(Number(binaryBits)) ? Number(binaryBits) : 3;
+    if (opts && typeof opts === 'object') {
+      if (ui.discipline === 'decimals' && ['1', '2', '3'].includes(String(opts.subview))) {
+        ui.decimalSubview = String(opts.subview);
+      } else if (ui.discipline === 'binaries' && ['1', '2', '3'].includes(String(opts.subview))) {
+        ui.binarySubview = String(opts.subview);
+      } else if (ui.discipline === 'hex' && ['1', '2', '3'].includes(String(opts.subview))) {
+        ui.hexSubview = String(opts.subview);
+      } else if (ui.discipline === 'cards') {
+        if (['cards', 'pao', 'ranks', 'suits'].includes(opts.cardsTab)) {
+          ui.cardsTab = opts.cardsTab;
+        }
+        if (['13', '169'].includes(String(opts.cardsRankMode))) {
+          ui.cardsRankMode = String(opts.cardsRankMode);
+        }
+        if (['4', '16', '64', '256'].includes(String(opts.cardsSuitMode))) {
+          ui.cardsSuitMode = String(opts.cardsSuitMode);
+        }
+      }
+    }
     ui.binaryRenderLimit = 256;
     ui.hexRenderLimit = 256;
     ui.editingChipDigit = null;
