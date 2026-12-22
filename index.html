@@ -27,7 +27,7 @@
   <!-- Si usas un archivo ICO -->
   <!-- <link rel="icon" type="image/x-icon" href="img/favicon.ico" /> -->
 
-  <link rel="stylesheet" href="css/styles.css?v=176" />
+  <link rel="stylesheet" href="css/styles.css?v=178" />
   <script>
     (function () {
       try {
@@ -288,7 +288,7 @@
         <label class="group-label">Bloques por flash</label>
         <div class="stepper">
           <button id="btn-cas-blocks-dec" class="step-btn" type="button">−</button>
-          <input type="number" id="input-cas-blocks" inputmode="numeric" min="1" max="8" step="1" value="1" />
+          <input type="number" id="input-cas-blocks" inputmode="numeric" min="1" max="4" step="1" value="1" />
           <button id="btn-cas-blocks-inc" class="step-btn" type="button">+</button>
         </div>
       </section>
@@ -2089,7 +2089,7 @@
 
         // Controles comunes
         var casBlocks = parseInt(cfg.casDrillBlocks, 10);
-        casBlocks = Number.isFinite(casBlocks) ? Math.min(8, Math.max(1, casBlocks)) : 1;
+        casBlocks = Number.isFinite(casBlocks) ? Math.min(4, Math.max(1, casBlocks)) : 1;
         var inputCasBlocks = document.getElementById('input-cas-blocks');
         if (inputCasBlocks) inputCasBlocks.value = casBlocks;
 
@@ -2308,6 +2308,6 @@
   <script src="js/stats.js?v=96"></script>
   <script src="js/supabase-config.js?v=64"></script>
   <script src="js/cloud.js?v=72"></script>
-  <script src="js/app.js?v=209"></script>
+  <script src="js/app.js?v=211"></script>
 </body>
 </html>
