@@ -2219,7 +2219,7 @@
     }
 
     const freeDraftDiff = {};
-    NUMBER_SYSTEMS.forEach((disc) => {
+    ALL_DISCIPLINES.forEach((disc) => {
       const draft = cfg.freeDraftSlotsByDiscipline?.[disc];
       if (Array.isArray(draft) && draft.length > 0) {
         const activeId =
@@ -2227,7 +2227,9 @@
             ? cfg.activeDecimalPanelId
             : disc === 'hex'
               ? cfg.activeHexPanelId
-              : cfg.activeBinaryPanelId;
+              : disc === 'cards'
+                ? cfg.activeCardsPanelId
+                : cfg.activeBinaryPanelId;
         const matched = activeId ? panels.find((p) => p.id === activeId) : null;
         const draftSig = JSON.stringify(cloneSlots(draft));
         const panelSig = matched ? JSON.stringify(cloneSlots(matched.slots)) : '';
@@ -8272,11 +8274,13 @@
   function updateCasDrillMetaUI() {
     if (!els.casDrillMeta || !runtime.casDrill) return;
     const d = runtime.casDrill;
+    const shownCount = d.count + 1;
+    const flashLabel = shownCount === 1 ? 'flash' : 'flashes';
     const avgTxt =
       d.count > 0 ? ` · Media: ${(d.totalMs / d.count / 1000).toFixed(2)} s` : '';
     const blocksTxt =
       d.currentCodes && d.currentCodes.length > 1 ? ` · ${d.currentCodes.length} bloques` : '';
-    els.casDrillMeta.textContent = `${d.count} flashes${avgTxt} · Grupo: ${d.pool.length}${blocksTxt}`;
+    els.casDrillMeta.textContent = `${shownCount} ${flashLabel}${avgTxt} · Grupo: ${d.pool.length}${blocksTxt}`;
   }
 
   function formatCardStudyItemHTML(code, subKey = getCardsGroupsContext().subKey) {
@@ -16025,9 +16029,16 @@
 
   if (els.stage) {
     els.stage.addEventListener('click', (e) => {
-      if (!isMobileViewport() || runtime.phase !== 'HISTORY') return;
+      if (!isMobileViewport()) return;
       if (e.target.closest('#btn-mobile-history, button, a, input, select, textarea')) return;
-      startRound();
+      if (runtime.phase === 'CAS_DRILL') {
+        if (e.target.closest('#cas-drill-card, .cas-drill-topbar')) return;
+        if (runtime.casDrill?.stage === 'STIMULUS') {
+          revealCasilleroDrill();
+        } else {
+          advanceCasilleroDrill(false);
+        }
+      }
     });
   }
 

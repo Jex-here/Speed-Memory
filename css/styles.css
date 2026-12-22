@@ -7173,6 +7173,50 @@ html[data-theme="light"] .cas-drill-fail-btn {
   color: #dc2626;
 }
 
+@media (max-width: 960px) {
+  body.casillero-mode #view-idle {
+    flex: 1;
+    align-self: stretch;
+    min-height: 100%;
+    justify-content: flex-end;
+    padding-bottom: 56px;
+  }
+
+  #view-cas-drill {
+    flex: 1;
+    align-self: stretch;
+    min-height: 100%;
+    justify-content: stretch;
+  }
+
+  #view-cas-drill .cas-drill-shell {
+    flex: 1;
+    width: 100%;
+    max-width: 100%;
+    justify-content: space-between;
+    padding-bottom: 48px;
+  }
+
+  #view-cas-drill .cas-drill-card {
+    margin: auto 0;
+  }
+
+  #view-cas-drill .cas-drill-actions {
+    width: 100%;
+    gap: 10px;
+  }
+
+  #view-cas-drill .cas-drill-fail-btn,
+  #view-cas-drill .cas-drill-next-btn {
+    padding: 14px 18px;
+    font-size: 1rem;
+  }
+
+  #view-cas-drill .cas-drill-next-btn {
+    max-width: none;
+  }
+}
+
 /* ESTADÍSTICAS DEL MODO CASILLERO */
 .stats-cas-toolbar {
   display: flex;
