@@ -8240,9 +8240,10 @@
     const nextAvg =
       prev.count > 0 ? Math.round(prev.avgMs * 0.7 + effectiveMs * 0.3) : effectiveMs;
     const prevHist = Array.isArray(prev.history) ? prev.history : [];
+    const ts = Date.now();
     const nextHist = [
       ...prevHist,
-      { ts: Date.now(), ms: effectiveMs, err: Boolean(isError) }
+      { ts, ms: effectiveMs, err: Boolean(isError) }
     ].slice(-1000);
 
     srsMap[key] = {
@@ -8254,6 +8255,66 @@
       history: nextHist
     };
     saveCasDrillSrs(srsMap);
+    return { key, ts, ms: effectiveMs, err: Boolean(isError) };
+  }
+
+  function undoCasDrillHistoryEntry(entry) {
+    if (!entry || !Array.isArray(entry.outcomes) || entry.outcomes.length === 0) return;
+    const srsMap = loadCasDrillSrs();
+    let changed = false;
+    entry.outcomes.forEach((out) => {
+      if (!out || !out.key || !srsMap[out.key]) return;
+      const rec = srsMap[out.key];
+      const hist = Array.isArray(rec.history) ? [...rec.history] : [];
+      let removeIdx = -1;
+      for (let i = hist.length - 1; i >= 0; i--) {
+        if (hist[i].ts === out.ts && hist[i].ms === out.ms && Boolean(hist[i].err) === Boolean(out.err)) {
+          removeIdx = i;
+          break;
+        }
+      }
+      if (removeIdx === -1) {
+        for (let i = hist.length - 1; i >= 0; i--) {
+          if (hist[i].ms === out.ms && Boolean(hist[i].err) === Boolean(out.err)) {
+            removeIdx = i;
+            break;
+          }
+        }
+      }
+      if (removeIdx >= 0) {
+        hist.splice(removeIdx, 1);
+      }
+      const nextCount = Math.max(0, (rec.count || 0) - 1);
+      const nextErrors = Math.max(0, (rec.errors || 0) - (out.err ? 1 : 0));
+      if (nextCount === 0 || hist.length === 0) {
+        delete srsMap[out.key];
+      } else {
+        let avg = hist[0].ms;
+        let w = 1.4;
+        const weightTail = hist.slice(-30);
+        for (let i = 1; i < hist.length; i++) {
+          avg = Math.round(avg * 0.7 + hist[i].ms * 0.3);
+        }
+        for (let i = 0; i < weightTail.length; i++) {
+          const h = weightTail[i];
+          if (h.err) w = Math.min(6.0, Math.max(2.2, w * 1.8));
+          else if (h.ms < 700) w = Math.max(0.25, w * 0.65);
+          else if (h.ms < 1300) w = Math.max(0.45, w * 0.85);
+          else if (h.ms < 2200) w = Math.min(5.0, w * 1.25);
+          else w = Math.min(6.0, w * 1.6);
+        }
+        srsMap[out.key] = {
+          weight: Math.round(w * 100) / 100,
+          lastMs: hist[hist.length - 1].ms,
+          avgMs: avg,
+          count: nextCount,
+          errors: nextErrors,
+          history: hist
+        };
+      }
+      changed = true;
+    });
+    if (changed) saveCasDrillSrs(srsMap);
   }
 
   function pickWeightedCasDrillCodes(pool, recentCodes, srsMap, count) {
@@ -8528,7 +8589,7 @@
     if (els.casDrillActions) els.casDrillActions.classList.remove('hidden');
   }
 
-  function pushCasDrillHistoryEntry(codes, elapsedMs, perBlockMs, isError) {
+  function pushCasDrillHistoryEntry(codes, elapsedMs, perBlockMs, isError, outcomes = []) {
     if (!Array.isArray(codes) || codes.length === 0) return;
     const disc = config.discipline;
     const isCards = disc === 'cards';
@@ -8550,6 +8611,7 @@
     });
     if (!Array.isArray(runtime.casDrillHistory)) runtime.casDrillHistory = [];
     runtime.casDrillHistory.unshift({
+      id: `cas_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       discipline: disc,
       cardSubKey,
       cols,
@@ -8559,6 +8621,7 @@
       elapsedMs,
       perBlockMs,
       isError: Boolean(isError),
+      outcomes: Array.isArray(outcomes) ? outcomes : [],
       ts: Date.now()
     });
     if (runtime.casDrillHistory.length > 10) {
@@ -8578,8 +8641,8 @@
           : [];
     const n = Math.max(1, codes.length);
     const perBlockMs = Math.min(10000, Math.max(50, Math.round(d.lastElapsedMs / n)));
-    codes.forEach((code) => recordCasDrillOutcome(code, perBlockMs, isError));
-    pushCasDrillHistoryEntry(codes, d.lastElapsedMs, perBlockMs, isError);
+    const recordedOutcomes = codes.map((code) => recordCasDrillOutcome(code, perBlockMs, isError));
+    pushCasDrillHistoryEntry(codes, d.lastElapsedMs, perBlockMs, isError, recordedOutcomes);
     const effectiveMs = isError ? Math.max(d.lastElapsedMs, 3000 * n) : d.lastElapsedMs;
     d.count += 1;
     d.totalMs += effectiveMs;
@@ -11078,13 +11141,14 @@
             : entry.perBlockMs > 1500
               ? ' is-slow'
               : '';
+        const rowId = escapeHtml(entry.id || String(idx));
         return `
-          <div class="cas-history-row${entry.isError ? ' is-error' : ''}">
+          <div class="cas-history-row${entry.isError ? ' is-error' : ''}" data-history-id="${rowId}">
             <span class="cas-history-idx">#${idx + 1}</span>
             <div class="cas-history-codes">${codesHtml}</div>
             <div class="cas-history-words${hasAnyWord ? '' : ' is-empty'}">${escapeHtml(wordsText)}</div>
             <div class="cas-history-meta">
-              <span class="cas-history-time${speedCls}">${timeText}</span>
+              <span class="cas-history-time${speedCls}" data-orig-time="${escapeHtml(timeText)}">${timeText}</span>
             </div>
           </div>
         `;
@@ -11092,6 +11156,68 @@
       .join('');
 
     els.historyDisplay.innerHTML = `<div class="cas-history-list">${rowsHtml}</div>`;
+
+    let confirmTimer = null;
+    const clearArmedDelete = () => {
+      if (confirmTimer) {
+        clearTimeout(confirmTimer);
+        confirmTimer = null;
+      }
+      const armed = els.historyDisplay.querySelector('.cas-history-row.is-confirm-delete');
+      if (armed) {
+        armed.classList.remove('is-confirm-delete');
+        const timeEl = armed.querySelector('.cas-history-time');
+        if (timeEl && timeEl.dataset.origTime) {
+          timeEl.textContent = timeEl.dataset.origTime;
+        }
+      }
+    };
+
+    const listEl = els.historyDisplay.querySelector('.cas-history-list');
+    if (listEl) {
+      listEl.addEventListener('click', (e) => {
+        const row = e.target.closest('.cas-history-row');
+        if (!row) return;
+        e.stopPropagation();
+        const rowId = row.dataset.historyId;
+        if (row.classList.contains('is-confirm-delete')) {
+          clearArmedDelete();
+          const idx = runtime.casDrillHistory.findIndex((it) => it.id === rowId);
+          if (idx >= 0) {
+            const [removed] = runtime.casDrillHistory.splice(idx, 1);
+            undoCasDrillHistoryEntry(removed);
+            updateHistoryButtonState();
+            if (runtime.casDrillHistory.length === 0) {
+              goToIdle();
+            } else {
+              renderCasDrillHistoryView();
+            }
+          }
+          return;
+        }
+        clearArmedDelete();
+        row.classList.add('is-confirm-delete');
+        const timeEl = row.querySelector('.cas-history-time');
+        if (timeEl) {
+          timeEl.textContent = '¿Borrar?';
+        }
+        confirmTimer = setTimeout(clearArmedDelete, 4000);
+      });
+    }
+
+    const fitHistoryRowsToStage = () => {
+      if (!listEl || !els.stage || !els.views.HISTORY) return;
+      const stageStyle = getComputedStyle(els.stage);
+      const padY = (parseFloat(stageStyle.paddingTop) || 0) + (parseFloat(stageStyle.paddingBottom) || 0);
+      const maxH = Math.max(200, els.stage.clientHeight - padY);
+      while (listEl.children.length > 1 && els.views.HISTORY.scrollHeight > maxH) {
+        listEl.lastElementChild.remove();
+      }
+      const shown = listEl.children.length;
+      els.historyMeta.textContent = `Modo Estudio · Últimas ${shown} ${shown === 1 ? 'respuesta' : 'respuestas'}`;
+    };
+    fitHistoryRowsToStage();
+    requestAnimationFrame(fitHistoryRowsToStage);
   }
 
   function renderLastAttemptView() {
@@ -15901,8 +16027,8 @@
     if (codes.length === 0) return;
     const n = Math.max(1, codes.length);
     const perBlockMs = Math.min(10000, Math.max(50, Math.round(d.lastElapsedMs / n)));
-    codes.forEach((code) => recordCasDrillOutcome(code, perBlockMs, false));
-    pushCasDrillHistoryEntry(codes, d.lastElapsedMs, perBlockMs, false);
+    const recordedOutcomes = codes.map((code) => recordCasDrillOutcome(code, perBlockMs, false));
+    pushCasDrillHistoryEntry(codes, d.lastElapsedMs, perBlockMs, false, recordedOutcomes);
     d.stage = 'COMMITTED';
   }
 

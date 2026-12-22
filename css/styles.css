@@ -1330,8 +1330,8 @@ kbd {
   max-width: 720px;
   width: 100%;
   margin: 0 auto;
-  overflow-y: auto;
-  max-height: min(68vh, 620px);
+  overflow: hidden;
+  max-height: none;
 }
 
 .cas-history-list {
@@ -1351,6 +1351,10 @@ kbd {
   background: rgba(15, 23, 42, 0.55);
   border: 1px solid var(--border);
   text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.14s ease, background 0.14s ease;
 }
 
 .cas-history-row.is-error {
@@ -1360,6 +1364,15 @@ kbd {
 
 .cas-history-row.is-error .cas-history-time {
   color: #fca5a5;
+}
+
+.cas-history-row.is-confirm-delete {
+  border-color: rgba(249, 115, 22, 0.85);
+  background: rgba(249, 115, 22, 0.18);
+}
+
+.cas-history-row.is-confirm-delete .cas-history-time {
+  color: #fb923c;
 }
 
 html[data-theme="light"] .cas-history-row {
@@ -1373,6 +1386,15 @@ html[data-theme="light"] .cas-history-row.is-error {
 
 html[data-theme="light"] .cas-history-row.is-error .cas-history-time {
   color: #dc2626;
+}
+
+html[data-theme="light"] .cas-history-row.is-confirm-delete {
+  border-color: rgba(234, 88, 12, 0.72);
+  background: rgba(249, 115, 22, 0.14);
+}
+
+html[data-theme="light"] .cas-history-row.is-confirm-delete .cas-history-time {
+  color: #ea580c;
 }
 
 .cas-history-idx {
@@ -1413,6 +1435,8 @@ html[data-theme="light"] .cas-history-row.is-error .cas-history-time {
 .cas-history-meta {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  min-width: 68px;
   gap: 8px;
   white-space: nowrap;
   font-family: var(--mono);
@@ -1446,7 +1470,8 @@ html[data-theme="light"] .cas-history-row.is-error .cas-history-time {
 @media (max-width: 720px) {
   .history-display.is-cas-history {
     padding: 2px 0;
-    max-height: min(74vh, 620px);
+    max-height: none;
+    overflow: hidden;
   }
 
   .cas-history-list {
