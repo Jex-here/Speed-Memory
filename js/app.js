@@ -981,6 +981,7 @@
     btnCasBlocksDec: document.getElementById('btn-cas-blocks-dec'),
     btnCasBlocksInc: document.getElementById('btn-cas-blocks-inc'),
     inputCasBlocks: document.getElementById('input-cas-blocks'),
+    idleCasMeta: document.getElementById('idle-cas-meta'),
     casDrillMeta: document.getElementById('cas-drill-meta'),
     casDrillCard: document.getElementById('cas-drill-card'),
     casDrillCode: document.getElementById('cas-drill-code'),
@@ -7439,6 +7440,12 @@
 
     // Decimales
     if (els.inputCasBlocks) els.inputCasBlocks.value = config.casDrillBlocks || 1;
+    if (els.idleCasMeta && config.mode === 'casillero') {
+      const poolLen = getCasDrillPool().length;
+      const blocksCount = Math.max(1, Math.min(8, Number(config.casDrillBlocks) || 1));
+      const blocksTxt = blocksCount > 1 ? ` · ${blocksCount} bloques` : '';
+      els.idleCasMeta.textContent = `Grupo: ${poolLen}${blocksTxt}`;
+    }
     els.inputDecLength.value = config.decimalLength;
     const decColsVal = getCurrentDecimalGroupSize();
     const decRowsVal = getCurrentDecimalRows();
