@@ -8288,6 +8288,7 @@
     const blocksTxt =
       d.currentCodes && d.currentCodes.length > 1 ? ` · ${d.currentCodes.length} bloques` : '';
     els.casDrillMeta.textContent = `${shownCount} ${flashLabel}${avgTxt} · Grupo: ${d.pool.length}${blocksTxt}`;
+    els.casDrillMeta.classList.toggle('is-hidden-stimulus', d.stage !== 'REVEAL');
   }
 
   function formatCardStudyItemHTML(code, subKey = getCardsGroupsContext().subKey) {
@@ -8429,6 +8430,7 @@
     const elapsedMs = Math.min(10000 * n, Math.max(50, Math.round(performance.now() - d.startTime)));
     d.lastElapsedMs = elapsedMs;
     d.stage = 'REVEAL';
+    updateCasDrillMetaUI();
     const isMulti = codes.length > 1;
     const isCards = config.discipline === 'cards';
     const cardSubKey = isCards ? getCardsGroupsContext().subKey : '';

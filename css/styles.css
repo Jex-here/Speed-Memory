@@ -6824,6 +6824,10 @@ html[data-theme="light"] .history-display.is-cas-history::-webkit-scrollbar-thum
   font-variant-numeric: tabular-nums;
 }
 
+.cas-drill-meta.is-hidden-stimulus {
+  visibility: hidden;
+}
+
 .cas-drill-card {
   position: relative;
   width: 100%;
@@ -7178,6 +7182,11 @@ html[data-theme="light"] .cas-drill-fail-btn {
 }
 
 @media (max-width: 960px) {
+  #cas-drill-meta,
+  #idle-cas-meta {
+    display: none !important;
+  }
+
   body.casillero-mode #view-idle {
     flex: 1;
     align-self: stretch;
@@ -7194,11 +7203,14 @@ html[data-theme="light"] .cas-drill-fail-btn {
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
   }
 
   body.casillero-mode .idle-cas-shell .cas-drill-topbar,
   #view-cas-drill .cas-drill-topbar {
+    height: 36px;
     min-height: 36px;
+    justify-content: flex-end;
   }
 
   body.casillero-mode .idle-cas-placeholder {
@@ -7209,6 +7221,20 @@ html[data-theme="light"] .cas-drill-fail-btn {
 
   body.casillero-mode .idle-cas-placeholder:hover {
     border-color: var(--border);
+  }
+
+  body.casillero-mode #view-idle .action-row {
+    height: 52px;
+    min-height: 52px;
+    align-items: center;
+  }
+
+  body.casillero-mode #btn-start {
+    height: 52px;
+    padding: 0 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   #view-cas-drill {
@@ -7223,6 +7249,7 @@ html[data-theme="light"] .cas-drill-fail-btn {
     width: 100%;
     max-width: 100%;
     justify-content: space-between;
+    gap: 16px;
     padding-bottom: 48px;
   }
 
@@ -7232,12 +7259,15 @@ html[data-theme="light"] .cas-drill-fail-btn {
 
   #view-cas-drill .cas-drill-actions {
     width: 100%;
+    height: 52px;
+    min-height: 52px;
     gap: 10px;
   }
 
   #view-cas-drill .cas-drill-fail-btn,
   #view-cas-drill .cas-drill-next-btn {
-    padding: 14px 18px;
+    height: 52px;
+    padding: 0 18px;
     font-size: 1rem;
   }
 
