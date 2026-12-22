@@ -4406,9 +4406,84 @@
     return acc;
   }
 
+  function getCardSuitBitsValue(code, suitBitsMap) {
+    const bitsStr = String(code || '')
+      .split('')
+      .map((sid) => suitBitsMap[sid] || '')
+      .join('');
+    if (!bitsStr || !/^[01]+$/.test(bitsStr)) return null;
+    return parseInt(bitsStr, 2);
+  }
+
+  function resolveCardGroupRangeIndex(ctx, endpointRaw, allGroups, suitBitsMap) {
+    const ep = String(endpointRaw || '').trim();
+    if (!ep) return -1;
+    const isSuits = String(ctx.subKey || '').startsWith('suits');
+    const cleanBits = ep.replace(/[\s/·|]+/g, '');
+
+    // 1. Binario (solo palos): ej. 00000010 o 0000/0010
+    if (isSuits && /^[01]+$/.test(cleanBits)) {
+      const targetVal = parseInt(cleanBits, 2);
+      const idx = allGroups.findIndex((g) => getCardSuitBitsValue(g, suitBitsMap) === targetVal);
+      if (idx !== -1) return idx;
+    }
+
+    // 2. Código exacto (ej. HHSC, AS, A|2, A2)
+    const compactUp = ep.replace(/[\s/·|]+/g, '').toUpperCase();
+    const byCode = allGroups.findIndex(
+      (g) => g.replace('|', '').toUpperCase() === compactUp
+    );
+    if (byCode !== -1) return byCode;
+
+    // 3. Palabra exacta del casillero (o coincidencia única por prefijo)
+    const normEp = normalizeSearchText(ep);
+    if (normEp) {
+      const exactIdx = allGroups.findIndex((g) => {
+        const w = normalizeSearchText(
+          window.CasilleroManager?.getWordForDrill?.('cards', g, ctx.subKey) || ''
+        );
+        return w && w === normEp;
+      });
+      if (exactIdx !== -1) return exactIdx;
+
+      const prefIdx = allGroups.findIndex((g) => {
+        const w = normalizeSearchText(
+          window.CasilleroManager?.getWordForDrill?.('cards', g, ctx.subKey) || ''
+        );
+        return w && w.startsWith(normEp);
+      });
+      if (prefIdx !== -1) return prefIdx;
+    }
+
+    return -1;
+  }
+
   function matchesCardGroupSearch(ctx, code, rawQuery) {
     const query = String(rawQuery || '').trim();
     if (!query) return true;
+    const suitBitsMap = window.CasilleroManager?.getCardSuitBits?.() || {
+      S: '00',
+      H: '01',
+      D: '10',
+      C: '11'
+    };
+    const isSuits = String(ctx.subKey || '').startsWith('suits');
+    const allGroups =
+      Array.isArray(ctx.allGroups) && ctx.allGroups.length > 0
+        ? ctx.allGroups
+        : isSuits
+          ? ctx.subKey === 'suits4'
+            ? getOrderedCardSuits().map((s) => s.id)
+            : ctx.subKey === 'suits16'
+              ? getOrderedCardSuitPairs()
+              : ctx.subKey === 'suits64'
+                ? getOrderedCardSuitTriples()
+                : getOrderedCardSuitQuads()
+          : ctx.subKey === 'ranks13'
+            ? CARD_RANKS
+            : ctx.subKey === 'ranks169'
+              ? ALL_CARD_RANK_PAIRS
+              : getOrderedCards52();
     const word = normalizeSearchText(
       window.CasilleroManager?.getWordForDrill?.('cards', code, ctx.subKey) || ''
     );
@@ -4442,12 +4517,6 @@
         .split('')
         .map((sid) => CARD_SUITS.find((s) => s.id === sid)?.name || '')
         .join(' ');
-      const suitBitsMap = window.CasilleroManager?.getCardSuitBits?.() || {
-        S: '00',
-        H: '01',
-        D: '10',
-        C: '11'
-      };
       const bitsStr = code
         .split('')
         .map((sid) => suitBitsMap[sid] || '')
@@ -4459,12 +4528,14 @@
       searchable = `${code} ${bitsStr} ${bitsSlash} ${symbols} ${suitWords} ${word}`;
     }
     const normSearch = normalizeSearchText(searchable);
+    const codeOrderIdx = allGroups.indexOf(code);
 
     return parts.some((part) => {
-      const rangeMatch = /^([AaJjQqKk]|10|[2-9])\s*(?:-|\.\.)\s*([AaJjQqKk]|10|[2-9])$/.exec(part);
-      if (rangeMatch && (ctx.subKey === 'cards52' || ctx.subKey === 'ranks13')) {
-        const aIdx = CARD_RANKS.indexOf(rangeMatch[1].toUpperCase());
-        const bIdx = CARD_RANKS.indexOf(rangeMatch[2].toUpperCase());
+      // Rango de valores de carta (ej. A-K, 2-9, J-Q)
+      const rankRangeMatch = /^([AaJjQqKk]|10|[2-9])\s*(?:-|\.\.)\s*([AaJjQqKk]|10|[2-9])$/.exec(part);
+      if (rankRangeMatch && (ctx.subKey === 'cards52' || ctx.subKey === 'ranks13')) {
+        const aIdx = CARD_RANKS.indexOf(rankRangeMatch[1].toUpperCase());
+        const bIdx = CARD_RANKS.indexOf(rankRangeMatch[2].toUpperCase());
         const targetRank = ctx.subKey === 'cards52' ? code.slice(0, -1) : code;
         const cIdx = CARD_RANKS.indexOf(targetRank);
         if (aIdx !== -1 && bIdx !== -1 && cIdx !== -1) {
@@ -4473,6 +4544,33 @@
           if (cIdx >= lo && cIdx <= hi) return true;
         }
       }
+
+      // Rango general por binario, código o palabra del casillero (ej. 00000010-00001111, 0000/0010-0000/1111, roca-ruga)
+      const genRangeMatch = /^(.+?)\s*(?:-|\.\.)\s*(.+)$/.exec(part);
+      if (genRangeMatch) {
+        const leftRaw = genRangeMatch[1].trim();
+        const rightRaw = genRangeMatch[2].trim();
+        if (isSuits) {
+          const leftBits = leftRaw.replace(/[\s/·|]+/g, '');
+          const rightBits = rightRaw.replace(/[\s/·|]+/g, '');
+          if (/^[01]+$/.test(leftBits) && /^[01]+$/.test(rightBits)) {
+            const val = getCardSuitBitsValue(code, suitBitsMap);
+            if (val !== null) {
+              const lo = Math.min(parseInt(leftBits, 2), parseInt(rightBits, 2));
+              const hi = Math.max(parseInt(leftBits, 2), parseInt(rightBits, 2));
+              return val >= lo && val <= hi;
+            }
+          }
+        }
+        const aPos = resolveCardGroupRangeIndex(ctx, leftRaw, allGroups, suitBitsMap);
+        const bPos = resolveCardGroupRangeIndex(ctx, rightRaw, allGroups, suitBitsMap);
+        if (aPos !== -1 && bPos !== -1 && codeOrderIdx !== -1) {
+          const lo = Math.min(aPos, bPos);
+          const hi = Math.max(aPos, bPos);
+          return codeOrderIdx >= lo && codeOrderIdx <= hi;
+        }
+      }
+
       const normPart = normalizeSearchText(part);
       if (!normPart) return false;
       const tokens = normPart.split(/\s+/).filter(Boolean);
@@ -4709,7 +4807,7 @@
       hint.textContent =
         ctx.disc === 'cards'
           ? ctx.gridKind === 'suits'
-            ? 'Escribe un filtro (ej. 0000, roca) y pulsa «+ Guardar configuración»'
+            ? 'Escribe un rango o filtro (ej. 0000-0011, roca-ruga) y pulsa «+ Guardar configuración»'
             : ctx.gridKind === 'ranks' || ctx.gridKind === 'rankPairs'
               ? 'Escribe un filtro (ej. J-K, roca) y pulsa «+ Guardar configuración»'
               : 'Escribe un filtro (ej. J-K, picas, roca) y pulsa «+ Guardar configuración»'
