@@ -1368,10 +1368,6 @@ kbd {
   color: #fca5a5;
 }
 
-.cas-history-row.is-editing {
-  border-color: rgba(249, 115, 22, 0.85);
-}
-
 .cas-history-row-actions {
   display: none;
   position: absolute;
@@ -1434,10 +1430,6 @@ html[data-theme="light"] .cas-history-row.is-error {
 
 html[data-theme="light"] .cas-history-row.is-error .cas-history-time {
   color: #dc2626;
-}
-
-html[data-theme="light"] .cas-history-row.is-editing {
-  border-color: rgba(234, 88, 12, 0.72);
 }
 
 html[data-theme="light"] .cas-history-row-actions {
