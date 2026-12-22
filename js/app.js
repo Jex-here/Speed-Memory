@@ -11450,7 +11450,9 @@
       binaryFreeRows: config.binaryFreeRows,
       hexLength: config.hexLength,
       hexFreeBlockSize: config.hexFreeBlockSize,
-      hexFreeRows: config.hexFreeRows
+      hexFreeRows: config.hexFreeRows,
+      cardCount: config.cardCount,
+      cardGrouping: config.cardGrouping
     };
   }
 
@@ -11491,24 +11493,39 @@
       config.hexFreeRows = Number(snap.hexFreeRows);
       config.hexRows = config.hexFreeRows;
     }
+    if (Number.isFinite(Number(snap.cardCount))) {
+      const maxCards = config.cardNoRepeat ? 52 : 208;
+      config.cardCount = Math.min(maxCards, Math.max(1, Number(snap.cardCount)));
+    }
+    if ([1, 2, 3, 4].includes(Number(snap.cardGrouping))) {
+      config.cardGrouping = Number(snap.cardGrouping);
+    }
     document.body.classList.toggle('casillero-mode', config.mode === 'casillero');
     const isDec = config.discipline === 'decimals';
     const isHex = config.discipline === 'hex';
+    const isCards = config.discipline === 'cards';
     els.inputDecLength.value = config.decimalLength;
     if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
     if (els.inputHexLength) els.inputHexLength.value = config.hexLength;
+    if (els.inputCardsLength) els.inputCardsLength.value = config.cardCount;
     if (els.mobileCountRailWrap) {
       els.mobileCountRailWrap.hidden = !isMobileViewport();
     }
     if (els.inputMobileEditorCount) {
       els.inputMobileEditorCount.min = '1';
-      els.inputMobileEditorCount.max = config.discipline === 'binaries' ? '504' : '200';
+      els.inputMobileEditorCount.max = isCards
+        ? String(config.cardNoRepeat ? 52 : 208)
+        : config.discipline === 'binaries'
+          ? '504'
+          : '200';
       els.inputMobileEditorCount.value = isDec
         ? config.decimalLength
         : isHex
           ? config.hexLength
-          : config.binaryLength;
-      els.inputMobileEditorCount.setAttribute('aria-label', 'Cantidad de dígitos');
+          : isCards
+            ? config.cardCount
+            : config.binaryLength;
+      els.inputMobileEditorCount.setAttribute('aria-label', isCards ? 'Cantidad de cartas' : 'Cantidad de dígitos');
     }
     persistConfig();
     setEditorTargetSlots(cloneSlots(snap.slots));
@@ -11607,13 +11624,22 @@
 
     const count = getSlotCountForCurrentConfig();
     const defSize = getActiveFreeDefaultSize();
-    const maxTotalLen = config.discipline === 'binaries' ? 504 : 200;
+    const maxTotalLen =
+      config.discipline === 'binaries'
+        ? 504
+        : config.discipline === 'cards'
+          ? config.cardNoRepeat
+            ? 52
+            : 208
+          : 200;
     const curTotalLen =
       config.discipline === 'decimals'
         ? config.decimalLength
         : config.discipline === 'hex'
           ? config.hexLength
-          : config.binaryLength;
+          : config.discipline === 'cards'
+            ? config.cardCount
+            : config.binaryLength;
     let toPaste = [];
     let addedDigits = 0;
 
@@ -11701,6 +11727,10 @@
     } else if (config.discipline === 'hex') {
       config.hexLength = Math.min(200, config.hexLength + addedDigits);
       if (els.inputHexLength) els.inputHexLength.value = config.hexLength;
+    } else if (config.discipline === 'cards') {
+      const maxCards = config.cardNoRepeat ? 52 : 208;
+      config.cardCount = Math.min(maxCards, (Number(config.cardCount) || 12) + addedDigits);
+      if (els.inputCardsLength) els.inputCardsLength.value = config.cardCount;
     } else {
       config.binaryLength = Math.min(504, config.binaryLength + addedDigits);
       if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;
@@ -11710,7 +11740,7 @@
     persistConfig();
     setEditorTargetSlots(targetSlots);
     runtime.selectedSlots = newIndices;
-    renderEditorCanvas();
+    syncUI();
   }
 
   function deleteSelectedSlots() {
@@ -11746,6 +11776,9 @@
     } else if (config.discipline === 'hex') {
       config.hexLength = Math.max(1, remainingDigits);
       if (els.inputHexLength) els.inputHexLength.value = config.hexLength;
+    } else if (config.discipline === 'cards') {
+      config.cardCount = Math.max(1, remainingDigits);
+      if (els.inputCardsLength) els.inputCardsLength.value = config.cardCount;
     } else {
       config.binaryLength = Math.max(1, remainingDigits);
       if (els.inputBinLength) els.inputBinLength.value = config.binaryLength;

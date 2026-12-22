@@ -4566,7 +4566,7 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
 
   .cards-diff-wrap.is-panel-layout {
     aspect-ratio: auto;
-    min-height: min(54dvh, 520px);
+    min-height: 0;
   }
 
   /* Casillero Mental a pantalla completa (100dvh) + cuadrícula de 2 columnas en Avanzado */
@@ -7262,6 +7262,17 @@ html[data-theme="light"] .cas-drill-fail-btn {
     display: none;
   }
 
+  body.casillero-mode .mobile-history-fab {
+    top: 12px;
+    bottom: auto;
+    right: 12px;
+  }
+
+  body.casillero-mode #view-history {
+    padding-top: 32px;
+    padding-bottom: 4px;
+  }
+
   #cas-drill-meta,
   #idle-cas-meta,
   #btn-cas-drill-exit,
@@ -7276,7 +7287,8 @@ html[data-theme="light"] .cas-drill-fail-btn {
     min-height: 100%;
     justify-content: space-between;
     gap: 16px;
-    padding-bottom: 48px;
+    padding-top: 44px;
+    padding-bottom: 0;
   }
 
   body.casillero-mode .idle-cas-shell {
@@ -7326,7 +7338,8 @@ html[data-theme="light"] .cas-drill-fail-btn {
     max-width: 100%;
     justify-content: space-between;
     gap: 16px;
-    padding-bottom: 48px;
+    padding-top: 44px;
+    padding-bottom: 0;
   }
 
   #view-cas-drill .cas-drill-card {
