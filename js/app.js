@@ -11157,13 +11157,12 @@
 
     els.historyDisplay.innerHTML = `<div class="cas-history-list">${rowsHtml}</div>`;
 
-    let confirmTimer = null;
     const clearArmedDelete = () => {
-      if (confirmTimer) {
-        clearTimeout(confirmTimer);
-        confirmTimer = null;
+      if (runtime.casHistoryConfirmTimer) {
+        clearTimeout(runtime.casHistoryConfirmTimer);
+        runtime.casHistoryConfirmTimer = null;
       }
-      const armed = els.historyDisplay.querySelector('.cas-history-row.is-confirm-delete');
+      const armed = els.historyDisplay?.querySelector('.cas-history-row.is-confirm-delete');
       if (armed) {
         armed.classList.remove('is-confirm-delete');
         const timeEl = armed.querySelector('.cas-history-time');
@@ -11172,6 +11171,26 @@
         }
       }
     };
+    clearArmedDelete();
+    if (!runtime.casHistoryOutsideClickBound) {
+      runtime.casHistoryOutsideClickBound = true;
+      document.addEventListener('click', (e) => {
+        if (runtime.phase !== 'HISTORY') return;
+        if (e.target && e.target.closest('.cas-history-row')) return;
+        if (runtime.casHistoryConfirmTimer) {
+          clearTimeout(runtime.casHistoryConfirmTimer);
+          runtime.casHistoryConfirmTimer = null;
+        }
+        const armed = els.historyDisplay?.querySelector('.cas-history-row.is-confirm-delete');
+        if (armed) {
+          armed.classList.remove('is-confirm-delete');
+          const timeEl = armed.querySelector('.cas-history-time');
+          if (timeEl && timeEl.dataset.origTime) {
+            timeEl.textContent = timeEl.dataset.origTime;
+          }
+        }
+      });
+    }
 
     const listEl = els.historyDisplay.querySelector('.cas-history-list');
     if (listEl) {
@@ -11201,7 +11220,7 @@
         if (timeEl) {
           timeEl.textContent = '¿Borrar?';
         }
-        confirmTimer = setTimeout(clearArmedDelete, 4000);
+        runtime.casHistoryConfirmTimer = setTimeout(clearArmedDelete, 4000);
       });
     }
 

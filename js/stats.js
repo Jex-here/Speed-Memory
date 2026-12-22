@@ -1885,6 +1885,21 @@
         renderAll();
       });
     }
+
+    if (els.modal) {
+      els.modal.addEventListener('click', (e) => {
+        if (!ui.open) return;
+        if (!ui.confirmClear && !ui.confirmCasClear) return;
+        if (
+          (els.btnClear && els.btnClear.contains(e.target)) ||
+          (els.btnCasClear && els.btnCasClear.contains(e.target))
+        ) {
+          return;
+        }
+        resetClearConfirm();
+        renderAll();
+      });
+    }
   }
 
   // --- API PÚBLICA ---
