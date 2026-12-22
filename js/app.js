@@ -593,6 +593,7 @@
     currentItems: [],
     fullSequence: '',
     lastAttempt: null,
+    casDrillHistory: [],
     cardRecallEntered: [],
     cardRecallCards: [],
     cardRecallBlockWords: [],
@@ -6987,11 +6988,28 @@
   }
 
   // --- CONTROL DE VISTAS Y MODO ZEN ---
+  function hasHistoryForCurrentMode() {
+    if (config.mode === 'fast') return runtime.lastAttempt !== null;
+    if (config.mode === 'casillero') {
+      return Array.isArray(runtime.casDrillHistory) && runtime.casDrillHistory.length > 0;
+    }
+    return false;
+  }
+
+  function updateHistoryButtonState() {
+    const hasHistory = hasHistoryForCurrentMode();
+    if (els.btnLastAttempt) els.btnLastAttempt.disabled = !hasHistory;
+    if (els.lastAttemptDot) els.lastAttemptDot.classList.toggle('ready', hasHistory);
+    updateMobileHistoryFab();
+  }
+
   function updateMobileHistoryFab() {
     if (!els.btnMobileHistory) return;
-    const isFastMode = config.mode === 'fast';
-    const hasHistory = isFastMode && runtime.lastAttempt !== null;
-    const showCornerBtn = isFastMode && (runtime.phase === 'IDLE' || runtime.phase === 'HISTORY');
+    const supportsHistory = config.mode === 'fast' || config.mode === 'casillero';
+    const hasHistory = hasHistoryForCurrentMode();
+    const showCornerBtn =
+      supportsHistory &&
+      (runtime.phase === 'IDLE' || runtime.phase === 'HISTORY' || runtime.phase === 'CAS_DRILL');
     els.btnMobileHistory.classList.toggle('hidden', !showCornerBtn);
     els.btnMobileHistory.disabled = !hasHistory;
     els.btnMobileHistory.classList.toggle('active', runtime.phase === 'HISTORY');
@@ -7541,11 +7559,7 @@
       renderHexGroupsPopover();
     }
 
-    const isFastMode = config.mode === 'fast';
-    const hasHistory = isFastMode && runtime.lastAttempt !== null;
-    els.btnLastAttempt.disabled = !hasHistory;
-    els.lastAttemptDot.classList.toggle('ready', hasHistory);
-    updateMobileHistoryFab();
+    updateHistoryButtonState();
 
     renderHotkeySettings();
     syncHotkeyLabels();
@@ -8501,6 +8515,45 @@
     if (els.casDrillActions) els.casDrillActions.classList.remove('hidden');
   }
 
+  function pushCasDrillHistoryEntry(codes, elapsedMs, perBlockMs, isError) {
+    if (!Array.isArray(codes) || codes.length === 0) return;
+    const disc = config.discipline;
+    const isCards = disc === 'cards';
+    const cardSubKey = isCards ? getCardsGroupsContext().subKey : '';
+    const cols = getCurrentDisciplineCols();
+    const rows = getCurrentDisciplineRows();
+    const words = codes.map((code) => {
+      if (isCards) {
+        let w = window.CasilleroManager?.getWordForDrill?.('cards', code, cardSubKey) || '';
+        if (!w && cardSubKey === 'cards52') {
+          const pao = window.CasilleroManager?.getCardPao?.(code);
+          if (pao && (pao.p || pao.a || pao.o)) {
+            w = [pao.p, pao.a, pao.o].filter(Boolean).join(' · ');
+          }
+        }
+        return w;
+      }
+      return window.CasilleroManager?.getWordForDrill?.(disc, code, cols, rows) || '';
+    });
+    if (!Array.isArray(runtime.casDrillHistory)) runtime.casDrillHistory = [];
+    runtime.casDrillHistory.unshift({
+      discipline: disc,
+      cardSubKey,
+      cols,
+      rows,
+      codes: [...codes],
+      words,
+      elapsedMs,
+      perBlockMs,
+      isError: Boolean(isError),
+      ts: Date.now()
+    });
+    if (runtime.casDrillHistory.length > 10) {
+      runtime.casDrillHistory.length = 10;
+    }
+    updateHistoryButtonState();
+  }
+
   function advanceCasilleroDrill(isError = false) {
     const d = runtime.casDrill;
     if (!d || d.stage !== 'REVEAL') return;
@@ -8511,8 +8564,9 @@
           ? [d.currentCode]
           : [];
     const n = Math.max(1, codes.length);
-    const perBlockMs = Math.max(50, Math.round(d.lastElapsedMs / n));
+    const perBlockMs = Math.min(10000, Math.max(50, Math.round(d.lastElapsedMs / n)));
     codes.forEach((code) => recordCasDrillOutcome(code, perBlockMs, isError));
+    pushCasDrillHistoryEntry(codes, d.lastElapsedMs, perBlockMs, isError);
     const effectiveMs = isError ? Math.max(d.lastElapsedMs, 3000 * n) : d.lastElapsedMs;
     d.count += 1;
     d.totalMs += effectiveMs;
@@ -10949,14 +11003,18 @@
     return html;
   }
 
-  // --- HISTORIAL (SOLO MODO RÁPIDO) ---
+  // --- HISTORIAL (MODO RÁPIDO: ÚLTIMO INTENTO · MODO ESTUDIO: ÚLTIMAS 10 RESPUESTAS) ---
   function toggleHistoryView() {
-    if (config.mode !== 'fast') return;
+    if (config.mode !== 'fast' && config.mode !== 'casillero') return;
     if (runtime.phase === 'EDITOR') {
       if (runtime.editorReorderState) exitEditorReorderMode();
       goToIdle();
     }
-    if (!runtime.lastAttempt) return;
+    if (runtime.phase === 'CAS_DRILL') {
+      commitCurrentCasDrillIfRevealed();
+      abortTrainingToIdle();
+    }
+    if (!hasHistoryForCurrentMode()) return;
     if (runtime.phase === 'HISTORY') {
       goToIdle();
       return;
@@ -10970,7 +11028,68 @@
     renderLastAttemptView();
   }
 
+  function renderCasDrillHistoryView() {
+    const list = Array.isArray(runtime.casDrillHistory) ? runtime.casDrillHistory.slice(0, 10) : [];
+    if (els.views.HISTORY) els.views.HISTORY.classList.remove('spatial-history-mode');
+    els.historyDisplay.classList.remove('is-spatial');
+    els.historyDisplay.classList.add('is-cas-history');
+    els.historyMeta.textContent = `Modo Estudio · Últimas ${list.length} ${list.length === 1 ? 'respuesta' : 'respuestas'}`;
+
+    const rowsHtml = list
+      .map((entry, idx) => {
+        const isCards = entry.discipline === 'cards';
+        const codesHtml = entry.codes
+          .map((code) => {
+            if (isCards) {
+              return formatCardRevealCodeHTML(code, entry.cardSubKey || 'cards52');
+            }
+            if ((entry.rows || 1) > 1) {
+              const mat = formatSlotContentHTML(code, 0, entry.discipline, entry.cols || 2, entry.rows || 1);
+              return mat.html;
+            }
+            return `<span>${escapeHtml(code)}</span>`;
+          })
+          .join('<span class="subtle">·</span>');
+
+        const wordsClean = (entry.words || []).map((w) => w || '—');
+        const hasAnyWord = (entry.words || []).some((w) => Boolean(w));
+        const wordsText = wordsClean.join(' · ');
+        const isMulti = entry.codes.length > 1;
+        const timeText = isMulti
+          ? `${(entry.elapsedMs / 1000).toFixed(2)} s (${(entry.perBlockMs / 1000).toFixed(2)} s/u)`
+          : `${(entry.elapsedMs / 1000).toFixed(2)} s`;
+        const speedCls = entry.isError
+          ? ''
+          : entry.perBlockMs < 800
+            ? ' is-fast'
+            : entry.perBlockMs > 1500
+              ? ' is-slow'
+              : '';
+        const failPill = entry.isError ? '<span class="cas-history-fail-pill">Fallo</span>' : '';
+
+        return `
+          <div class="cas-history-row${entry.isError ? ' is-error' : ''}">
+            <span class="cas-history-idx">#${idx + 1}</span>
+            <div class="cas-history-codes">${codesHtml}</div>
+            <div class="cas-history-words${hasAnyWord ? '' : ' is-empty'}">${escapeHtml(wordsText)}</div>
+            <div class="cas-history-meta">
+              ${failPill}
+              <span class="cas-history-time${speedCls}">${timeText}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    els.historyDisplay.innerHTML = `<div class="cas-history-list">${rowsHtml}</div>`;
+  }
+
   function renderLastAttemptView() {
+    if (config.mode === 'casillero') {
+      renderCasDrillHistoryView();
+      return;
+    }
+    els.historyDisplay.classList.remove('is-cas-history');
     const att = runtime.lastAttempt;
     if (!att) return;
 
@@ -15773,6 +15892,7 @@
     const n = Math.max(1, codes.length);
     const perBlockMs = Math.min(10000, Math.max(50, Math.round(d.lastElapsedMs / n)));
     codes.forEach((code) => recordCasDrillOutcome(code, perBlockMs, false));
+    pushCasDrillHistoryEntry(codes, d.lastElapsedMs, perBlockMs, false);
     d.stage = 'COMMITTED';
   }
 
@@ -18980,6 +19100,9 @@
       } else if (normKey === (hk.groups || 'a')) {
         e.preventDefault();
         openGroupsView();
+      } else if (normKey === hk.history) {
+        e.preventDefault();
+        toggleHistoryView();
       }
       return;
     }
@@ -19037,7 +19160,7 @@
         e.preventDefault();
         openStatsFromAnyPhase();
       } else if (normKey === hk.history) {
-        if (config.mode === 'fast') {
+        if (config.mode === 'fast' || config.mode === 'casillero') {
           e.preventDefault();
           toggleHistoryView();
         }

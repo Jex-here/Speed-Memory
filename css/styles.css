@@ -1325,6 +1325,146 @@ kbd {
   display: flex;
 }
 
+.history-display.is-cas-history {
+  padding: 6px 4px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  overflow-y: auto;
+  max-height: min(68vh, 620px);
+}
+
+.cas-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.cas-history-row {
+  display: grid;
+  grid-template-columns: 32px minmax(92px, auto) 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.cas-history-row.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+html[data-theme="light"] .cas-history-row {
+  background: #ffffff;
+}
+
+html[data-theme="light"] .cas-history-row.is-error {
+  background: rgba(239, 68, 68, 0.06);
+}
+
+.cas-history-idx {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+}
+
+.cas-history-codes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.cas-history-codes .slot-matrix {
+  font-size: 0.92rem;
+}
+
+.cas-history-words {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.cas-history-words.is-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.cas-history-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.cas-history-time {
+  color: var(--muted);
+}
+
+.cas-history-time.is-fast {
+  color: #34d399;
+}
+
+.cas-history-time.is-slow {
+  color: #fbbf24;
+}
+
+.cas-history-fail-pill {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #f87171;
+}
+
+@media (max-width: 720px) {
+  .history-display.is-cas-history {
+    scrollbar-width: none;
+  }
+
+  .history-display.is-cas-history::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cas-history-row {
+    grid-template-columns: 24px minmax(72px, auto) 1fr auto;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .cas-history-codes {
+    font-size: 0.92rem;
+  }
+
+  .cas-history-words {
+    font-size: 0.86rem;
+  }
+
+  .cas-history-meta {
+    font-size: 0.76rem;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+  }
+}
+
 .history-spatial-preview {
   flex: 1;
   position: relative;
@@ -6516,7 +6656,8 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .cas-body,
 .cas-adv-grid,
 .stats-body,
-.stats-log-list {
+.stats-log-list,
+.history-display.is-cas-history {
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
 }
@@ -6532,7 +6673,8 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .cas-body::-webkit-scrollbar,
 .cas-adv-grid::-webkit-scrollbar,
 .stats-body::-webkit-scrollbar,
-.stats-log-list::-webkit-scrollbar {
+.stats-log-list::-webkit-scrollbar,
+.history-display.is-cas-history::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
@@ -6544,7 +6686,8 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .cas-body::-webkit-scrollbar-button,
 .cas-adv-grid::-webkit-scrollbar-button,
 .stats-body::-webkit-scrollbar-button,
-.stats-log-list::-webkit-scrollbar-button {
+.stats-log-list::-webkit-scrollbar-button,
+.history-display.is-cas-history::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;
@@ -6558,7 +6701,8 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .cas-body::-webkit-scrollbar-track,
 .cas-adv-grid::-webkit-scrollbar-track,
 .stats-body::-webkit-scrollbar-track,
-.stats-log-list::-webkit-scrollbar-track {
+.stats-log-list::-webkit-scrollbar-track,
+.history-display.is-cas-history::-webkit-scrollbar-track {
   background: transparent;
 }
 
@@ -6569,7 +6713,8 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .cas-body::-webkit-scrollbar-thumb,
 .cas-adv-grid::-webkit-scrollbar-thumb,
 .stats-body::-webkit-scrollbar-thumb,
-.stats-log-list::-webkit-scrollbar-thumb {
+.stats-log-list::-webkit-scrollbar-thumb,
+.history-display.is-cas-history::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.24);
   border-radius: 999px;
   border: 2px solid transparent;
@@ -6583,7 +6728,8 @@ html[data-theme="light"] .zen-ghost-layer .free-item {
 .cas-body::-webkit-scrollbar-thumb:hover,
 .cas-adv-grid::-webkit-scrollbar-thumb:hover,
 .stats-body::-webkit-scrollbar-thumb:hover,
-.stats-log-list::-webkit-scrollbar-thumb:hover {
+.stats-log-list::-webkit-scrollbar-thumb:hover,
+.history-display.is-cas-history::-webkit-scrollbar-thumb:hover {
   background: rgba(56, 189, 248, 0.55);
   border: 2px solid transparent;
   background-clip: padding-box;
@@ -6596,7 +6742,8 @@ html[data-theme="light"] .presets-list,
 html[data-theme="light"] .cas-body,
 html[data-theme="light"] .cas-adv-grid,
 html[data-theme="light"] .stats-body,
-html[data-theme="light"] .stats-log-list {
+html[data-theme="light"] .stats-log-list,
+html[data-theme="light"] .history-display.is-cas-history {
   scrollbar-color: rgba(100, 116, 139, 0.34) transparent;
 }
 
@@ -6607,7 +6754,8 @@ html[data-theme="light"] .presets-list::-webkit-scrollbar-thumb,
 html[data-theme="light"] .cas-body::-webkit-scrollbar-thumb,
 html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb,
 html[data-theme="light"] .stats-body::-webkit-scrollbar-thumb,
-html[data-theme="light"] .stats-log-list::-webkit-scrollbar-thumb {
+html[data-theme="light"] .stats-log-list::-webkit-scrollbar-thumb,
+html[data-theme="light"] .history-display.is-cas-history::-webkit-scrollbar-thumb {
   background: rgba(100, 116, 139, 0.32);
   border: 2px solid transparent;
   background-clip: padding-box;
@@ -6620,7 +6768,8 @@ html[data-theme="light"] .presets-list::-webkit-scrollbar-thumb:hover,
 html[data-theme="light"] .cas-body::-webkit-scrollbar-thumb:hover,
 html[data-theme="light"] .cas-adv-grid::-webkit-scrollbar-thumb:hover,
 html[data-theme="light"] .stats-body::-webkit-scrollbar-thumb:hover,
-html[data-theme="light"] .stats-log-list::-webkit-scrollbar-thumb:hover {
+html[data-theme="light"] .stats-log-list::-webkit-scrollbar-thumb:hover,
+html[data-theme="light"] .history-display.is-cas-history::-webkit-scrollbar-thumb:hover {
   background: rgba(2, 132, 199, 0.55);
   border: 2px solid transparent;
   background-clip: padding-box;
