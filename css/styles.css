@@ -7183,7 +7183,10 @@ html[data-theme="light"] .cas-drill-fail-btn {
 
 @media (max-width: 960px) {
   #cas-drill-meta,
-  #idle-cas-meta {
+  #idle-cas-meta,
+  #btn-cas-drill-exit,
+  body.casillero-mode .idle-cas-shell .cas-drill-topbar,
+  #view-cas-drill .cas-drill-topbar {
     display: none !important;
   }
 
@@ -7204,13 +7207,6 @@ html[data-theme="light"] .cas-drill-fail-btn {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-  }
-
-  body.casillero-mode .idle-cas-shell .cas-drill-topbar,
-  #view-cas-drill .cas-drill-topbar {
-    height: 36px;
-    min-height: 36px;
-    justify-content: flex-end;
   }
 
   body.casillero-mode .idle-cas-placeholder {
