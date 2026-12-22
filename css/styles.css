@@ -3926,11 +3926,11 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
     gap: 8px;
   }
 
-  /* Botón integrado de Historial (H) abajo a la derecha en Modo Rápido */
+  /* Botón integrado de Historial (H) arriba a la derecha en móvil */
   .mobile-history-fab {
     position: absolute;
+    top: 12px;
     right: 12px;
-    bottom: 12px;
     z-index: 30;
     display: inline-flex;
     align-items: center;
@@ -4528,7 +4528,8 @@ html[data-theme="light"] .presets-list.overwrite-mode .preset-load-btn:hover {
   }
 
   #view-history {
-    padding-bottom: 52px;
+    padding-top: 40px;
+    padding-bottom: 4px;
     gap: 12px;
   }
 
@@ -7260,12 +7261,6 @@ html[data-theme="light"] .cas-drill-fail-btn {
 
   .history-display.is-cas-history::-webkit-scrollbar {
     display: none;
-  }
-
-  body.casillero-mode .mobile-history-fab {
-    top: 12px;
-    bottom: auto;
-    right: 12px;
   }
 
   body.casillero-mode #view-history {
