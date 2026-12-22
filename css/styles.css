@@ -1354,8 +1354,12 @@ kbd {
 }
 
 .cas-history-row.is-error {
-  border-color: rgba(239, 68, 68, 0.45);
-  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.58);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.cas-history-row.is-error .cas-history-time {
+  color: #fca5a5;
 }
 
 html[data-theme="light"] .cas-history-row {
@@ -1363,7 +1367,12 @@ html[data-theme="light"] .cas-history-row {
 }
 
 html[data-theme="light"] .cas-history-row.is-error {
-  background: rgba(239, 68, 68, 0.06);
+  border-color: rgba(220, 38, 38, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+html[data-theme="light"] .cas-history-row.is-error .cas-history-time {
+  color: #dc2626;
 }
 
 .cas-history-idx {
@@ -1436,21 +1445,23 @@ html[data-theme="light"] .cas-history-row.is-error {
 
 @media (max-width: 720px) {
   .history-display.is-cas-history {
-    scrollbar-width: none;
+    padding: 2px 0;
+    max-height: min(74vh, 620px);
   }
 
-  .history-display.is-cas-history::-webkit-scrollbar {
-    display: none;
+  .cas-history-list {
+    gap: 5px;
   }
 
   .cas-history-row {
     grid-template-columns: 24px minmax(72px, auto) 1fr auto;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 6px 10px;
+    border-radius: 8px;
   }
 
   .cas-history-codes {
-    font-size: 0.92rem;
+    font-size: 0.9rem;
   }
 
   .cas-history-words {
@@ -1458,10 +1469,7 @@ html[data-theme="light"] .cas-history-row.is-error {
   }
 
   .cas-history-meta {
-    font-size: 0.76rem;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 3px;
+    font-size: 0.78rem;
   }
 }
 
@@ -3046,6 +3054,12 @@ html[data-theme="light"] kbd {
   background: rgba(15, 23, 42, 0.07);
   border-color: rgba(15, 23, 42, 0.16);
   color: var(--text);
+}
+
+html[data-theme="light"] .primary-btn kbd {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.38);
+  color: #ffffff;
 }
 
 html[data-theme="light"] .sequence-display,
@@ -7182,6 +7196,14 @@ html[data-theme="light"] .cas-drill-fail-btn {
 }
 
 @media (max-width: 960px) {
+  .history-display.is-cas-history {
+    scrollbar-width: none;
+  }
+
+  .history-display.is-cas-history::-webkit-scrollbar {
+    display: none;
+  }
+
   #cas-drill-meta,
   #idle-cas-meta,
   #btn-cas-drill-exit,

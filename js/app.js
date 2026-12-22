@@ -11078,15 +11078,12 @@
             : entry.perBlockMs > 1500
               ? ' is-slow'
               : '';
-        const failPill = entry.isError ? '<span class="cas-history-fail-pill">Fallo</span>' : '';
-
         return `
           <div class="cas-history-row${entry.isError ? ' is-error' : ''}">
             <span class="cas-history-idx">#${idx + 1}</span>
             <div class="cas-history-codes">${codesHtml}</div>
             <div class="cas-history-words${hasAnyWord ? '' : ' is-empty'}">${escapeHtml(wordsText)}</div>
             <div class="cas-history-meta">
-              ${failPill}
               <span class="cas-history-time${speedCls}">${timeText}</span>
             </div>
           </div>
