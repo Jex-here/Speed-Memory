@@ -8469,7 +8469,7 @@ html[data-theme="light"] .groups-view-grid-wrap {
 }
 
 .card-token .card-suit-svg {
-  transform: translateY(0.06em);
+  transform: none;
 }
 
 .card-suit-red {
@@ -10161,22 +10161,30 @@ html[data-theme="light"] .cards-recall-cluster {
 
   .cards-recall-ranks {
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 4px;
+    gap: 6px;
   }
 
   .cards-pad-rank-btn {
-    padding: 7px 2px;
-    font-size: 0.88rem;
+    min-height: 46px;
+    padding: 10px 2px;
+    font-size: 1.04rem;
+    border-radius: 9px;
   }
 
   .cards-recall-suits {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
+    gap: 6px;
   }
 
   .cards-pad-suit-btn {
-    padding: 7px 4px;
-    font-size: 1.04rem;
+    min-height: 48px;
+    padding: 10px 4px;
+    font-size: 1.25rem;
+    border-radius: 9px;
+  }
+
+  .cards-pad-suit-btn .card-suit {
+    font-size: 1.38rem;
   }
 
   .cards-pad-suit-btn .cards-suit-name,
