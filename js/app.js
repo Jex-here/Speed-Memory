@@ -6994,7 +6994,12 @@
   function hasHistoryForCurrentMode() {
     if (config.mode === 'fast') return runtime.lastAttempt !== null;
     if (config.mode === 'casillero') {
-      return Array.isArray(runtime.casDrillHistory) && runtime.casDrillHistory.length > 0;
+      if (Array.isArray(runtime.casDrillHistory) && runtime.casDrillHistory.length > 0) {
+        return true;
+      }
+      if (runtime.phase === 'CAS_DRILL' && runtime.casDrill?.stage === 'REVEAL') {
+        return true;
+      }
     }
     return false;
   }
@@ -8509,6 +8514,7 @@
     if (els.casDrillReveal) els.casDrillReveal.classList.add('hidden');
     if (els.casDrillActions) els.casDrillActions.classList.add('hidden');
     updateCasDrillMetaUI();
+    updateHistoryButtonState();
   }
 
   function revealCasilleroDrill() {
@@ -8525,6 +8531,7 @@
     d.lastElapsedMs = elapsedMs;
     d.stage = 'REVEAL';
     updateCasDrillMetaUI();
+    updateHistoryButtonState();
     const isMulti = codes.length > 1;
     const isCards = config.discipline === 'cards';
     const cardSubKey = isCards ? getCardsGroupsContext().subKey : '';
