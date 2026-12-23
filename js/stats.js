@@ -33,7 +33,7 @@
     casDrillCount: (() => {
       try {
         const n = parseInt(localStorage.getItem('sm_stats_cas_drill_count') || '12', 10);
-        return Number.isFinite(n) && n >= 6 ? Math.min(504, n) : 12;
+        return Number.isFinite(n) && n >= 3 ? Math.min(504, n) : 12;
       } catch {
         return 12;
       }
@@ -1705,7 +1705,7 @@
     const launchCasDrill = () => {
       if (ui.lastCasSlowestCodes.length === 0) return;
       const rawN = parseInt(els.casDrillCountInput?.value || String(ui.casDrillCount), 10);
-      const count = Number.isFinite(rawN) ? Math.max(6, Math.min(504, rawN)) : ui.casDrillCount;
+      const count = Number.isFinite(rawN) ? Math.max(3, Math.min(504, rawN)) : ui.casDrillCount;
       ui.casDrillCount = count;
       if (els.casDrillCountInput) els.casDrillCountInput.value = String(count);
       try {
@@ -1727,7 +1727,7 @@
 
     if (els.casDrillCountInput) {
       const stepDrillCount = (delta) => {
-        const next = Math.max(6, Math.min(504, (Number(ui.casDrillCount) || 12) + delta));
+        const next = Math.max(3, Math.min(504, (Number(ui.casDrillCount) || 12) + delta));
         ui.casDrillCount = next;
         els.casDrillCountInput.value = String(next);
         try {
@@ -1737,7 +1737,7 @@
       const syncDrillCount = () => {
         const parsed = parseInt(els.casDrillCountInput.value, 10);
         if (!Number.isFinite(parsed)) return;
-        const clamped = Math.max(6, Math.min(504, parsed));
+        const clamped = Math.max(3, Math.min(504, parsed));
         ui.casDrillCount = clamped;
         try {
           localStorage.setItem('sm_stats_cas_drill_count', String(clamped));
@@ -1805,7 +1805,7 @@
           touchDragMoved = true;
           e.preventDefault();
           const steps = Math.round(dy / 14);
-          const next = Math.max(6, Math.min(504, touchStartVal + steps));
+          const next = Math.max(3, Math.min(504, touchStartVal + steps));
           if (next !== ui.casDrillCount) {
             ui.casDrillCount = next;
             els.casDrillCountInput.value = String(next);

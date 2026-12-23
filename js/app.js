@@ -8199,7 +8199,7 @@
   function pickWeightedCasDrillCode(pool, recentCodes, srsMap) {
     if (pool.length === 0) return null;
     if (pool.length === 1) return pool[0];
-    const cooldown = Math.min(3, pool.length - 1);
+    const cooldown = pool.length <= 4 ? 1 : pool.length <= 6 ? 2 : 3;
     const recentSet = new Set(recentCodes.slice(-cooldown));
     const candidates = pool.filter((c) => !recentSet.has(c));
     const active = candidates.length > 0 ? candidates : pool;
@@ -19665,6 +19665,30 @@
       }
     }
   }
+
+  // En dispositivos táctiles, liberar el foco de botones al soltar fuera o cancelar el toque
+  document.addEventListener(
+    'touchend',
+    (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('button, [role="button"]') : null;
+      if (btn && document.activeElement === btn) {
+        requestAnimationFrame(() => {
+          if (document.activeElement === btn) btn.blur();
+        });
+      }
+    },
+    { passive: true }
+  );
+  document.addEventListener(
+    'touchcancel',
+    () => {
+      const active = document.activeElement;
+      if (active && active.matches && active.matches('button, [role="button"]')) {
+        active.blur();
+      }
+    },
+    { passive: true }
+  );
 
   init();
 
