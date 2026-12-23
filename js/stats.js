@@ -30,6 +30,7 @@
     lastCasSlowestCodes: [],
     lastCasFormat: '',
     selectedCasCode: '',
+    casChartView: 'all', // 'all' | 'last100' | 'last20'
     casDrillCount: (() => {
       try {
         const n = parseInt(localStorage.getItem('sm_stats_cas_drill_count') || '12', 10);
@@ -1272,7 +1273,23 @@
       const card = document.createElement('div');
       card.className = 'stats-cas-detail-inline';
 
-      const hist = sel.history || [];
+      const fullHist = sel.history || [];
+      const availableViews = ['all'];
+      if (fullHist.length > 100) availableViews.push('last100');
+      if (fullHist.length > 20) availableViews.push('last20');
+      const hasMultipleViews = availableViews.length > 1;
+      let viewIdx = availableViews.indexOf(ui.casChartView);
+      if (viewIdx === -1) viewIdx = 0;
+      const viewMode = availableViews[viewIdx];
+      const prevView = viewIdx > 0 ? availableViews[viewIdx - 1] : null;
+      const nextView = viewIdx < availableViews.length - 1 ? availableViews[viewIdx + 1] : null;
+      const hist =
+        viewMode === 'last20'
+          ? fullHist.slice(-20)
+          : viewMode === 'last100'
+            ? fullHist.slice(-100)
+            : fullHist;
+      const viewLabel = (v) => (v === 'last20' ? 'Últimos 20' : v === 'last100' ? 'Últimos 100' : 'Histórico');
 
       let chartHtml = '';
       if (hist.length < 2) {
@@ -1288,7 +1305,7 @@
         const plotH = H - padT - padB;
         const MAX_RAW_POINTS = 30;
         const TARGET_BUCKETS = 20;
-        const totalOffset = Math.max(0, (sel.count || hist.length) - hist.length);
+        const totalOffset = Math.max(0, (sel.count || fullHist.length) - hist.length);
         const bucketSize = hist.length > MAX_RAW_POINTS ? Math.ceil(hist.length / TARGET_BUCKETS) : 1;
         const series = [];
         if (bucketSize === 1) {
@@ -1373,17 +1390,28 @@
             ? `<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="stats-cas-axis-label">1 punto = media de ${bucketSize}</text>`
             : '';
 
+        const prevArrowHtml = prevView
+          ? `<button type="button" class="stats-cas-nav-btn is-prev" data-cas-chart-dir="${prevView}" aria-label="${viewLabel(prevView)}" title="${viewLabel(prevView)}">‹</button>`
+          : '';
+        const nextArrowHtml = nextView
+          ? `<button type="button" class="stats-cas-nav-btn is-next" data-cas-chart-dir="${nextView}" aria-label="${viewLabel(nextView)}" title="${viewLabel(nextView)}">›</button>`
+          : '';
+
         chartHtml = `
           <div class="stats-cas-chart-wrap">
-            <svg viewBox="0 0 ${W} ${H}" class="stats-cas-chart" role="img" aria-label="Evolución del tiempo de reacción">
-              ${gridSvg}
-              <polyline points="${rawPts.join(' ')}" class="stats-cas-line-raw" />
-              <polyline points="${maPts.join(' ')}" class="stats-cas-line-ma" />
-              ${dotsSvg}
-              <text x="${padL}" y="${H - 6}" text-anchor="start" class="stats-cas-axis-label">${firstLabel}</text>
-              ${midLabel}
-              <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="stats-cas-axis-label">${lastLabel}</text>
-            </svg>
+            <div class="stats-cas-chart-stage">
+              ${prevArrowHtml}
+              <svg viewBox="0 0 ${W} ${H}" class="stats-cas-chart" role="img" aria-label="Evolución del tiempo de reacción">
+                ${gridSvg}
+                <polyline points="${rawPts.join(' ')}" class="stats-cas-line-raw" />
+                <polyline points="${maPts.join(' ')}" class="stats-cas-line-ma" />
+                ${dotsSvg}
+                <text x="${padL}" y="${H - 6}" text-anchor="start" class="stats-cas-axis-label">${firstLabel}</text>
+                ${midLabel}
+                <text x="${W - padR}" y="${H - 6}" text-anchor="end" class="stats-cas-axis-label">${lastLabel}</text>
+              </svg>
+              ${nextArrowHtml}
+            </div>
             <div class="stats-cas-legend">
               <span><i class="legend-dot is-ma"></i>Media</span>
               <span><i class="legend-dot is-fast"></i>&lt; 0.8 s</span>
@@ -1394,11 +1422,16 @@
         `;
       }
 
+      const rangeBadgeHtml = hasMultipleViews
+        ? `<span class="stats-cas-range-badge">${viewLabel(viewMode)}</span>`
+        : '';
+
       card.innerHTML = `
         <div class="stats-cas-detail-head">
           <div class="stats-cas-detail-title">
             ${sel.codeHtml}
             <strong>${sel.word ? escapeHtml(sel.word) : 'Sin palabra'}</strong>
+            ${rangeBadgeHtml}
           </div>
           <button type="button" class="stats-cas-detail-close" aria-label="Cerrar detalle (Esc)" title="Cerrar detalle (Esc)">✕</button>
         </div>
@@ -1410,8 +1443,60 @@
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           ui.selectedCasCode = '';
+          ui.casChartView = 'all';
           renderCasilleroStats();
         });
+      }
+
+      if (hasMultipleViews) {
+        const switchChartViewInPlace = (nextDir) => {
+          if (!nextDir || nextDir === ui.casChartView) return;
+          ui.casChartView = nextDir;
+          const replacement = buildInlineDetailCard(sel);
+          if (card.parentNode) {
+            card.replaceWith(replacement);
+          }
+        };
+
+        card.querySelectorAll('.stats-cas-nav-btn').forEach((navBtn) => {
+          navBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            const dir = navBtn.dataset.casChartDir;
+            switchChartViewInPlace(dir);
+          });
+        });
+
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchTracking = false;
+        card.addEventListener(
+          'touchstart',
+          (e) => {
+            if (!e.touches || e.touches.length !== 1) return;
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            touchTracking = true;
+          },
+          { passive: true }
+        );
+        card.addEventListener(
+          'touchend',
+          (e) => {
+            if (!touchTracking || !e.changedTouches || e.changedTouches.length !== 1) return;
+            touchTracking = false;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+            if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+              if (dx < 0 && nextView) {
+                switchChartViewInPlace(nextView);
+              } else if (dx > 0 && prevView) {
+                switchChartViewInPlace(prevView);
+              }
+            }
+          },
+          { passive: true }
+        );
       }
       return card;
     };
@@ -1445,6 +1530,7 @@
         `;
         chip.addEventListener('click', () => {
           ui.selectedCasCode = ui.selectedCasCode === it.code ? '' : it.code;
+          ui.casChartView = 'all';
           renderCasilleroStats();
           const activeCard = els.casAll?.querySelector('.stats-cas-detail-inline');
           if (activeCard) {
